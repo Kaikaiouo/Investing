@@ -1,16 +1,21 @@
 """每日更新台股、美股收盤資料。只用 Python 標準函式庫。
 
 資料來源
-  上市收盤、注意股、處置股：證交所 OpenAPI
+  上市收盤                ：證交所 OpenAPI 與開放資料 CSV，哪個日期新就用哪個
+  注意股、處置股          ：證交所 OpenAPI
   上櫃收盤、處置股        ：櫃買中心 OpenAPI
-  追蹤清單的歷史價與法人  ：FinMind（逐檔查，免費額度有限，所以只查 watchlist.txt）
+  追蹤清單的歷史價與法人  ：FinMind（逐檔查，免費額度有限，所以只查兩份 watchlist）
+  美元匯率                ：FinMind
   美股收盤                ：GitHub 上的 US-Stock-Symbols（每晚更新）
 
 輸出
   data/daily/YYYY-MM-DD.json  當天全市場收盤，{代號: 收盤價}
+  data/daily-us/              美股，同上，日期是抓取日（來源沒有附日期）
   data/latest.json            給網頁讀的整理結果
 """
+import csv
 import datetime as dt
+import io
 import json
 import os
 import pathlib
@@ -22,19 +27,23 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent
 DATA = ROOT / "data"
 DAILY = DATA / "daily"
+DAILY_US = DATA / "daily-us"
 TWSE = "https://openapi.twse.com.tw/v1"
 TPEX = "https://www.tpex.org.tw/openapi/v1"
 FINMIND = "https://api.finmindtrade.com/api/v4/data"
 US = "https://raw.githubusercontent.com/rreichel3/US-Stock-Symbols/main/{0}/{0}_full_tickers.json"
+TWSE_CSV = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data"
 KEEP_DAYS = 70  # 保留的交易日數
+CHART_DAYS = 60  # 走勢圖的交易日數
 
 
-def get(url, tries=3):
+def get(url, tries=3, text=False):
     req = urllib.request.Request(url, headers={"User-Agent": "invest-daily-update", "Accept": "application/json"})
     for n in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                return json.loads(r.read().decode("utf-8-sig"))
+                body = r.read().decode("utf-8-sig")
+                return body if text else json.loads(body)
         except Exception:
             if n == tries - 1:
                 raise
@@ -80,7 +89,19 @@ def quotes(rows, code, close, date):
 
 
 def twse():
-    return quotes(get(f"{TWSE}/exchangeReport/STOCK_DAY_ALL"), ["Code"], ["ClosingPrice"], ["Date"])
+    """同一份資料有兩個公開出口，更新時間不同，取日期比較新的。"""
+    got, why = [], []
+    for fetch in (lambda: get(f"{TWSE}/exchangeReport/STOCK_DAY_ALL"),
+                  lambda: list(csv.DictReader(io.StringIO(get(TWSE_CSV, text=True))))):
+        try:
+            got.append(quotes(fetch(), ["Code", "證券代號"], ["ClosingPrice", "收盤價"], ["Date", "日期"]))
+            print("上市來源日期", got[-1][0], len(got[-1][1]))
+        except Exception as e:
+            why.append(f"{type(e).__name__}: {e}")
+            print("上市來源失敗", why[-1][:300], file=sys.stderr)
+    if not got:
+        raise RuntimeError("；".join(why))
+    return max(got, key=lambda g: g[0])
 
 
 def tpex():
@@ -132,18 +153,56 @@ def inst5(rows):
     return [round(v / 1000) for v in s]
 
 
-def watch(codes, today):
-    start = (dt.date.fromisoformat(today) - dt.timedelta(days=60)).isoformat()
-    out = {}
+def listed(name):
+    lines = (ROOT / name).read_text().splitlines()
+    return [x for x in (l.split("#")[0].strip() for l in lines) if x]
+
+
+def series_of(rows, key):
+    rows = sorted((r for r in rows if r[key] and r[key] > 0), key=lambda r: r["date"])
+    if not rows:
+        raise ValueError("沒有歷史價")
+    closes = [round(r[key], 2) for r in rows]
+    return {"date": rows[-1]["date"], "close": closes[-1], **stats(closes),
+            "h": closes[-CHART_DAYS:], "h0": rows[-CHART_DAYS:][0]["date"]}
+
+
+def watch_tw(c, start):
+    return {**series_of(finmind("TaiwanStockPrice", c, start), "close"),
+            "inst5": inst5(finmind("TaiwanStockInstitutionalInvestorsBuySell", c, start))}
+
+
+def watch_us(c, start):
+    return series_of(finmind("USStockPrice", c, start), "Close")
+
+
+def watch(codes, one, old, label, errors):
+    """一檔失敗就沿用舊資料。連續失敗五次多半是額度用完，直接停。"""
+    start = (dt.date.today() - dt.timedelta(days=100)).isoformat()
+    out, bad, row = {}, [], 0
     for c in codes:
-        rows = sorted(finmind("TaiwanStockPrice", c, start), key=lambda r: r["date"])
-        rows = [r for r in rows if r["close"] > 0]
-        if not rows:
-            continue
-        out[c] = {"date": rows[-1]["date"], "close": rows[-1]["close"], **stats([r["close"] for r in rows]),
-                  "inst5": inst5(finmind("TaiwanStockInstitutionalInvestorsBuySell", c, start))}
-        time.sleep(0.5)
+        if row < 5:
+            try:
+                out[c] = one(c, start)
+                row = 0
+                time.sleep(0.4)
+                continue
+            except Exception as e:
+                row += 1
+                print(f"[失敗] {label} {c}: {e}", file=sys.stderr)
+        bad.append(c)
+        if "h" in old.get(c, {}):
+            out[c] = {k: v for k, v in old[c].items() if k != "flag"}
+    if bad:
+        errors[label] = f"{len(bad)} 檔沒有更新：{' '.join(bad[:8])}"
     return out
+
+
+def fx():
+    start = (dt.date.today() - dt.timedelta(days=14)).isoformat()
+    rows = [r for r in finmind("TaiwanExchangeRate", "USD", start) if r["spot_buy"] > 0]
+    last = max(rows, key=lambda r: r["date"])
+    return {"date": last["date"], "usd": round((last["spot_buy"] + last["spot_sell"]) / 2, 3)}
 
 
 def us():
@@ -156,10 +215,10 @@ def us():
     return out
 
 
-def history():
+def history(folder):
     """全市場每天累積的收盤，滿 20 個交易日才會有月線。"""
     series = {}
-    for f in sorted(DAILY.glob("*.json")):
+    for f in sorted(folder.glob("*.json")):
         for c, p in json.loads(f.read_text())["close"].items():
             series.setdefault(c, []).append(p)
     return series
@@ -192,26 +251,40 @@ def main():
             f = DAILY / f"{got[0]}.json"
             prev = json.loads(f.read_text())["close"] if f.exists() else {}
             save(f, {"date": got[0], "close": {**prev, **got[1]}})
-    for f in sorted(DAILY.glob("*.json"))[:-KEEP_DAYS]:
-        f.unlink()
+    got_us = attempt("美股收盤", us, None)
+    if got_us:
+        prices = {c: v[0] for c, v in got_us.items()}
+        last = sorted(DAILY_US.glob("*.json"))[-1:]
+        if not last or json.loads(last[0].read_text())["close"] != prices:  # 假日抓到的會和前一次一樣
+            save(DAILY_US / f"{dt.date.today()}.json", {"close": prices})
+    for folder in (DAILY, DAILY_US):
+        for f in sorted(folder.glob("*.json"))[:-KEEP_DAYS]:
+            f.unlink()
 
     day = max(g[0] for g in (a, b) if g)
-    series = history()
-    tw = {}
+    series, old_tw = history(DAILY), old.get("tw", {})
+    # 有一個市場抓不到時，先沿用上次的價格（每檔都帶著自己的日期）
+    tw = {} if a and b else {c: {k: x for k, x in v.items() if k != "flag"} for c, v in old_tw.items()}
     for got in (a, b):
         for c, p in (got[1] if got else {}).items():
             tw[c] = {"date": got[0], "close": p, **stats(series[c])}
-    codes = [x for x in (l.split("#")[0].strip() for l in (ROOT / "watchlist.txt").read_text().splitlines()) if x]
-    for c, v in attempt("追蹤清單", lambda: watch(codes, day), {}).items():
-        tw[c] = {**tw.get(c, {}), **v}
+    for c, v in watch(listed("watchlist.txt"), watch_tw, old_tw, "台股追蹤清單", errors).items():
+        tw[c] = {**tw.get(c, {}), **v} if v["date"] >= tw.get(c, {}).get("date", "") else {**v, **{k: x for k, x in tw[c].items() if x is not None}}
     for c, name in attempt("注意與處置", flags, {}).items():
         if c in tw:
             tw[c]["flag"] = name
+
+    series, usa = history(DAILY_US), {}
+    old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}
+    for c, (p, ch) in (got_us or {}).items():
+        usa[c] = {"close": p, **stats(series[c]), "d1": ch}
+    if not got_us:
+        usa = dict(old_us)
+    usa.update(watch(listed("watchlist-us.txt"), watch_us, old_us, "美股追蹤清單", errors))
     save(DATA / "latest.json", {
         "date": day, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "days": len(list(DAILY.glob("*.json"))), "errors": errors,
-        "tw": tw, "us": attempt("美股收盤", us, old.get("us", {}))})
-    print(f"{day}：台股 {len(tw)} 檔，失敗來源 {list(errors) or '無'}")
+        "errors": errors, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})
+    print(f"{day}：台股 {len(tw)} 檔，美股 {len(usa)} 檔，失敗來源 {list(errors) or '無'}")
 
 
 if __name__ == "__main__":

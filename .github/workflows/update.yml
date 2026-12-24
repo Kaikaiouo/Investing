@@ -1,12 +1,14 @@
 name: 每日更新行情
 on:
   schedule:
-    - cron: "17 10 * * 1-5" # 台灣時間週一到週五 18:17
-    - cron: "43 14 * * 1-5" # 22:43 再跑一次，補上較晚公布的法人資料
+    # GitHub 的排程常晚幾個小時才開始，所以分三次，最後一次讓早上開盤前看得到
+    - cron: "37 8 * * 1-5" # 台灣 16:37
+    - cron: "17 13 * * 1-5" # 台灣 21:17
+    - cron: "52 21 * * 1-5" # 台灣隔天 05:52，順便拿美股收盤
   workflow_dispatch: # 也可以手動執行
   push: # 改了程式或追蹤清單就重跑一次
     branches: [main]
-    paths: [update.py, watchlist.txt, .github/workflows/update.yml]
+    paths: [update.py, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
 permissions:
   contents: write
 concurrency: update
