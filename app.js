@@ -42,8 +42,9 @@ const tone = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
 const md = d => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-let all, cat, mkt;
+let all, cat, mkt, newest;
 const quote = c => (all[c] && all[c].us ? mkt.us : mkt.tw)[c];
+const stale = a => { const q = quote(a.code); return q && q.date < newest[a.us ? 'us' : 'tw'] ? md(q.date) : ''; };
 const tipOf = a => a.etf ? (a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || '') + TIP_ETF[a.g] : TIP_ETF[a.g]) : a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || PLAIN) : PLAIN;
 const clsOf = a => [a.mk, a.g, ...a.themes.map(t => t + '題材')].join('，');
 const money = (a, v) => (a && a.us ? '$' : '') + fp(v);
@@ -158,7 +159,7 @@ function Browse({ x }) {
     <section style="margin-top:32px"><h2 class="serif" style="font-size:28px;margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p>
     ${parts.map(([k, l]) => html`<h3 class="part">${k} <small>${l.length} 檔</small></h3><${Cells} list=${l} x=${x} />`)}</section>`;
 }
-const Cells = ({ list, x }) => html`<div class="grid">${list.map(c => all[c]).filter(Boolean).map(a => { const q = quote(a.code); return html`<button type="button" class="row cell" onClick=${() => go('stock', a.code)}><small>${a.code}</small> ${a.name}${x.held(a.code) ? html`<small> 持有</small>` : ''}${q && q.flag ? html`<small class="oc"> ${q.flag}</small>` : ''}<span class="p">${q ? html`<span>${money(a, q.close)}</span><span class=${tone(q.d1)}>${q.d1 == null ? '' : pct(q.d1)}</span>` : html`<small>沒有行情</small>`}</span></button>`; })}</div>`;
+const Cells = ({ list, x }) => html`<div class="grid">${list.map(c => all[c]).filter(Boolean).map(a => { const q = quote(a.code); return html`<button type="button" class="row cell" onClick=${() => go('stock', a.code)}><small>${a.code}</small> ${a.name}${x.held(a.code) ? html`<small> 持有</small>` : ''}${q && q.flag ? html`<small class="oc"> ${q.flag}</small>` : ''}<span class="p">${q ? html`<span>${money(a, q.close)}</span>${stale(a) ? html`<small>${stale(a)} 的價格</small>` : html`<span class=${tone(q.d1)}>${q.d1 == null ? '' : pct(q.d1)}</span>`}` : html`<small>沒有行情</small>`}</span></button>`; })}</div>`;
 
 /* 個股 */
 function Stock(x) {
@@ -172,7 +173,7 @@ function StockBody({ x }) {
   return html`
     ${q && q.flag && html`<p class="warn">這檔目前列為${q.flag}股。${q.flag === '處置' ? '處置期間會改成分盤撮合，可能還要先收足款項，買賣都比較不方便。' : '代表最近的漲跌或成交量異常，再繼續可能被處置。'}</p>`}
     <div class="line" style="align-items:flex-end"><div>
-      ${q ? html`<div class="price">${money(a, q.close)} <span style="font-size:24px" class=${tone(q.d1)}>${q.d1 == null ? '' : pct(q.d1)}</span></div><div class="s">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
+      ${q ? html`<div class="price">${money(a, q.close)} <span style="font-size:24px" class=${tone(q.d1)}>${q.d1 == null ? '' : pct(q.d1)}</span></div><div class="s">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${stale(a) ? html`<br /><span class="oc">這是舊價格，之後沒有新的。算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
       ${q && html`<div class="stats">${[['5 日', q.d5], ['20 日', q.d20], ['離月線', q.ma20 ? (q.close / q.ma20 - 1) * 100 : null]].map(([k, v]) => html`<div><span class="s">${k}</span><b class=${tone(v)}>${v == null ? '累積中' : pct(v)}</b></div>`)}</div>`}
     </div>
     <div class="chips" style="margin:18px 0 28px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button>
@@ -232,7 +233,7 @@ function CalcBody({ x }) {
   };
   return html`<div class="cols"><section class="half stack">
     <div><b>買哪一檔</b><div style="font-size:24px;line-height:1.4"><b>${a.name}</b> <small>${a.code}</small></div><small>${clsOf(a)}。要換一檔，用最上面的搜尋。</small>${q && q.flag && html`<p><span class="tag">${q.flag}股</span></p>`}</div>
-    <label class="f"><span>買進價格（${a.us ? '美元' : '元'}）</span><input id="px" type="number" inputmode="decimal" min="0" step="any" value=${px} onInput=${e => { setPx(e.target.value); setMsg(''); }} /></label>
+    <label class="f"><span>買進價格（${a.us ? '美元' : '元'}）</span>${stale(a) && html`<small class="oc">先帶入的是 ${stale(a)} 的舊價格，請改成現價。</small>`}<input id="px" type="number" inputmode="decimal" min="0" step="any" value=${px} onInput=${e => { setPx(e.target.value); setMsg(''); }} /></label>
     ${a.us && html`<label class="f"><span>1 美元換多少台幣</span><input id="fx" type="number" inputmode="decimal" min="0" step="any" value=${x.fx} onChange=${e => { const n = parseFloat(e.target.value); put({ fx: n > 0 ? n : null }); }} /><small>${mkt.fx ? `${md(mkt.fx.date)} 的匯率是 ${mkt.fx.usd}。清空就會用每天更新的匯率。` : ''}</small></label>`}
     <div><div class="line"><label for="risk"><b>這一筆最多賠多少</b></label><b>${f0(st.risk)} 元</b></div><input id="risk" type="range" min="1000" max=${Math.max(30000, Math.round(st.capital / 10000) * 1000)} step="1000" value=${st.risk} onInput=${e => put({ risk: +e.target.value })} /><small>約是本金的 ${p1(st.risk / st.capital)}</small></div>
     <div><b>跌到哪裡就賣</b><div class="two pick" role="group" aria-label="賣出價" style="margin-top:6px">${Object.entries(S).map(([key, [t, v]]) => html`<button type="button" aria-pressed=${String(k === key)} onClick=${() => { setK(key); setMsg(''); }}><span>${t}</span><b>${P || key === 'ma' || key === 'low' ? money(a, v) : '先輸入價格'}</b></button>`)}</div>
@@ -312,6 +313,7 @@ function LogBody({ x }) {
 async function json(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); }
 try {
   [cat, mkt] = await Promise.all([json('data/catalog.json'), json(DATA_URL).catch(() => json('data/latest.json'))]);
+  newest = { tw: mkt.date, us: Object.values(mkt.us).reduce((m, q) => q.date > m ? q.date : m, '') };
   all = core.buildIndex(core.addNew(cat, mkt.tw)); core.prune(cat, mkt.tw);
   const root = document.getElementById('app'); root.textContent = ''; render(html`<${App} />`, root);
 } catch (e) {
