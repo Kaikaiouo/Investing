@@ -1,0 +1,138 @@
+// 計算都放這裡，不碰畫面，方便測試。金額一律換成台幣。
+
+export const CAPPED = ['產業與主題', '黃金與加密貨幣', '台股產業', '原物料與匯率', '槓桿與反向', '新上市 ETF'];
+const BROAD = ['2330', '3711', 'TSM']; // 什麼題材都有它，不算進單一題材
+
+/** 行情裡有、分類表還沒有的新股票，放進「新上市櫃」。ETF 看代號最後一碼：A 主動式、B 和 D 債券、L 和 R 槓桿反向。 */
+export function addNew(cat, tw) {
+  const put = (o, k, v) => (o[k] = o[k] || v);
+  for (const code in tw) if (tw[code].new) {
+    const [name, mk] = tw[code].new;
+    if (code.startsWith('00')) {
+      const g = { A: '主動式', B: '債券', D: '債券', L: '槓桿與反向', R: '槓桿與反向' }[code.slice(-1)] || '新上市 ETF';
+      put(cat.tw.etf, g, []).push([code, name]);
+    } else put(cat.tw.ind, '新上市櫃', [[], []])[mk === '上櫃' ? 1 : 0].push([code, name]);
+  }
+  return cat;
+}
+
+/** 分類頁不列已經沒有行情的台股（多半下市了），但搜尋和持股還找得到 */
+export function prune(cat, tw) {
+  const ok = l => l.filter(p => tw[p[0]]), { ind, etf } = cat.tw;
+  for (const g in ind) { ind[g] = ind[g].map(ok); if (!ind[g].flat().length) delete ind[g]; }
+  for (const g in etf) { etf[g] = ok(etf[g]); if (!etf[g].length) delete etf[g]; }
+  return cat;
+}
+
+/** 把名單攤平成 {代號: {code, name, en, mk, g, etf, us, themes}} */
+export function buildIndex(cat) {
+  const all = {};
+  for (const m of ['tw', 'us']) {
+    const us = m === 'us';
+    for (const g in cat[m].ind) cat[m].ind[g].forEach((list, i) => list.forEach(([code, n]) => {
+      const al = us && cat.alias[code] || '';
+      all[code] = { code, name: al ? al.split(' ')[0] + (/ADR/.test(al) ? ' ADR' : '') : n, en: us ? n : '', al, us, g, etf: false, themes: [], mk: us ? (i ? '美股' : '美股 S&P 500') : i ? '上櫃' : '上市' };
+    }));
+    for (const g in cat[m].etf) cat[m].etf[g].forEach(([code, n]) => {
+      all[code] = { code, name: n, en: '', al: '', us, g, etf: true, themes: [], mk: us ? '美股 ETF' : 'ETF' };
+    });
+    for (const t in cat[m].theme) for (const p in cat[m].theme[t]) cat[m].theme[t][p].forEach(c => all[c] && all[c].themes.push(t));
+  }
+  return all;
+}
+
+/** 這檔算進哪個題材的上限。null 代表夠分散，不設限。 */
+export function groupOf(a) {
+  if (!a) return '未分類';
+  if (a.etf) return a.themes[0] || (CAPPED.includes(a.g) ? a.g : null);
+  return a.themes.length && !BROAD.includes(a.code) ? a.themes[0] : a.g;
+}
+
+/** 資產總覽。price(code) 回傳現價，沒有就給 0，會改用成本估。 */
+export function summary(st, price, rate, group) {
+  const open = st.logs.filter(l => !l.exit);
+  const val = l => l.n * (price(l.code) || l.cost) * (price(l.code) ? rate(l.code) : l.fx);
+  const value = open.reduce((s, l) => s + val(l), 0);
+  const paid = open.reduce((s, l) => s + l.n * l.cost * l.fx, 0);
+  const real = st.logs.reduce((s, l) => s + (l.exit ? l.exit.res : 0), 0);
+  const cash = st.capital + real - paid, total = value + cash, sums = {};
+  open.forEach(l => { const g = group(l.code); if (g) sums[g] = (sums[g] || 0) + val(l); });
+  const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0] || null;
+  const cap = total * st.limit / 100;
+  return { open, val, value, cash, total, sums, top, cap, room: g => g ? Math.max(0, cap - (sums[g] || 0)) : Infinity };
+}
+
+/** 最多買幾股：風險、題材、現金三個限制取最小的 */
+export function size({ price, stop, risk, room, cash, rate }) {
+  if (!(price > 0)) return { n: 0, bad: '先輸入價格。', caps: [] };
+  if (!(stop > 0)) return { n: 0, bad: '先決定跌到哪裡就賣。', caps: [] };
+  if (stop >= price) return { n: 0, bad: '賣出價要比買進價低。', caps: [] };
+  const f = v => Math.max(0, Math.floor(v + 1e-9));
+  const caps = [['風險額度', f(risk / ((price - stop) * rate))]];
+  if (room !== Infinity) caps.push(['題材額度', f(room / (price * rate))]);
+  caps.push(['手上現金', f(cash / (price * rate))]);
+  const n = Math.min(...caps.map(c => c[1]));
+  return { n, bad: '', caps, bind: caps.find(c => c[1] === n)[0], cost: n * price * rate, loss: n * (price - stop) * rate };
+}
+
+/** 賣出後的淨損益，已扣估計的手續費和稅 */
+export function realized(l, n, price, fx, a) {
+  const inn = n * l.cost * l.fx, out = n * price * fx;
+  const fee = a && a.us ? (inn + out) * 0.002 : (inn + out) * 0.001425 + out * (a && a.etf ? 0.001 : 0.003);
+  return out - inn - fee;
+}
+
+/** 賣掉 n 股。賣一部分就拆成兩筆，剩下的留著。 */
+export function sell(logs, id, n, exit) {
+  return logs.flatMap(l => {
+    if (l.id !== id) return [l];
+    if (n >= l.n) return [{ ...l, exit }];
+    return [{ ...l, id: `${l.id}-${exit.date}-${n}-${l.n}`, n, exit }, { ...l, n: l.n - n }];
+  });
+}
+
+/** 結束的交易加起來，和同一段時間買 0050 比。沒有對照價的不算。 */
+export function versus(logs) {
+  const d = logs.filter(l => l.exit && l.bench && l.exit.bench);
+  const mine = d.reduce((s, l) => s + l.exit.res, 0);
+  const base = d.reduce((s, l) => s + l.n * l.cost * l.fx * (l.exit.bench / l.bench - 1), 0);
+  return { n: d.length, mine, base };
+}
+
+/** 從第一次使用到現在，0050 從高點最多回檔多少 */
+export function drawdown(prev, price) {
+  if (!price) return prev || { peak: 0, max: 0 };
+  const peak = Math.max(prev ? prev.peak : 0, price);
+  return { peak, max: Math.max(prev ? prev.max : 0, 1 - price / peak) };
+}
+
+export function ma(h, k) {
+  return h.map((_, i) => i < k - 1 ? null : h.slice(i - k + 1, i + 1).reduce((a, b) => a + b, 0) / k);
+}
+
+const fold = s => s.toUpperCase().replace(/臺/g, '台');
+export function search(all, q, max = 8) {
+  q = fold(q.trim());
+  if (!q) return [];
+  const out = [];
+  for (const c in all) {
+    const a = all[c], n = fold(a.name), rest = fold(a.en + ' ' + a.al);
+    const r = c === q ? 0 : c.startsWith(q) ? 1 : n.startsWith(q) ? 2 : n.includes(q) ? 3 : rest.includes(q) ? 4 : 9;
+    if (r < 9) out.push([r, a]);
+  }
+  return out.sort((x, y) => x[0] - y[0]).slice(0, max).map(x => x[1]);
+}
+
+export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null };
+
+/** 讀備份或瀏覽器裡的紀錄。格式不對就丟錯，不要默默吃掉。 */
+export function restore(o) {
+  if (!o || typeof o !== 'object' || !Array.isArray(o.logs)) throw new Error('這不是備份檔');
+  const ok = v => typeof v === 'number' && isFinite(v);
+  for (const l of o.logs) if (typeof l.code !== 'string' || !(l.n > 0) || !(l.cost > 0) || !ok(l.fx) || !ok(l.stop) || (l.exit && !ok(l.exit.res))) throw new Error('備份檔裡有看不懂的紀錄');
+  const s = { ...EMPTY, ...o };
+  for (const k of ['capital', 'limit', 'risk']) if (!ok(s[k])) s[k] = EMPTY[k];
+  if (!Array.isArray(s.stars)) s.stars = [];
+  if (!s.px || typeof s.px !== 'object') s.px = {};
+  return s;
+}

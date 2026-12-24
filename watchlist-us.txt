@@ -130,3 +130,40 @@ SQQQ # 那斯達克 100 三倍放空
 SOXL # 半導體三倍作多
 SOXS # 半導體三倍放空
 UPRO # S&P 500 三倍作多
+
+# 常見大型股
+AAPL # Apple Inc.
+NFLX # Netflix
+JPM # JPMorgan Chase
+V # Visa Inc.
+MA # Mastercard
+BAC # Bank of America
+GS # Goldman Sachs
+LLY # Lilly (Eli)
+JNJ # Johnson & Johnson
+UNH # UnitedHealth Group
+ABBV # AbbVie
+MRK # Merck & Co.
+PFE # Pfizer
+WMT # Walmart
+COST # Costco
+HD # Home Depot (The)
+PG # Procter & Gamble
+KO # Coca-Cola Company (The)
+PEP # PepsiCo
+MCD # McDonald's
+SBUX # Starbucks
+NKE # Nike, Inc.
+DIS # Walt Disney Company (The)
+BA # Boeing
+CAT # Caterpillar Inc.
+GE # GE Aerospace
+LMT # Lockheed Martin
+XOM # ExxonMobil
+CVX # Chevron Corporation
+UBER # Uber
+SHOP # Shopify Inc
+COIN # Coinbase
+IBM # IBM
+ADBE # Adobe Inc.
+INTU # Intuit

@@ -10,7 +10,7 @@
 
 輸出
   data/daily/YYYY-MM-DD.json  當天全市場收盤，{代號: 收盤價}
-  data/daily-us/              美股，同上，日期是抓取日（來源沒有附日期）
+  data/daily-us/              美股，同上
   data/latest.json            給網頁讀的整理結果
 """
 import csv
@@ -33,12 +33,16 @@ TPEX = "https://www.tpex.org.tw/openapi/v1"
 FINMIND = "https://api.finmindtrade.com/api/v4/data"
 US = "https://raw.githubusercontent.com/rreichel3/US-Stock-Symbols/main/{0}/{0}_full_tickers.json"
 TWSE_CSV = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data"
+US_COMMITS = "https://api.github.com/repos/rreichel3/US-Stock-Symbols/commits?per_page=1"
 KEEP_DAYS = 70  # 保留的交易日數
 CHART_DAYS = 60  # 走勢圖的交易日數
 
 
 def get(url, tries=3, text=False):
-    req = urllib.request.Request(url, headers={"User-Agent": "invest-daily-update", "Accept": "application/json"})
+    headers = {"User-Agent": "invest-daily-update", "Accept": "application/json"}
+    if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    req = urllib.request.Request(url, headers=headers)
     for n in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -75,6 +79,9 @@ def pick(row, *names):
     raise KeyError(f"找不到欄位 {names}，實際欄位是 {list(row)}")
 
 
+NAMES = {}  # {代號: 名稱}，給分類表裡還沒有的新股票用
+
+
 def quotes(rows, code, close, date):
     """回傳 (交易日, {代號: 收盤價})。只留個股和 ETF，不要權證。"""
     if not rows:
@@ -85,6 +92,7 @@ def quotes(rows, code, close, date):
         c, p = str(pick(r, *code)).strip(), num(pick(r, *close))
         if p and (len(c) == 4 or c.startswith("00")):
             out[c] = p
+            NAMES[c] = str(r.get("Name") or r.get("CompanyName") or r.get("證券名稱") or c).strip()
     return day, out
 
 
@@ -206,13 +214,18 @@ def fx():
 
 
 def us():
+    """回傳 (交易日, 清單)。來源沒有附日期，用它最後更新的時間推算，因為它有時會停更。"""
+    at = dt.datetime.fromisoformat(get(US_COMMITS)[0]["commit"]["committer"]["date"].replace("Z", "+00:00"))
+    day = (at - dt.timedelta(hours=14)).date()  # 收盤是 21:00 UTC，隔天 14:00 UTC 前更新的算前一天
+    while day.weekday() > 4:
+        day -= dt.timedelta(days=1)
     out = {}
     for ex in ("nasdaq", "nyse", "amex"):
         for r in get(US.format(ex)):
             p = num(r["lastsale"].replace("$", ""))
             if p and (num(r["marketCap"]) or 0) >= 2e9:
                 out[r["symbol"].replace("/", ".")] = [p, num(r["pctchange"].replace("%", ""))]
-    return out
+    return day.isoformat(), out
 
 
 def history(folder):
@@ -222,6 +235,25 @@ def history(folder):
         for c, p in json.loads(f.read_text())["close"].items():
             series.setdefault(c, []).append(p)
     return series
+
+
+def last_seen(folder):
+    """{代號: (最後有成交的日期, 收盤)}。當天沒成交的股票，保留上一次的價格和日期。"""
+    out = {}
+    for f in sorted(folder.glob("*.json"))[-20:]:
+        for c, p in json.loads(f.read_text())["close"].items():
+            out[c] = (f.stem, p)
+    return out
+
+
+def known():
+    """分類表裡已經有的台股代號"""
+    f = DATA / "catalog.json"
+    if not f.exists():
+        return set()
+    tw = json.loads(f.read_text())["tw"]
+    return ({x[0] for g in tw["ind"].values() for part in g for x in part}
+            | {x[0] for g in tw["etf"].values() for x in g})
 
 
 def save(path, obj):
@@ -253,10 +285,7 @@ def main():
             save(f, {"date": got[0], "close": {**prev, **got[1]}})
     got_us = attempt("美股收盤", us, None)
     if got_us:
-        prices = {c: v[0] for c, v in got_us.items()}
-        last = sorted(DAILY_US.glob("*.json"))[-1:]
-        if not last or json.loads(last[0].read_text())["close"] != prices:  # 假日抓到的會和前一次一樣
-            save(DAILY_US / f"{dt.date.today()}.json", {"close": prices})
+        save(DAILY_US / f"{got_us[0]}.json", {"close": {c: v[0] for c, v in got_us[1].items()}})
     for folder in (DAILY, DAILY_US):
         for f in sorted(folder.glob("*.json"))[:-KEEP_DAYS]:
             f.unlink()
@@ -268,16 +297,23 @@ def main():
     for got in (a, b):
         for c, p in (got[1] if got else {}).items():
             tw[c] = {"date": got[0], "close": p, **stats(series[c])}
+    for c, (seen, p) in last_seen(DAILY).items():
+        tw.setdefault(c, {"date": seen, "close": p, **stats(series[c])})
     for c, v in watch(listed("watchlist.txt"), watch_tw, old_tw, "台股追蹤清單", errors).items():
         tw[c] = {**tw.get(c, {}), **v} if v["date"] >= tw.get(c, {}).get("date", "") else {**v, **{k: x for k, x in tw[c].items() if x is not None}}
+    have, otc = known(), set(b[1]) if b else set()
+    for c in tw:
+        if c not in have:
+            was = old_tw.get(c, {}).get("new")
+            tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
     for c, name in attempt("注意與處置", flags, {}).items():
         if c in tw:
             tw[c]["flag"] = name
 
     series, usa = history(DAILY_US), {}
     old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}
-    for c, (p, ch) in (got_us or {}).items():
-        usa[c] = {"close": p, **stats(series[c]), "d1": ch}
+    for c, (p, ch) in (got_us[1] if got_us else {}).items():
+        usa[c] = {"date": got_us[0], "close": p, **stats(series[c]), "d1": ch}
     if not got_us:
         usa = dict(old_us)
     usa.update(watch(listed("watchlist-us.txt"), watch_us, old_us, "美股追蹤清單", errors))

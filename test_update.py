@@ -75,6 +75,8 @@ class Run(unittest.TestCase):
             return [{"SecuritiesCompanyCode": "8272"}] if "disposal" in url else []
         if "InstitutionalInvestors" in url:
             return {"status": 200, "data": []}
+        if "api.github.com" in url:
+            return [{"commit": {"committer": {"date": "2026-12-20T00:19:00Z"}}}]
         if "ExchangeRate" in url:
             return {"status": 200, "data": [{"date": "2026-12-21", "spot_buy": 33.0, "spot_sell": 33.1}]}
         if "USStockPrice" in url:
@@ -95,6 +97,7 @@ class Run(unittest.TestCase):
         self.assertEqual(d["tw"]["2049"]["ma20"], 311.5)
         self.assertEqual((d["tw"]["2049"]["flag"], d["tw"]["8272"]["flag"]), ("注意", "處置"))
         self.assertEqual((d["us"]["NVDA"]["close"], d["us"]["NVDA"]["d1"]), (119.13, -3.632))
+        self.assertEqual(d["us"]["NVDA"]["date"], "2026-12-18")
         self.assertEqual((d["us"]["VOO"]["close"], d["us"]["VOO"]["ma20"], len(d["us"]["VOO"]["h"])), (621, 611.5, 21))
         self.assertEqual(d["fx"], {"date": "2026-12-21", "usd": 33.05})
         self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 321))

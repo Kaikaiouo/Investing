@@ -22,8 +22,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest
+      - run: node --test test_core.mjs
       - run: python update.py
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }} # 沒設定也能跑
       - name: 存檔
         run: |
