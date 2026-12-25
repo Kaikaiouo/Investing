@@ -145,7 +145,7 @@ class Run(unittest.TestCase):
             return {"fields": ["資料日期", "股票代號", "除權息前收盤價", "除權息參考價"], "data": self.ex}
         if any(x in url for x in ("TWTAUU", "TWTB8U", "TWTCAU")):
             return {"stat": "很抱歉，沒有符合條件的資料!"}
-        if any(x in url for x in ("exDailyQ", "revivt")):
+        if any(x in url for x in ("exDailyQ", "revivt", "pvChgRslt", "etfSplitRslt", "etfRvsRslt")):
             return {"tables": [{"fields": [], "data": []}]}
         if "BWIBBU" in url or "peratio" in url:
             return []

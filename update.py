@@ -438,7 +438,10 @@ EX_SOURCES = (  # 名稱, 網址, 代號欄, 之前的收盤, 參考價
     ("上市變更面額", TWSE_WEB + "/change/TWTB8U?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json", "股票代號", "停止買賣前收盤價格", "恢復買賣參考價"),
     ("ETF 分割", TWSE_WEB + "/split/TWTCAU?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json", "ETF代號", "停止買賣前收盤價格", "恢復買賣參考價"),
     ("上櫃除權息", TPEX_WEB + "/bulletin/exDailyQ?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "代號", "除權息前收盤價", "除權息參考價"),
-    ("上櫃減資", TPEX_WEB + "/bulletin/revivt?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "股票代號", "最後交易日之收盤價格", "減資恢復買賣開始日參考價格"))
+    ("上櫃減資", TPEX_WEB + "/bulletin/revivt?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "股票代號", "最後交易日之收盤價格", "減資恢復買賣開始日參考價格"),
+    ("上櫃變更面額", TPEX_WEB + "/bulletin/pvChgRslt?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "證券代號", "最後交易日之收盤價格", "恢復買賣開始參考價"),
+    ("上櫃 ETF 分割", TPEX_WEB + "/bulletin/etfSplitRslt?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "證券代號", "最後交易日之收盤價格", "恢復買賣開始參考價"),
+    ("上櫃 ETF 反分割", TPEX_WEB + "/bulletin/etfRvsRslt?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "證券代號", "最後交易日之收盤價格", "恢復買賣開始參考價"))
 
 
 def exright(today, errors):

@@ -108,7 +108,7 @@ export function on(S, c) { const { val, ok } = COND[c.k], v = val(S, c), out = n
 
 /** 除權息、減資、分割還原。ev: [[日期, 參考價÷前一天收盤], ...]，那一天以前的價格都乘上比例。 */
 export function restore(d, cols, ev) {
-  const k = new Float64Array(d.length).fill(1); let f = 1; const left = [...(ev || [])].sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const k = new Float64Array(d.length).fill(1); let f = 1; const left = (ev || []).filter(e => e[0] <= d.at(-1)).sort((a, b) => a[0] < b[0] ? -1 : 1); // 還沒發生的不能先套用
   for (let i = d.length - 1; i >= 0; i--) { while (left.length && left.at(-1)[0] > d[i]) f *= left.pop()[1]; k[i] = f; }
   return cols.map(a => Float64Array.from(a, (v, i) => v * k[i]));
 }

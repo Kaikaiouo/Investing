@@ -24,3 +24,9 @@ test('瀏覽器留下的歷史：只刪同一個市場、不是最新的', () =>
   assert.equal(old(u('TaiwanStockPrice', '2026-12-24'), 'TaiwanStockPrice', '2026-12-28'), true); assert.equal(old(u('TaiwanStockPrice', '2026-12-28'), 'TaiwanStockInstitutionalInvestorsBuySell', '2026-12-28'), false);
   assert.equal(old(u('TaiwanStockPrice', '2026-12-28'), 'USStockPrice', '2026-12-25'), false); assert.equal(old(u('USStockPrice', '2026-12-24'), 'USStockPrice', '2026-12-25'), true);
 });
+
+test('現金增資除權日的漲停會超過 10%，不能當成資料有錯把前面丟掉；沒有除權資料的大跳動還是要丟', () => {
+  const E2 = { tw: { d: [], ix: [], fx: [] }, us: { d: [], sx: [], vx: [], sp: [] } }, px = Array.from({ length: 20 }, (_, i) => day(`2026-10-${String(i + 1).padStart(2, '0')}`, i < 10 ? 109 : 119.5));
+  const S = make({ code: '3691' }, px, [], E2, [[20261011, .97385]]); assert.equal(S.d.length, 20); assert.equal(S.cut, ''); assert.ok(Math.abs(S.c[10] / S.c[9] - 1 - .1258) < .001);
+  assert.equal(make({ code: '3691' }, px.map((p, i) => i < 10 ? p : day(p.date, 125)), [], E2, [[20261011, .97385]]).cut, '2026-10-11'); assert.equal(make({ code: '1' }, px.map((p, i) => i < 10 ? p : day(p.date, 54)), [], E2, []).cut, '2026-10-11');
+});
