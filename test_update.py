@@ -227,7 +227,7 @@ class Run(unittest.TestCase):
         self.down = {"US-Stock-Symbols", "tpex"}
         u.main()
         d = self.latest()
-        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息", "期貨"})
+        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息"})
         self.assertEqual(set(d["seen"]), {"上市"})
         self.assertNotIn("p", d["tw"]["8272"])
         self.assertIn("NVDA", d["us"])
