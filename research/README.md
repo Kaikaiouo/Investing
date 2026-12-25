@@ -7,7 +7,7 @@
 1. `pip install numpy`，再跑 `python research/download.py`。每年挑前一年底成交最熱的 150 檔，包含後來下市的。免費額度每小時約 300 次，大約要四個半小時，中斷了再跑一次會接著抓。
 2. `python research/tobin.py`
 3. `node research/check.mjs` 看有沒有不合理的跳動
-4. `node research/evidence.mjs stock`、`node research/evidence.mjs etf`、`node research/exits.mjs`、`node research/costs.mjs`
+4. `node research/evidence.mjs stock`、`node research/evidence.mjs etf`、`node research/exits.mjs`、`node research/exits.mjs etf`、`node research/costs.mjs`
 5. `node research/publish.mjs` 寫成 `data/evidence.json`
 6. 照結果檢查 `sets.js` 的兩組買法還對不對
 

@@ -1,13 +1,13 @@
 // 同樣的買點，不同賣法。扣掉手續費和稅。每個訊號都買一次（不管手上有沒有），看平均、最差的 5%、抱幾天。
-import * as bt from '../bt.js'; import fs from 'node:fs'; import {keyOf,SETS} from '../sets.js'; import {codes,stock,years,R} from './stock.mjs';
-const C=(k,o)=>({k,...o}), cost={buy:bt.FEE,sell:bt.FEE+.003};
-const IN={'隨便一天':null,'創一年新高':[C('high',{n:240})],'投信買超3%+60天新高':[C('tbig',{x:3}),C('high',{n:60})],'60天新高+投信連買3天':[C('high',{n:60}),C('tbuy',{n:3})],'創一年新高+投信連買3天':[C('high',{n:240}),C('tbuy',{n:3})],'比月線低15%':[C('under',{n:20,x:15})],'比月線低20%':[C('under',{n:20,x:20})],'跌40%後站回月線':[C('drop',{x:40}),C('above',{n:20})],'站上季線':[C('above',{n:60})]};
+import * as bt from '../bt.js'; import fs from 'node:fs'; import {keyOf,SETS,ETF_GOOD} from '../sets.js'; import {codes,stock,years,R} from './stock.mjs';
+const only=process.argv[2]||'stock', etf=only==='etf', C=(k,o)=>({k,...o}), cost={buy:bt.FEE,sell:bt.FEE+(etf?.001:.003)}; // ETF 的賣出稅是 0.1%
+const IN={'隨便一天':null,'創一年新高':[C('high',{n:240})],'投信買超3%+60天新高':[C('tbig',{x:3}),C('high',{n:60})],'60天新高+投信連買3天':[C('high',{n:60}),C('tbuy',{n:3})],'創一年新高+投信連買3天':[C('high',{n:240}),C('tbuy',{n:3})],'比月線低15%':[C('under',{n:20,x:15})],'比月線低20%':[C('under',{n:20,x:20})],'比月線低10%':[C('under',{n:20,x:10})],'比年線低15%':[C('under',{n:240,x:15})],'比年線低20%':[C('under',{n:240,x:20})],'跌40%後站回月線':[C('drop',{x:40}),C('above',{n:20})],'站上季線':[C('above',{n:60})]};
 const OUT={'抱20天':[C('days',{n:20})],'停損10%抱20天':[C('stop',{x:10}),C('days',{n:20})],'停損15%抱20天':[C('stop',{x:15}),C('days',{n:20})],'抱60天':[C('days',{n:60})],'抱120天':[C('days',{n:120})],'停損5%抱60天':[C('stop',{x:5}),C('days',{n:60})],'停損8%抱60天':[C('stop',{x:8}),C('days',{n:60})],'停損10%抱60天':[C('stop',{x:10}),C('days',{n:60})],'停損15%抱60天':[C('stop',{x:15}),C('days',{n:60})],'停損20%抱60天':[C('stop',{x:20}),C('days',{n:60})],
  '跌破月線':[C('below',{n:20})],'跌破季線':[C('below',{n:60})],'跌破半年線':[C('below',{n:120})],'停損10%+跌破季線':[C('stop',{x:10}),C('below',{n:60})],'停損15%+跌破季線':[C('stop',{x:15}),C('below',{n:60})],'抱60天或跌破月線':[C('days',{n:60}),C('below',{n:20})],'最高回落10%':[C('trail',{x:10})],'最高回落15%':[C('trail',{x:15})],'最高回落20%':[C('trail',{x:20})],'最高回落25%':[C('trail',{x:25})],'停損8%+跌破季線':[C('stop',{x:8}),C('below',{n:60})],'停損10%+停利20%':[C('stop',{x:10}),C('take',{x:20})],'停利20%':[C('take',{x:20}),C('days',{n:60})]};
 // 現成的買法配它自己的賣法，沒列到的補上
-const nameOf=(T,r)=>Object.keys(T).find(k=>T[k]&&keyOf(T[k])===keyOf(r)); for(const s of SETS){ if(!nameOf(IN,s[2])) IN[s[1]]=s[2]; if(!nameOf(OUT,s[3])) OUT[s[1]+'的賣法']=s[3]; }
+const nameOf=(T,r)=>Object.keys(T).find(k=>T[k]&&keyOf(T[k])===keyOf(r)); for(const s of [...SETS,...ETF_GOOD]){ if(!nameOf(IN,s[2])) IN[s[1]]=s[2]; if(!nameOf(OUT,s[3])) OUT[s[1]+'的賣法']=s[3]; }
 const acc={}; for(const i in IN){acc[i]={}; for(const o in OUT) acc[i][o]=[];}
-for(const c of codes.filter(c=>!c.startsWith('00'))){ const S=stock(c); if(!S||S.d.length<300) continue; const y=years[c]||new Set(), n=S.d.length, lock=bt.locks(S), ok=i=>S.d[i]>='2012-01-01'&&y.has(+S.d[i].slice(0,4))&&i+1<n&&lock[i+1]!==1;
+for(const c of codes.filter(c=>etf?c.startsWith('00')&&!/[LRB]$/.test(c):!c.startsWith('00'))){ const S=stock(c); if(!S||S.d.length<300) continue; const y=years[c]||new Set(), n=S.d.length, lock=bt.locks(S), ok=i=>S.d[i]>='2012-01-01'&&(etf||y.has(+S.d[i].slice(0,4)))&&i+1<n&&lock[i+1]!==1;
   const sig={}; for(const i in IN) if(IN[i]){ const {a}=bt.ready(S,IN[i]); sig[i]=[]; for(let t=1;t<n-1;t++) if(a[t]===1&&a[t-1]===0&&ok(t)) sig[i].push(t); } sig['隨便一天']=[]; for(let t=1;t<n-1;t+=3) if(ok(t)) sig['隨便一天'].push(t);
   for(const o in OUT){ const P=bt.plan(S,OUT[o]), memo=new Map(); for(const i in IN) for(const t of sig[i]){ let r=memo.get(t); if(!r){ const x=bt.trade(S,t+1,P,lock,cost); r=[x.r,x.x-x.e,x.dip,S.d[t],false,(1+x.r)*(1+cost.buy)/(1-cost.sell)-1]; memo.set(t,r); } if(!r[4]) acc[i][o].push(r); } } }
 const q=(a,p)=>{const b=[...a].sort((x,y)=>x-y); return b[Math.floor(b.length*p)];}, mean=a=>a.reduce((s,v)=>s+v,0)/a.length; const res={};
@@ -15,4 +15,4 @@ for(const i in IN){ console.log('\n##',i); res[i]={}; for(const o in OUT){ const
   console.log(o.padEnd(12,'　'),String(z.n).padStart(6),'平均',z.avg.toFixed(2).padStart(6),'前',z.a.toFixed(2).padStart(6),'後',z.b.toFixed(2).padStart(6),'中位',z.med.toFixed(1).padStart(6),'賺',z.win.toFixed(0)+'%','最差5%',z.bad.toFixed(0).padStart(4),'抱',z.days.toFixed(0).padStart(4),'天 每20天',z.day.toFixed(2).padStart(6)); } }
 // 每一組買法＋賣法：[次數, 平均每次 %（扣掉費用）, 賺的比例 %, 最差 5% 的門檻 %, 平均抱幾天, 換算成每抱 20 天 %, 隨便一天買用同樣賣法每抱 20 天 %]。抱的天數不同不能直接比，所以要換算
 const trade={}, r1=v=>+v.toFixed(1); for(const i in IN) if(IN[i]) for(const o in OUT){ const z=res[i][o], b=res['隨便一天'][o]; if(z&&b&&z.n>=100) trade[keyOf(IN[i])+'>'+keyOf(OUT[o])]=[z.n,r1(z.avg),Math.round(z.win),r1(z.bad),Math.round(z.days),r1(z.day),r1(b.day)]; }
-fs.writeFileSync(R+'exits.json',JSON.stringify({res,trade}));
+fs.writeFileSync(R+(etf?'exits-etf.json':'exits.json'),JSON.stringify({res,trade}));

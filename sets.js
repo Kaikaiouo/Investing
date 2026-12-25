@@ -17,6 +17,14 @@ export const COMMON = [
   ['back', '跌四成以後站回月線', [C('drop', { x: 40 }), C('above', { n: 20 })], [C('stop', { x: 10 }), C('days', { n: 20 })]]
 ];
 export const SETS = [...GOOD, ...COMMON];
+// ETF 分開驗證，結果和個股不一樣：創新高、投信買超都看不出用處，只有大跌的時候買比較好。
+export const ETF_GOOD = [
+  ['edip', '大跌，比月線低 10%', [C('under', { n: 20, x: 10 })], [C('below', { n: 60 })]],
+  ['edeep', '跌很深，比年線低 20%', [C('under', { n: 240, x: 20 })], [C('below', { n: 60 })]]
+];
+export const ETF_COMMON = SETS.filter(s => ['year', 'season', 'kd', 'foreign', 'twd'].includes(s[0]));
+/** [比較好的, 沒有比較好的] */
+export const setsOf = a => a.etf && !a.us ? [ETF_GOOD, ETF_COMMON] : [GOOD, COMMON];
 /** 沒有外資投信資料的市場，不能用籌碼條件 */
 export const usable = (us, list) => list.filter(c => !us || !/^[ft](buy|sell|big)$/.test(c.k));
 /** 同一組買進條件的識別碼，和順序無關。拿來對照 data/evidence.json */
@@ -25,8 +33,9 @@ export const keyOf = buy => buy.map(c => `${c.k}:${Object.keys(c).filter(k => k 
 export const wide = c => /^(ix|sx|vx|twd)/.test(c.k);
 /**
  * 很多檔股票一起看的結論。v 是 [多賺幾 %, t, 前半段多賺, 後半段多賺, 前半段 t, 後半段 t]。前半段是 2012 到 2019 年，後半段是 2020 年以後。
- * 試了一百多組條件，總有幾組剛好好看。所以要全部加起來很明顯，而且前半段挑得出來、後半段還成立，才算有用。
+ * 試了幾百組條件，總有幾組剛好好看。所以要全部加起來很明顯，而且前半段挑得出來、後半段還成立，才算有用。
+ * 有一段的次數太少，沒辦法分兩段驗的：很明顯的最多算可能有一點用，其他的是 thin，不能說沒有差別。
  */
-export const grade = v => !v || v[0] == null ? 'none' : v[1] >= 3.5 && v[4] >= 2 && v[5] >= 1.65 ? 'good' : v[1] >= 2 && v[2] > 0 && v[3] > 0 ? 'some' : v[1] <= -2.5 && v[2] < 0 && v[3] < 0 ? 'bad' : 'flat';
+export const grade = v => !v || v[0] == null ? 'none' : v[2] == null || v[3] == null ? v[1] >= 3.5 ? 'some' : 'thin' : v[1] >= 3.5 && v[4] >= 2 && v[5] >= 1.65 ? 'good' : v[1] >= 2 && v[2] > 0 && v[3] > 0 ? 'some' : v[1] <= -2.5 && v[2] < 0 && v[3] < 0 ? 'bad' : 'flat';
 /** 同時看 20 天和 60 天。20 天看不出來、60 天才看得出來，而且差距大過買賣一次的成本（多 1% 以上）的，是 late */
 export const grades = (v20, v60) => { const g = grade(v20), far = grade(v60); return g === 'flat' && (far === 'good' || far === 'some') && v60[0] >= 1 ? 'late' : g; };

@@ -3,7 +3,7 @@ import { html, useState, useEffect, useMemo, kept, useKept, Chips, f0, pct, p0, 
 import * as bt from './bt.js';
 import { load, file } from './history.js';
 import { taxOf } from './core.js';
-import { GOOD, COMMON, SETS, usable as forMarket, keyOf, wide, grades } from './sets.js';
+import { GOOD, SETS, ETF_GOOD, setsOf, usable as forMarket, keyOf, wide, grades } from './sets.js';
 
 const C = (k, o = {}) => ({ ...bt.fresh(k), ...o }), usable = (a, list) => forMarket(!!a.us, list); // 美股沒有外資投信資料
 export const costOf = a => a.us ? { buy: .001, sell: .001 } : { buy: bt.FEE, sell: bt.FEE + taxOf(a, today()) };
@@ -23,7 +23,7 @@ export function useHistory(a, end) {
 
 export function Test(x) { return ['回測', '', html`<${Body} key=${x.code} x=${x} />`]; }
 function Body({ x }) {
-  const { a, q, st } = x, end = x.newest[a.us ? 'us' : 'tw'], S = useHistory(a, end), [rule, setRule] = useKept('rule', { buy: SETS[0][2], sell: SETS[0][3] }), [span, setSpan] = useKept('span', '');
+  const { a, q, st } = x, end = x.newest[a.us ? 'us' : 'tw'], S = useHistory(a, end), [rule, setRule] = useKept('rule', { buy: setsOf(a)[0][0][2], sell: setsOf(a)[0][0][3] }), [span, setSpan] = useKept('span', '');
   const mine = { buy: usable(a, rule.buy), sell: usable(a, rule.sell) }, plays = (st.plays || []).filter(p => p.code === a.code);
   return html`<div class="line" style="margin-bottom:22px"><div><h1 style="font-size:clamp(28px,3.4vw,42px)">${a.name} <span class="s" style="font-size:18px;font-weight:400">${a.code}</span></h1><p class="s">在最上面搜尋，就能換一檔。個股和 ETF 都可以。</p></div>
       ${plays.length > 0 && html`<div class="chips">${plays.map(p => html`<button type="button" aria-pressed=${String(same(p, mine))} onClick=${() => setRule({ buy: p.buy, sell: p.sell })}>劇本：${p.buy.map(bt.sayOf).join('，')}</button>`)}</div>`}</div>
@@ -34,12 +34,12 @@ function Body({ x }) {
 const same = (p, r) => JSON.stringify([p.buy, p.sell]) === JSON.stringify([r.buy, r.sell]);
 /** 用造句的方式選條件 */
 function Rule({ a, rule, set }) {
-  const put = (side, list) => set({ ...rule, [side]: list }), on = SETS.find(s => same({ buy: usable(a, s[2]), sell: usable(a, s[3]) }, rule));
+  const put = (side, list) => set({ ...rule, [side]: list }), [good, common] = setsOf(a), on = [...good, ...common].find(s => same({ buy: usable(a, s[2]), sell: usable(a, s[3]) }, rule));
   const fit = l => l.filter(s => usable(a, s[2]).length === s[2].length && usable(a, s[3]).length === s[3].length), group = (t, l) => html`<h3 class="gh">${t}</h3><div class="chips sets" role="group" aria-label=${t}>${fit(l).map(s => html`<button type="button" aria-pressed=${String(on === s)} onClick=${() => set({ buy: s[2], sell: s[3] })}>${s[1]}</button>`)}</div>`;
   const part = (side, first, next, table) => html`${rule[side].map((c, i) => html`<div class="cond" key=${side + i + c.k}><span class="and">${i ? next : first}</span><span class="say">${bt.words(c).map(t => t.k ? html`<select aria-label="調整數字" value=${String(c[t.k])} onChange=${e => put(side, rule[side].map((v, j) => j === i ? { ...c, [t.k]: +e.target.value } : v))}>${(bt.COND[c.k] || bt.EXIT[c.k]).p.find(p => p[0] === t.k)[1].map(v => html`<option value=${String(v)}>${bt.label({ ...c, [t.k]: v }, t.k)}</option>`)}</select>` : html`<span>${t}</span>`)}</span><button type="button" class="x" aria-label=${'拿掉：' + bt.sayOf(c)} onClick=${() => put(side, rule[side].filter((_, j) => j !== i))}>×</button></div>`)}
     ${rule[side].length < 5 && html`<select class="add" key=${side + rule[side].length} aria-label=${side === 'buy' ? '再加一個買進條件' : '再加一個賣出條件'} onChange=${e => e.target.value && put(side, [...rule[side], bt.fresh(e.target.value)])}><option value="">＋ ${rule[side].length ? '再加一個' : '選一個'}條件</option>${table.map(([g, keys]) => html`<optgroup label=${g}>${keys.map(k => html`<option value=${k}>${(bt.COND[k] || bt.EXIT[k]).t}</option>`)}</optgroup>`)}</select>`}`;
   const groups = ['線', '籌碼', '匯率和大盤'].map(g => [g, usable(a, Object.keys(bt.COND).filter(k => bt.COND[k].g === g).map(k => ({ k }))).map(c => c.k)]).filter(g => g[1].length);
-  const presets = html`${group(a.us ? '在台股驗證過比較好的' : '驗證過比較好的', GOOD)}${group(a.us ? '很多人用，但在台股驗證起來沒有比較好' : '很多人用，但驗證起來沒有比較好', COMMON)}${a.us ? html`<p class="s" style="margin-top:8px">美股沒有這樣驗證過，只能看這一檔自己的結果。</p>` : ''}`, tune = html`<h2 style="margin-top:26px">什麼時候買</h2>${part('buy', '當', '而且', groups)}<p class="s">全部成立的那天收盤確認，下一個交易日開盤買。</p>
+  const presets = html`${group(a.us ? '在台股驗證過比較好的' : a.etf ? '對 ETF 驗證過比較好的' : '驗證過比較好的', good)}${group(a.us ? '很多人用，但在台股驗證起來沒有比較好' : a.etf ? '很多人用，但對 ETF 看不出有用' : '很多人用，但驗證起來沒有比較好', common)}${a.us ? html`<p class="s" style="margin-top:8px">美股沒有這樣驗證過，只能看這一檔自己的結果。</p>` : ''}`, tune = html`<h2 style="margin-top:26px">什麼時候買</h2>${part('buy', '當', '而且', groups)}<p class="s">全部成立的那天收盤確認，下一個交易日開盤買。</p>
     <h2 style="margin-top:26px">什麼時候賣</h2>${part('sell', '只要', '或是', [['賣出專用', Object.keys(bt.EXIT)], ...groups])}<p class="s">碰到任何一個就賣。停損和停利是盤中碰到就賣，其他的看收盤，下一個交易日開盤賣。</p>`;
   // 上下疊的時候先看到結論，條件收成一行，點開才改
   return SMALL ? html`${presets}<details class="tune" open=${!rule.buy.length}><summary><b>自己改條件</b></summary>${tune}</details><p class="s">買：${rule.buy.map(bt.sayOf).join('，而且') || '還沒選'}。賣：${rule.sell.map(bt.sayOf).join('，或是') || '一直抱著'}。</p>` : html`${presets}${tune}`;
@@ -60,7 +60,7 @@ const above = S => { const m = bt.sma(S.ix, 240).at(-1); return S.ix.at(-1) > m;
  */
 export function judge(v, g, name, n) {
   const own = v === 'good' || v === 'maybe', lose = v === 'lose' || v === 'no', yes = isGood(g), maybe = g === 'good' ? '有用' : g === 'some' ? '可能有一點用' : '抱久一點才有用';
-  if (!g || g === 'none') return null;
+  if (!g || g === 'none' || g === 'thin') return null;
   if (yes && own) return [`整體${maybe}，這一檔也是`, `這個買點放到 ${n} 檔一起看${maybe}，${name}自己的結果也比較好。`, ''];
   if (yes && lose) return [`整體${maybe}，但這一檔過去${v === 'lose' ? '賠錢' : '比較差'}`, `這個買點放到 ${n} 檔一起看${maybe}，但${name}過去照做${v === 'lose' ? '會賠錢' : '比隨便買還差'}。次數不多，可能是這檔不適合，也可能只是運氣不好，看不出是哪一種。保守一點就跳過這一檔。`, '先想清楚'];
   if (yes) return [`整體${maybe}，這一檔看不出來`, `這個買點放到 ${n} 檔一起看${maybe}。${name}自己${v === 'few' ? '發生的次數太少' : '的次數不夠多'}，看不出有沒有特別準。以很多檔的為準，但不要期待每次都會賺。`, '不要買太多'];
@@ -110,7 +110,7 @@ function Result({ x, S, rule, span, setSpan }) {
 const price = (S, i, p) => { const k = S.k ? S.k[i] : 1; return p >= 100 ? (p / k).toFixed(1) : (p / k).toFixed(2); };
 const reason = (t, rule) => t.why === 'open' ? '' : bt.EXIT[t.why] ? bt.EXIT[t.why].t : bt.sayOf(rule.sell.filter(c => bt.COND[c.k])[+t.why.slice(1)]);
 
-export const G = { good: '有用', some: '可能有一點用', late: '20 天看不出差別，抱 60 天可能有用', flat: '看不出差別', bad: '反而比較差' };
+export const G = { good: '有用', some: '可能有一點用', late: '20 天看不出差別，抱 60 天可能有用', flat: '看不出差別', thin: '集中在少數幾次，看不準', bad: '反而比較差' };
 const isGood = g => g === 'good' || g === 'some' || g === 'late';
 /** 同樣的條件放到幾百檔股票一起看。單一檔次數少，容易碰巧，這個比較可靠 */
 export function useProof() { const [d, set] = useState(null); useEffect(() => { let live = true; file('evidence').then(v => live && set(v), () => {}); return () => { live = false; }; }, []); return d; }
@@ -118,7 +118,7 @@ function Proof({ a, rule, w }) {
   const d = useProof();
   if (!d || a.us) return '';
   const D = a.etf ? d.etf : d.stock, whole = D.rules[keyOf(rule.buy)], list = whole ? [[rule.buy, whole]] : rule.buy.map(c => [[c], D.rules[keyOf([c])]]).filter(r => r[1]);
-  const T = !a.etf && d.trade && d.trade[keyOf(rule.buy) + '>' + keyOf(rule.sell)]; // 同一組買法和賣法，很多檔一起跑的結果
+  const T = (d[a.etf ? 'tradeEtf' : 'trade'] || {})[keyOf(rule.buy) + '>' + keyOf(rule.sell)]; // 同一組買法和賣法，很多檔一起跑的結果
   if (!list.length) return html`<div class="proof"><h2>放到 ${D.n} 檔一起看</h2><p>這個數字的組合沒有事先算過。換成常用的天數或百分比，就看得到。</p></div>`;
   return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole && pick(a, rule.buy, whole) ? `：${G[gradeOf(a, d, rule.buy)]}` : ''}</h2>
     ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grades(v, far); if (!v) return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：</b>`}${d.from} 年以來發生 ${f0(r.n)} 次，${r.n < 100 ? '太少了' : '但都集中在少數幾個月，等於沒幾次'}，看不出準不準。</p>`; const vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : g === 'flat' && Math.abs(v[0]) >= 1 ? '不過每次的結果差很多，這個差距還不能當真。' : ''}</p>`; })}
@@ -193,8 +193,8 @@ function Gone({ S, R }) {
 function Stops({ a }) {
   const d = useProof(); if (!d || a.us || a.etf || !d.exits) return '';
   const A = d.exits['創一年新高'], B = d.exits['比月線低20%']; if (!A || !B) return '';
-  const rows = [['不設停損', '抱60天'], ['20%', '停損20%抱60天'], ['15%', '停損15%抱60天'], ['10%', '停損10%抱60天'], ['8%', '停損8%抱60天'], ['5%', '停損5%抱60天']], c = r => html`<td class=${tone(r.avg)}><b>${pct(r.avg)}</b></td><td>${pct(r.day)}</td><td>${pct(r.bad, 0)}</td>`, k = X => X['停損8%抱60天'].day / X['抱60天'].day, up = k(A), dn = k(B);
-  return html`<h2 style="margin-top:34px">停損設多少比較好</h2><p>停損不會讓你賺更多，它買到的是「最慘的時候沒那麼慘」。${up > .85 ? '順勢買的（創新高），停損緊一點，每一次賺得比較少，是因為比較早出場；換算成抱一樣久，其實差不多，所以值得設。' : '停損越緊，平均賺得越少。'}${dn < .8 ? '跌深才買的就不一樣，停損太緊常常剛好賣在低點，換算成抱一樣久也少賺很多。' : ''}</p>
+  const rows = [['不設停損', '抱60天'], ['20%', '停損20%抱60天'], ['15%', '停損15%抱60天'], ['10%', '停損10%抱60天'], ['8%', '停損8%抱60天'], ['5%', '停損5%抱60天']], c = r => html`<td class=${tone(r.avg)}><b>${pct(r.avg)}</b></td><td>${pct(r.day)}</td><td>${pct(r.bad, 0)}</td>`, a0 = A['抱60天'], a1 = A['停損10%抱60天'], b0 = B['抱60天'], b1 = B['停損10%抱60天'], even = a1.day / a0.day > .85;
+  return html`<h2 style="margin-top:34px">停損設多少比較好</h2><p>停損不會讓你賺更多，它買到的是「最慘的時候沒那麼慘」。</p><p><b>創一年新高買的，值得設。</b>設 10% 停損，平均每次從 ${pct(a0.avg)} 變成 ${pct(a1.avg)}，${even ? `但換算成抱一樣久差不多（每 20 天 ${pct(a0.day)} 和 ${pct(a1.day)}）` : '換算成抱一樣久也比較少'}，最慘的時候從 ${pct(a0.bad, 0)} 縮到 ${pct(a1.bad, 0)}。</p><p><b>急跌才買的，不要設太緊。</b>設 10% 停損，平均每次從 ${pct(b0.avg)} 變成 ${pct(b1.avg)}。這種機會不多，被洗出場以後不一定等得到下一次。</p>
     <div class="tbl"><table><thead><tr class="over"><th></th><th scope="colgroup" colspan="3">創一年新高買</th><th scope="colgroup" colspan="3">比月線低 20% 買</th></tr><tr><th scope="col">停損</th>${[1, 2].map(() => html`<th scope="col">每次</th><th scope="col">每 20 天</th><th scope="col">最差</th>`)}</tr></thead><tbody>${rows.map(([t, k]) => html`<tr><th scope="row">${t}</th>${c(A[k])}${c(B[k])}</tr>`)}</tbody></table></div>
     <p class="s" style="margin-top:8px">${d.stock.n} 檔熱門股，${d.from} 年以來，最多抱 60 個交易日。「每次」是平均一次賺多少，已經扣掉手續費和稅。「每 20 天」是換算成抱一樣久，還沒扣。「最差」是 100 次裡大約有 5 次比這個還慘。</p>`;
 }
@@ -204,21 +204,22 @@ const SELLS = [C('below', { n: 20 }), C('below', { n: 60 }), C('below', { n: 240
 const SWAP = .6; // 換一檔股票大約要付的手續費和稅，%
 function Signals({ a }) {
   const d = useProof(); if (!d || a.us) return '';
-  const D = a.etf ? d.etf : d.stock, k = a.etf ? 'm' : 'x', low = v => v[1] <= -2.5 && v[2] < 0 && v[3] < 0, high = v => v[1] >= 2.5 && v[2] > 0 && v[3] > 0, rows = SELLS.map(c => [c, D.rules[keyOf([c])]]).filter(r => r[1] && r[1][k + 20] && r[1][k + 60][0] != null); if (!rows.length) return '';
-  const say = r => low(r[k + 60]) && r[k + 60][0] < -SWAP ? 2 : low(r[k + 20]) || low(r[k + 60]) ? 1 : high(r[k + 20]) || high(r[k + 60]) ? 3 : 0, all = n => rows.filter(r => say(r[1]) === n).map(r => bt.sayOf(r[0])).join('」和「'), yes = all(2), back = all(3), num = v => html`<td class=${tone(v)}>${pct(v)}</td>`;
+  const D = a.etf ? d.etf : d.stock, k = a.etf ? 'm' : 'x', low = v => v[1] <= -2.5 && v[2] < 0 && v[3] < 0, high = v => v[1] >= 2.5 && v[2] > 0 && v[3] > 0, WORTH = 1, // 差距要比換股的費用再多一點，才值得賣
+     rows = SELLS.map(c => [c, D.rules[keyOf([c])]]).filter(r => r[1] && r[1][k + 20] && r[1][k + 60][0] != null); if (!rows.length) return '';
+  const say = r => low(r[k + 60]) && r[k + 60][1] <= -3 && r[k + 60][0] < -WORTH ? 2 : low(r[k + 20]) || low(r[k + 60]) ? 1 : high(r[k + 20]) || high(r[k + 60]) ? 3 : 0, all = n => rows.filter(r => say(r[1]) === n).map(r => bt.sayOf(r[0])).join('」和「'), yes = all(2), back = all(3), num = v => html`<td class=${tone(v)}>${pct(v)}</td>`;
   return html`<h2 style="margin-top:34px">常用的賣出訊號準不準</h2><p>${yes ? `真的值得賣的是「${yes}」，之後比${a.etf ? '平常' : '其他熱門股'}差，而且差距大過換一檔要付的費用（大約 ${SWAP}%）。其他的只能當提醒。` : `沒有一個訊號的差距大過換一檔要付的費用（大約 ${SWAP}%），只能當提醒，不用一出現就賣。`}${back ? `「${back}」之後反而漲得比較多，照它賣常常賣在半路。` : ''}</p>
-    <div class="tbl"><table><thead><tr><th scope="col">出現以後</th><th scope="col">次數</th><th scope="col">20 天</th><th scope="col">60 天</th><th scope="col">結論</th></tr></thead><tbody>${rows.map(([c, r]) => html`<tr class=${say(r) === 2 ? 'on' : ''}><th scope="row">${bt.sayOf(c).replace('收盤', '')}</th><td>${f0(r.n)}</td>${num(r[k + 20][0])}${num(r[k + 60][0])}<td>${['看不出差別', '有差，但很小', html`<b>賣了比較好</b>`, '反而漲比較多'][say(r)]}</td></tr>`)}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th scope="col">出現以後</th><th scope="col">次數</th><th scope="col">20 天</th><th scope="col">60 天</th><th scope="col">結論</th></tr></thead><tbody>${rows.map(([c, r]) => html`<tr class=${say(r) === 2 ? 'on' : ''}><th scope="row">${bt.sayOf(c).replace('收盤', '')}</th><td>${f0(r.n)}</td>${num(r[k + 20][0])}${num(r[k + 60][0])}<td>${['看不出差別', '有差，但不夠大', html`<b>賣了比較好</b>`, '反而漲比較多'][say(r)]}</td></tr>`)}</tbody></table></div>
     <p class="s" style="margin-top:8px">${D.n} 檔${a.etf ? ' ETF' : '熱門股'}，${d.from} 年以來。數字是和${a.etf ? '平常' : '同一天的其他熱門股'}比，多漲或少漲多少。</p>`;
 }
 
 /** 今日頁：以大盤現在的位置，過去哪種買法有用 */
 export function Works({ over }) {
   const d = useProof(); if (!d) return '';
-  const rows = SETS.map(s => [s, sky({}, d, s[2], over)]).filter(r => r[1]).sort((p, q) => q[1].v[0] - p[1].v[0]), yes = rows.filter(r => r[1].g === 'good' || r[1].g === 'some').map(r => r[0][1]), late = rows.filter(r => r[1].g === 'late').map(r => r[0][1]); if (!rows.length) return '';
+  const rows = SETS.map(s => [s, sky({}, d, s[2], over)]).filter(r => r[1]).sort((p, q) => q[1].v[0] - p[1].v[0]), yes = rows.filter(r => r[1].g === 'good' || r[1].g === 'some').map(r => r[0][1]), late = rows.filter(r => r[1].g === 'late').map(r => r[0][1]), etf = ETF_GOOD.map(s => [s, sky({ etf: true }, d, s[2], over)]).filter(r => r[1] && isGood(r[1].g)); if (!rows.length) return '';
   const side = over ? '上面' : '下面', num = v => html`<td class=${tone(v)}>${pct(v)}</td>`;
   return html`<section><h2>大盤在年線${side}的時候，哪種買法有用</h2><p>${yes.length ? `過去這種時候，明顯比較好的是「${yes.join('」和「')}」。` : '過去這種時候，沒有一種買法明顯比較好。'}${late.length ? `「${late.join('」和「')}」20 天看不出差別，抱到 60 天可能有用。` : ''}其他的看不出差別，或反而比較差。</p>
     <div class="tbl"><table><thead><tr><th scope="col">買法</th><th scope="col">次數</th><th scope="col">20 天</th><th scope="col">60 天</th><th scope="col">結論</th></tr></thead><tbody>${rows.map(([s, w]) => html`<tr class=${isGood(w.g) ? 'on' : ''}><th scope="row"><a href="#test" onClick=${() => { kept.rule = { buy: s[2], sell: s[3] }; }}>${s[1]}</a></th><td>${f0(w.n)}</td>${num(w.v[0])}${w.far && w.far[0] != null ? num(w.far[0]) : html`<td>沒有</td>`}<td>${w.g === 'good' ? html`<b>有用</b>` : w.g === 'late' ? '60 天可能有用' : G[w.g]}</td></tr>`)}</tbody></table></div>
-    <p class="s" style="margin-top:8px">${d.stock.n} 檔熱門股，${d.from} 年以來，只算大盤在年線${side}的時候。數字是買進後比同一天的其他熱門股多漲或少漲多少。點買法可以回測任何一檔。</p></section>`;
+    <p class="s" style="margin-top:8px">${d.stock.n} 檔熱門股，${d.from} 年以來，只算大盤在年線${side}的時候。數字是買進後比同一天的其他熱門股多漲或少漲多少。點買法可以回測任何一檔。</p>${etf.length ? html`<p><b>ETF 要分開看。</b>過去這種時候，比較好的是${etf.map(([s, w]) => `「${s[1]}」時買（20 天比平常多 ${w.v[0].toFixed(1)}%）`).join('和')}。創新高、站上季線、外資連買，對 ETF 都看不出用處。</p>` : ''}</section>`;
 }
 
 /** 選股頁：成交最熱的 300 檔裡，今天有誰符合現成的買法 */
