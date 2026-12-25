@@ -55,11 +55,11 @@ function Cost({ d }) {
 
 /** 什麼和台股一起動 */
 function Drive({ d }) {
-  const N = { sx: ['費半', v => f0(v), v => pct(v)], fx: ['美元兌台幣', v => v.toFixed(2), v => pct(v, 2)], vx: ['VIX 恐慌指數', v => v.toFixed(1), v => `${v > 0 ? '+' : '−'}${n1(v)}`], y2: ['美國 2 年期利率', v => v.toFixed(2) + '%', v => `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(2)}`], y10: ['美國 10 年期利率', v => v.toFixed(2) + '%', v => `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(2)}`], oil: ['西德州原油', v => v.toFixed(1), v => pct(v)] };
-  const rows = Object.keys(N).map(k => [k, d.now[k]]).sort((a, b) => Math.abs(b[1].r) - Math.abs(a[1].r)), r = d.rate;
+  const N = { sx: ['費半', v => f0(v), v => pct(v)], fx: ['美元兌台幣', v => v.toFixed(2), v => pct(v, 2)], dx: ['美元指數', v => v.toFixed(2), v => pct(v, 2), 'UUP'], vx: ['VIX 恐慌指數', v => v.toFixed(1), v => `${v > 0 ? '+' : '−'}${n1(v)}`], y2: ['美國 2 年期利率', v => v.toFixed(2) + '%', v => `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(2)}`], y10: ['美國 10 年期利率', v => v.toFixed(2) + '%', v => `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(2)}`], oil: ['西德州原油', v => v.toFixed(1), v => pct(v)] };
+  const rows = Object.keys(N).filter(k => d.now[k]).map(k => [k, d.now[k]]).sort((a, b) => Math.abs(b[1].r) - Math.abs(a[1].r)), r = d.rate;
   return html`<section><h2>和台股最一起動的是${N[rows[0][0]][0]}</h2>
     <div class="rng drv cap"><span>項目</span><span>現在</span><span>20 天</span><span>和台股一起動的程度</span></div>
-    ${rows.map(([k, v]) => html`<div class="rng drv"><span class="nm">${N[k][0]}${(Date.parse(d.date) - Date.parse(v.d)) / 864e5 > 7 ? html`<small>停在 ${md(v.d)}</small>` : ''}</span><b>${N[k][1](v.v)}</b><span>${N[k][2](v.m1)}</span><span class="two-way" role="img" aria-label=${`相關 ${v.r}`}><i style=${v.r > 0 ? `left:50%;width:${v.r * 50}%` : `right:50%;width:${-v.r * 50}%`}></i></span></div>`)}
+    ${rows.map(([k, v]) => html`<div class="rng drv"><span class="nm">${N[k][0]}${N[k][3] ? html`<small>${N[k][3]}</small>` : ''}${(Date.parse(d.date) - Date.parse(v.d)) / 864e5 > 7 ? html`<small>停在 ${md(v.d)}</small>` : ''}</span><b>${N[k][1](v.v)}</b><span>${N[k][2](v.m1)}</span><span class="two-way" role="img" aria-label=${`相關 ${v.r}`}><i style=${v.r > 0 ? `left:50%;width:${v.r * 50}%` : `right:50%;width:${-v.r * 50}%`}></i></span></div>`)}
     <p class="s" style="margin-top:8px">長條往右是同方向，往左是反方向，用最近三年每週的漲跌算。台幣貶值（數字變大）和 VIX 上升的那幾週，台股比較容易跌。油價和長天期利率幾乎看不出關係，影響的是個別產業。</p>
     <p><b>匯率能說明今天，猜不到之後。</b>2006 年以來，不管台幣 20 天內升了多少或貶了多少，再過 20 天台股的漲跌都和平常差不多。</p>
     <p>聯準會利率在 ${r.fed[0].toFixed(2)}% 到 ${r.fed[1].toFixed(2)}%，2 年期利率 ${r.y2.toFixed(2)}%。${r.more >= .5 ? '2 年期比較高，代表市場認為接下來兩年的利率平均會比現在高，也就是已經先算進再升息。大家猜得到的部分，通常在公布之前就反映了。' : r.more <= -.5 ? '2 年期比較低，代表市場已經先算進降息。' : '兩個差不多，代表市場沒有預期會大幅調整。'}</p></section>`;

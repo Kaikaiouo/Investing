@@ -25,8 +25,8 @@ import numpy as np
 import update as u
 
 HIST, ENV, OUT, VALUE, HAPPEN = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json"))
-US = {"sx": "^SOX", "nq": "^IXIC", "sp": "^GSPC", "vx": "^VIX", "kr": "EWY", "jp": "EWJ", "cn": "MCHI", "eu": "VGK"}
-FUND = {"kr", "jp", "cn", "eu"}  # 用美國掛牌的 ETF 代表，還原配息
+US = {"sx": "^SOX", "nq": "^IXIC", "sp": "^GSPC", "vx": "^VIX", "kr": "EWY", "jp": "EWJ", "cn": "MCHI", "eu": "VGK", "dx": "UUP"}
+FUND = {"kr", "jp", "cn", "eu", "dx"}  # 用美國掛牌的 ETF 代表，還原配息。dx 是美元對主要貨幣
 PEER = ["sx", "kr", "jp", "sp"]   # 和台股最像的組合：費半、韓國、日本、標普
 WIN = 156                          # 權重用過去三年的週資料
 day_no = lambda s: int(str(s)[:10].replace("-", ""))
@@ -67,7 +67,7 @@ def fetch(h, today, errors):
     put("tr", lambda: [(day_no(r["date"]), ok(r["price"])) for r in u.finmind("TaiwanStockTotalReturnIndex", "TAIEX", a)])
     put("fx", lambda: [(day_no(r["date"]), round((r["spot_buy"] + r["spot_sell"]) / 2, 4)) for r in u.finmind("TaiwanExchangeRate", "USD", a) if r["spot_buy"] > 0])
     for k, c in US.items():
-        put(k, lambda: [(day_no(r["date"]), ok(r["Adj_Close" if k in FUND else "Close"])) for r in u.finmind("USStockPrice", c, a)], k in FUND)
+        put(k, lambda: [(day_no(r["date"]), ok(r["Adj_Close" if k in FUND else "Close"])) for r in u.finmind("USStockPrice", c, a if h.get(k) else "2007-03-01")], k in FUND)
     for k, c in (("y2", "United States 2-Year"), ("y10", "United States 10-Year")):
         put(k, lambda: [(day_no(r["date"]), ok(r["value"])) for r in u.finmind("GovernmentBondsYield", c, a)])
     put("oil", lambda: [(day_no(r["date"]), ok(r["price"])) for r in u.finmind("CrudeOilPrices", "WTI", a)])
@@ -299,11 +299,11 @@ def build(h, val, happen, today):
     leading = episodes(e, W["ix"], last, 4, 1.5)
 
     # 什麼和台股一起動：最近三年每週的相關程度
-    cols = {"ix": np.array([x[1] for x in ix], float), "fx": asof(days, h["fx"]), **{k: before(days, h[k]) for k in ("sx", "nq", "sp", "vx", "kr", "jp", "y2", "y10", "oil")}}
+    cols = {"ix": np.array([x[1] for x in ix], float), "fx": asof(days, h["fx"]), **{k: before(days, h[k]) for k in ("sx", "nq", "sp", "vx", "kr", "jp", "y2", "y10", "oil", "dx") if h.get(k)}}
     W3, _ = weekly(days[-800:], {k: v[-800:] for k, v in cols.items()})
     corr = {k: round(float(np.corrcoef(W3["ix"][-WIN:], v[-WIN:])[0, 1]), 2) for k, v in W3.items() if k != "ix"}
     now = {}
-    for k in ("fx", "sx", "vx", "y2", "y10", "oil"):
+    for k in [k for k in ("fx", "dx", "sx", "vx", "y2", "y10", "oil") if len(h.get(k) or []) > 20]:
         s = [x[1] for x in h[k]]
         diff = k in ("y2", "y10", "vx")  # 利率和 VIX 看差多少點，其他看 %
         ch = lambda n: round((s[-1] - s[-1 - n]) * (100 if k != "vx" else 1), 1) if diff else round((s[-1] / s[-1 - n] - 1) * 100, 2)
