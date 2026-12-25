@@ -2,23 +2,26 @@ import json, urllib.request, time, datetime as dt
 T=dt.date.today(); S=T-dt.timedelta(days=50)
 a,b=S.strftime('%Y%m%d'),T.strftime('%Y%m%d'); c,d=S.strftime('%Y/%m/%d'),T.strftime('%Y/%m/%d')
 O='https://openapi.twse.com.tw/v1'; P='https://www.tpex.org.tw/openapi/v1'
-U={'rev_l':O+'/opendata/t187ap05_L','rev_o':P+'/mopsfin_t187ap05_O','rev_p':O+'/opendata/t187ap05_P',
- 'msg_l':O+'/opendata/t187ap04_L','msg_o':P+'/mopsfin_t187ap04_O','eps_l':O+'/opendata/t187ap14_L','eps_o':P+'/mopsfin_t187ap14_O','pe_l':O+'/exchangeReport/BWIBBU_ALL','pe_o':P+'/tpex_mainboard_peratio_analysis'}
+F='https://openapi.taifex.com.tw/v1'
+U={'margin':F+'/IndexFuturesAndOptionsMargining','smargin':F+'/SingleStockFuturesMargining','smargin2':F+'/StockFuturesMargining','daily':F+'/DailyMarketReportFut','final':F+'/FinalSettlementPrice','inst':F+'/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate',
+ 'swagger_f':F+'/swagger.json','swagger_g':'https://openapi.taifex.com.tw/swagger.json','swagger_h':F+'/api-docs',
+ 'web_margin':'https://www.taifex.com.tw/cht/5/indexMargingDetail?queryType=','web_margin2':'https://www.taifex.com.tw/cht/5/indexMarging','web_cal':'https://www.taifex.com.tw/cht/4/tradingCalendar','web_final':'https://www.taifex.com.tw/cht/5/futIndxFSP',
+ 'holiday':'https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule','holiday2':'https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&queryYear=2027'}
 out={}
 for k,u in U.items():
     try:
         r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'invest-daily-update','Accept':'application/json'}),timeout=60)
         t=r.read().decode('utf-8-sig','replace')
         try: j=json.loads(t)
-        except Exception: out[k]={'text':t[:600]}; continue
-        if 'swagger' in k: out[k]={p:list(v.values())[0].get('summary') for p,v in j['paths'].items()}
+        except Exception: out[k]={'text':t[:200000] if 'web' in k else t[:600]}; continue
+        if 'swagger' in k and 'paths' in j: out[k]={p:list(v.values())[0].get('summary') for p,v in j['paths'].items()}
         elif isinstance(j,list): out[k]={'n':len(j),'rows':j if k in('tw_notice','tw_notetrans','tw_punish','tp_info','tp_note','tp_disp') else j[:4]}
         else: out[k]=j
     except Exception as e: out[k]={'err':repr(e)}
     time.sleep(1)
 
 def cut(v):
-    if isinstance(v,list): return [cut(x) for x in (v[:4]+[f'...{len(v)}'] if len(v)>12 and isinstance(v[0],(list,dict)) else v)]
+    if isinstance(v,list): return [cut(x) for x in (v[:12]+[f'...{len(v)}'] if len(v)>12 and isinstance(v[0],(list,dict)) else v)]
     if isinstance(v,dict): return {k:cut(x) for k,x in v.items()}
     return v
 out=cut(out)
