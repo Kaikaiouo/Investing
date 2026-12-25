@@ -23,6 +23,17 @@ small,.s{font-size:14px;color:var(--mute)}
 .name{display:block;padding:0 14px;font-size:38px;font-weight:900;line-height:1.1;text-decoration:none;letter-spacing:-.02em}
 nav{display:flex;flex-direction:column;gap:3px;margin-top:30px}
 nav a{display:flex;align-items:center;min-height:48px;padding:0 16px;border-radius:14px;text-decoration:none;font-size:17px;font-weight:500}
+nav svg{width:24px;height:24px;margin-right:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dot{width:10px;height:10px;margin-left:8px;border-radius:5px;background:var(--warn)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sub{display:inline-flex;gap:4px;margin-bottom:18px;padding:5px;border-radius:28px;background:var(--pan)}
+.sub a{display:flex;align-items:center;min-height:44px;padding:0 20px;border-radius:22px;text-decoration:none;white-space:nowrap}
+.sub a:hover{background:var(--pan2)}
+.sub a[aria-current]{background:var(--ink);color:var(--bg);font-weight:700}
+.back{min-height:44px;margin-bottom:6px;padding:0;border:0;background:none;color:var(--key);font-weight:700}
+.back::before{content:'';display:inline-block;width:9px;height:9px;margin-right:8px;border:solid;border-width:0 0 3px 3px;transform:rotate(45deg)}
+.btn.link{display:inline-flex;align-items:center;text-decoration:none}
+.state-box.mini{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;padding:16px 24px;margin-bottom:26px;border-radius:22px;text-decoration:none}
 nav a:hover{background:rgba(255,255,255,.14)}
 nav a[aria-current]{background:var(--pop);color:var(--on-pop);font-weight:700}
 .rail :focus-visible{outline-color:var(--pop)}
@@ -189,7 +200,9 @@ td small,th small{display:block}
 .rail>.name{position:absolute;top:19px;left:16px;padding:0;font-size:32px;color:var(--key)}
 .state{display:none}
 nav{position:fixed;z-index:30;inset:auto 0 0;flex-direction:row;gap:2px;margin:0;padding:7px 6px calc(7px + env(safe-area-inset-bottom));background:var(--pan);border-top:1px solid var(--hair)}
-nav a{flex:1 1 auto;justify-content:center;min-height:48px;padding:0 2px;font-size:15px;white-space:nowrap}
+nav a{position:relative;flex:1 1 0;flex-direction:column;justify-content:center;min-height:56px;padding:4px 2px;font-size:14px;line-height:1.3;white-space:nowrap}
+nav svg{margin:0 0 2px}
+.dot{position:absolute;top:6px;left:calc(50% + 12px);margin:0}
 .top{min-height:80px;padding-left:78px;gap:8px}
 .mode{padding:0 14px}
 .col{padding-bottom:110px}
