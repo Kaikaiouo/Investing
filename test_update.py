@@ -35,11 +35,10 @@ class Parse(unittest.TestCase):
         self.assertEqual((s["ma5"], s["ma20"], s["d1"], s["d20"]), (102, 100.5, 10, None))
         self.assertIsNone(u.stats([1, 2, 3])["ma5"])
 
-    def test_inst5(self):
-        rows = [{"date": f"2026-12-{d}", "name": n, "buy": 3000, "sell": 1000}
-                for d in range(15, 21) for n in ("Foreign_Investor", "Investment_Trust", "Dealer_self", "Dealer_Hedging")]
-        self.assertEqual(u.inst5(rows), [10, 10, 20])
-        self.assertIsNone(u.inst5(rows[:8]))
+    def test_restore_dividend_and_split(self):
+        pts = [("D1", 100), ("D2", 95), ("D3", 19)]
+        self.assertEqual([round(p, 2) for _, p in u.restore(pts, {"D2": .95, "D3": .2, "D9": .5})], [19, 19, 19])
+        self.assertEqual(u.restore(pts, None), pts)
 
 
 class Disposal(unittest.TestCase):
@@ -83,7 +82,9 @@ class Run(unittest.TestCase):
         u.PAUSE, u.taipei = 0, lambda: u.dt.date(2026, 12, 21)
         u.ROOT, u.DATA, u.DAILY, u.DAILY_US = root, root / "data", root / "data/daily", root / "data/daily-us"
         (root / "watchlist-us.txt").write_text("VOO\n")
-        self.down = set()
+        self.down, self.ex = set(), []
+        (root / "data").mkdir()
+        (root / "data/catalog.json").write_text(json.dumps({"tw": {"ind": {"電機機械": [[], [["2049", "舊名"]]], "其他": [[["9999", "下市的"]], []]}, "etf": {}}, "us": {"ind": {"科技": [["AAPL"] and [["AAPL", "Apple"]], []]}}}))
         self.csv = '"日期","證券代號","證券名稱","收盤價"\n"1151218","2330","台積電","1.00"\n'
         u.get = self.fake
 
@@ -116,7 +117,7 @@ class Run(unittest.TestCase):
         if "warning_note" in url:
             return []
         if "MI_INDEX" in url:
-            return {"tables": [{"title": "大盤"}, {"title": "每日收盤行情", "fields": ["證券代號", "收盤價"], "data": [["2330", "2,100"], ["030001", "1"]]}]}
+            return {"tables": [{"title": "大盤"}, {"title": "每日收盤行情", "fields": ["證券代號", "收盤價"], "data": [["2330", "2,100"], ["2049", "380"], ["030001", "1"]]}]}
         if "afterTrading/otc" in url:
             return {"tables": [{"fields": ["代號", "收盤 "], "data": [["8069", "200"], ["8272", "140"]]}]}
         if "DailyMarketReportFut" in url:
@@ -138,6 +139,14 @@ class Run(unittest.TestCase):
         if "t187ap04" in url:
             return [{"主旨 ": "澄清媒體\r\n報導", "公司代號": "2049", "發言日期": "1151220", "發言時間": "5500", "說明": "6.報導內容:甲\n7.發生緣由:並無\n此事。\n8.因應措施:無"}] if "_L" in url else [
                 {"主旨": "太舊了", "SecuritiesCompanyCode": "8272", "發言日期": "1151101", "發言時間": "100000", "說明": ""}]
+        if "t187ap03" in url:
+            return ([{"公司代號": "2049", "公司簡稱": "上銀*", "產業別": "05"}] if "_L" in url else [{"SecuritiesCompanyCode": "8272", "CompanyAbbreviation": "全景軟體", "SecuritiesIndustryCode": "30"}]) * 800
+        if "TWT49U" in url:
+            return {"fields": ["資料日期", "股票代號", "除權息前收盤價", "除權息參考價"], "data": self.ex}
+        if any(x in url for x in ("TWTAUU", "TWTB8U", "TWTCAU")):
+            return {"stat": "很抱歉，沒有符合條件的資料!"}
+        if any(x in url for x in ("exDailyQ", "revivt")):
+            return {"tables": [{"fields": [], "data": []}]}
         if "BWIBBU" in url or "peratio" in url:
             return []
         if any(x in url for x in ("MARGN", "margin", "BFI84U")):
@@ -166,13 +175,42 @@ class Run(unittest.TestCase):
         self.assertEqual((d["tw"]["2049"]["w"]["a"], d["tw"]["2049"]["w"]["k"], d["tw"]["2049"]["w"]["off"]), (2, 1, 1))
         self.assertEqual({k: d["tw"]["8272"]["p"][k] for k in ("t", "m", "full", "again")}, {"t": "2026-12-28", "m": 2, "full": True, "again": True})
         self.assertEqual((d["tw"]["8272"]["w"]["d"], d["tw"]["8272"]["flag"]), (0, "處置"))  # 第十一款不列入累計
-        self.assertEqual(d["tw"]["2049"]["ma20"], 311.5)
+        self.assertEqual(d["tw"]["2049"]["ma20"], 380.12)
         self.assertEqual((d["tw"]["2049"]["flag"], d["tw"]["8272"]["flag"]), ("注意", "處置"))
         self.assertEqual((d["us"]["NVDA"]["close"], d["us"]["NVDA"]["d1"]), (119.13, -3.632))
         self.assertEqual(d["us"]["NVDA"]["date"], "2026-12-18")
         self.assertEqual((d["us"]["VOO"]["close"], d["us"]["VOO"]["ma20"], len(d["us"]["VOO"]["h"])), (621, 611.5, 21))
         self.assertEqual(d["fx"], {"date": "2026-12-21", "usd": 33.05})
-        self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 321))
+        self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 382.5))
+
+    def test_dividend_is_not_a_fall(self):
+        self.ex = [["115年12月21日", "2049", "400.00", "380.00"]]
+        u.main()
+        d = self.latest()["tw"]["2049"]  # 前一天 380，除息後的基準是 361，收 382.5 是漲
+        self.assertEqual((d["d1"], d["h"][-2:]), (6.0, [361, 382.5]))
+
+    def test_official_change_wins(self):
+        real = u.twse
+        u.twse = lambda: (lambda got: (u.CHG.update({("2026-12-21", "2330"): 200.0}), got)[1])(real())
+        try:
+            u.main()
+        finally:
+            u.twse = real
+            u.CHG.clear()
+        self.assertEqual(self.latest()["tw"]["2330"]["d1"], 10.0)
+
+    def test_company_list_follows_official(self):
+        u.main()
+        ind = json.loads((u.DATA / "catalog.json").read_text())["tw"]["ind"]
+        self.assertEqual((ind["電機機械"], ind["資訊服務"], ind["其他"]), ([[["2049", "上銀"]], []], [[], [["8272", "全景軟體"]]], [[["9999", "下市的"]], []]))
+
+    def test_us_source_that_stopped_is_not_used(self):
+        u.taipei = lambda: u.dt.date(2026, 12, 26)
+        u.main()
+        d = self.latest()
+        self.assertIn("停在 2026-12-18", d["errors"]["美股收盤"])
+        self.assertNotIn("NVDA", d["us"])
+        self.assertEqual(sorted(d["us"]), ["AAPL", "VOO"])
 
     def test_futures(self):
         u.main()
@@ -215,8 +253,8 @@ class Run(unittest.TestCase):
         self.down = {"finmind"}
         u.main()
         d = self.latest()
-        self.assertEqual((d["tw"]["2049"]["ma20"], d["us"]["VOO"]["close"], d["fx"]["usd"]), (311.5, 621, 33.05))
-        self.assertIn("台股追蹤清單", d["errors"])
+        self.assertEqual((d["tw"]["2049"]["ma20"], d["us"]["VOO"]["close"], d["fx"]["usd"]), (380.12, 621, 33.05))
+        self.assertIn("美股追蹤清單", d["errors"])
 
     def test_rerun_same_day_does_not_double_count(self):
         u.main(); u.main()
@@ -227,7 +265,7 @@ class Run(unittest.TestCase):
         self.down = {"US-Stock-Symbols", "tpex"}
         u.main()
         d = self.latest()
-        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息"})
+        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "除權息", "公司名單", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息"})
         self.assertEqual(set(d["seen"]), {"上市"})
         self.assertNotIn("p", d["tw"]["8272"])
         self.assertIn("NVDA", d["us"])

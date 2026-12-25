@@ -295,20 +295,25 @@ def load(folder, keep):
     return [json.loads(f.read_text()) for f in sorted(folder.glob("*.json"))[-keep:]]
 
 
-def build(days, weeks):
-    """回傳 (摘要, {代號: 明細})"""
+def build(days, weeks, factors=None):
+    """回傳 (摘要, {代號: 明細})。factors 是 update.py 存的除權息調整比例。"""
     dates, wdates = [d["date"] for d in days], [w["date"] for w in weeks]
     tw, detail = {}, {}
     for code in days[-1]["rows"] if days else {}:
         got = [(i, d["rows"][code]) for i, d in enumerate(days) if code in d["rows"]]
-        k = start_of(code, [r[0] for _, r in got])
+        ex = (factors or {}).get(code, {})
+        # 除權息之前的價格換算到現在的基準，股價和成本才能比。分割、減資會改變張數，只從那天之後算。
+        scale = [x for _, x in u.restore([(dates[i], 1.0) for i, _ in got], ex)]
+        got = [(i, [r[0] * x, r[1] * x, *r[2:]]) for (i, r), x in zip(got, scale)]
+        cut = max((d for d, x in ex.items() if (x < .8 or x > 1.25) and d <= dates[got[-1][0]]), default="")
+        k = max(start_of(code, [r[0] for _, r in got]), sum(dates[i] < cut for i, _ in got))
         got = got[k:]
         at, rows = [i for i, _ in got], [r for _, r in got]
         shares = next((w["rows"][code][2] for w in reversed(weeks) if w["rows"].get(code)), None)
         part = lambda v: None if not shares else round(v / shares * 100, 2)
         price = [r[1] for r in rows]
         one, tail = {}, slice(-SHOW, None)
-        line = {"d0": dates[at[tail][0]], "c": [r[0] for r in rows][tail]}
+        line = {"d0": dates[at[tail][0]], "c": [round(r[0], 2) for r in rows][tail]}
         for key, j in (("f", 3), ("t", 4)):
             nets = [r[j] or 0 for r in rows]
             c = costs(nets, price)
@@ -395,7 +400,8 @@ def main():
         use.insert(0, have[d])
     if not use:
         sys.exit(f"沒有完整的籌碼資料 {errors}")
-    whole, detail = build(use, load(HOLD, 53))
+    ex = u.DATA / "exright.json"
+    whole, detail = build(use, load(HOLD, 53), json.loads(ex.read_text()) if ex.exists() else {})
     whole["errors"], whole["updated"] = errors, dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     u.save(OUT / "chips.json", whole)
     parts = {}

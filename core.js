@@ -118,9 +118,16 @@ export function size({ price, stop, risk, room, cash, rate, kind, r, line = 1.2 
     call, early: kind === 'm' ? stop <= call : kind === 's' ? stop >= call : false, lot };
 }
 
+/** 賣出的證交稅。債券 ETF 免稅到 2036 年底，主動式的（代號 D 結尾）2027 年起才免；槓桿和反向不適用。 */
+export function taxOf(a, day) {
+  if (!a || !a.etf) return TAX;
+  if (a.g === '債券' && /\d[A-CE-Z]?$/.test(a.code)) return 0;
+  return a.g === '債券' && day && day >= '2027-01-01' ? 0 : 0.001;
+}
+
 /** 了結後的淨損益，已扣估計的手續費、稅、融資利息和融券手續費 */
 export function realized(l, n, price, fx, a, rate = 0, day = null) {
-  const inn = n * l.cost * l.fx, out = n * price * fx, tax = a && a.etf ? 0.001 : TAX;
+  const inn = n * l.cost * l.fx, out = n * price * fx, tax = taxOf(a, day);
   if (a && a.us) return out - inn - (inn + out) * 0.002;
   if (l.kind === 's') return inn - out - (inn + out) * FEE - inn * (tax + LEND);
   return out - inn - (inn + out) * FEE - out * tax - interest(l, rate, day) * n / l.n;

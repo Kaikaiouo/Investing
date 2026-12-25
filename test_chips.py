@@ -41,6 +41,13 @@ class Build(unittest.TestCase):
         self.assertEqual((s["tw"]["2330"]["f"][:3], s["tw"]["2330"]["t"][0], d["2330"]["c"]), ([100, 5, None], None, [100]))
         self.assertNotIn("b", s["tw"]["2330"])
 
+    def test_dividend_lowers_the_cost(self):
+        days = [day("2026-12-23", {"2330": [100, 100, 1, 5, 0, 1]}), day("2026-12-24", {"2330": [96, 96, 1, 0, 0, 1]})]
+        s, d = c.build(days, [], {"2330": {"2026-12-24": .95}})
+        self.assertEqual((s["tw"]["2330"]["f"][0], d["2330"]["c"]), (95, [95, 96]))
+        s, d = c.build(days, [], {"2330": {"2026-12-24": .5}})  # 分割，張數不能接著算
+        self.assertEqual((s["tw"]["2330"]["f"][0], d["2330"]["c"]), (None, [96]))
+
     def test_missing_week_cuts_history(self):
         days = [day(f"2026-12-{n:02}", {"2330": [40, 40, 1, 0, 0, 1]}) for n in (4, 11, 18, 24)]
         w = [{"date": f"2026-12-{n:02}", "rows": r} for n, r in ((4, {"2330": [9, 1, 10]}), (11, {}), (18, {"2330": [9, 2, 10]}), (24, {"2330": [9, 3, 10]}))]

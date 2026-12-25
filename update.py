@@ -7,13 +7,16 @@
   月營收、本益比、重大訊息：證交所、櫃買中心 OpenAPI
   可不可以融資融券        ：證交所、櫃買中心 OpenAPI
   缺漏的歷史收盤          ：證交所、櫃買中心官網，一天一天補
-  追蹤清單的歷史價與法人  ：FinMind（逐檔查，免費額度有限，所以只查兩份 watchlist）
+  除權息、減資、分割      ：證交所、櫃買中心公布的參考價，用來還原漲跌幅和均線
+  公司名稱、市場、產業別  ：證交所、櫃買中心的公司基本資料
+  美股收盤與歷史          ：FinMind（逐檔查，有額度，所以是 watchlist-us 加上輪流更新的 S&P 500）
+  其他美股                ：GitHub 上的 US-Stock-Symbols。它有時會停更，超過一週的價格不使用
   美元匯率                ：FinMind
-  美股收盤                ：GitHub 上的 US-Stock-Symbols（每晚更新）
 
 輸出
   data/daily/YYYY-MM-DD.json  當天全市場收盤，{代號: 收盤價}
   data/daily-us/              美股，同上
+  data/exright.json           除權息、減資、分割的調整比例 {代號: {日期: 參考價 ÷ 前一日收盤}}
   data/latest.json            給網頁讀的整理結果
   data/news.json              公司重大訊息，累積 14 天
   data/futures.json           台指期和個股期貨的保證金、結算價，還有休市日（期交所 OpenAPI、證交所）
@@ -44,7 +47,7 @@ TWSE_WEB = "https://www.twse.com.tw/rwd/zh"
 TPEX_WEB = "https://www.tpex.org.tw/www/zh-tw"
 PAUSE = 3  # 補歷史時每次間隔幾秒，不要給官網太大負擔
 KEEP_DAYS = 70  # 保留的交易日數
-EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new"}  # 每天重算的欄位，沿用舊價格時不要帶過去
+EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new", "inst5"}  # 每天重算的欄位，沿用舊價格時不要帶過去
 CHART_DAYS = 60  # 走勢圖的交易日數
 
 
@@ -90,6 +93,7 @@ def pick(row, *names):
 
 
 NAMES = {}  # {代號: 名稱}，給分類表裡還沒有的新股票用
+CHG = {}    # {(日期, 代號): 官方公布的漲跌價差}，用來核對自己算的
 
 
 def quotes(rows, code, close, date):
@@ -102,6 +106,7 @@ def quotes(rows, code, close, date):
         c, p = str(pick(r, *code)).strip(), num(pick(r, *close))
         if p and (len(c) == 4 or c.startswith("00")):
             out[c] = p
+            CHG[day, c] = num(r.get("Change", r.get("漲跌價差")))
             NAMES[c] = str(r.get("Name") or r.get("CompanyName") or r.get("證券名稱") or c).strip()
     return day, out
 
@@ -425,6 +430,120 @@ def backfill(days, limit=60):
             save(f, {"date": day, "close": old})
 
 
+EX_SOURCES = (  # 名稱, 網址, 代號欄, 之前的收盤, 參考價
+    ("上市除權息", TWSE_WEB + "/exRight/TWT49U?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json", "股票代號", "除權息前收盤價", "除權息參考價"),
+    ("上市減資", TWSE_WEB + "/reducation/TWTAUU?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json", "股票代號", "停止買賣前收盤價格", "恢復買賣參考價"),
+    ("上市變更面額", TWSE_WEB + "/change/TWTB8U?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json", "股票代號", "停止買賣前收盤價格", "恢復買賣參考價"),
+    ("ETF 分割", TWSE_WEB + "/split/TWTCAU?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json", "ETF代號", "停止買賣前收盤價格", "恢復買賣參考價"),
+    ("上櫃除權息", TPEX_WEB + "/bulletin/exDailyQ?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "代號", "除權息前收盤價", "除權息參考價"),
+    ("上櫃減資", TPEX_WEB + "/bulletin/revivt?startDate={a:%Y/%m/%d}&endDate={b:%Y/%m/%d}&response=json", "股票代號", "最後交易日之收盤價格", "減資恢復買賣開始日參考價格"))
+
+
+def exright(today, errors):
+    """除權息、減資、分割的調整比例。抓不到的就沿用之前存的。"""
+    f = DATA / "exright.json"
+    out, why = json.loads(f.read_text()) if f.exists() else {}, []
+    span = {"a": today - dt.timedelta(days=200 if not out else 45), "b": today}
+    for name, url, code, was, ref in EX_SOURCES:
+        try:
+            j = get(url.format(**span))
+            t = j["tables"][0] if j.get("tables") else j
+            if not t.get("data"):  # 那段期間沒有
+                continue
+            for r in table(j):
+                x, y = num(r[was]), num(r[ref])
+                if x and y and x != y:
+                    day = iso(pick(r, "資料日期", "除權息日期", "恢復買賣日期"))
+                    out.setdefault(str(r[code]).strip(), {})[day] = round(y / x, 6)
+        except Exception as e:
+            why.append(f"{name} {type(e).__name__}: {e}"[:150])
+        time.sleep(PAUSE)
+    if why:
+        errors["除權息"] = "；".join(why)
+    first = (today - dt.timedelta(days=420)).isoformat()
+    out = {c: {d: k for d, k in v.items() if d >= first} for c, v in out.items()}
+    save(f, {c: v for c, v in sorted(out.items()) if v})
+    return out
+
+
+def restore(points, factors):
+    """points: [(日期, 價格)] 由舊到新。把除權息之前的價格乘上調整比例，算出來的漲跌才不會把配息當成下跌。"""
+    out, k = [], 1.0
+    left = sorted(((d, f) for d, f in (factors or {}).items()), reverse=True)
+    for d, p in reversed(points):
+        while left and left[0][0] > d:
+            ex, f = left.pop(0)
+            if ex <= points[-1][0]:
+                k *= f
+        out.append((d, p * k))
+    return out[::-1]
+
+
+def series_tw(factors):
+    """{代號: [(日期, 還原後的收盤)]}。收盤來自每天存的檔案，更早的用籌碼那份補。"""
+    days = {}
+    for f in (DATA / "chips").glob("*.json"):
+        days[f.stem] = {c: v[0] for c, v in json.loads(f.read_text())["rows"].items()}
+    for f in DAILY.glob("*.json"):
+        days[f.stem] = {**days.get(f.stem, {}), **json.loads(f.read_text())["close"]}
+    raw = {}
+    for d in sorted(days)[-KEEP_DAYS:]:
+        for c, p in days[d].items():
+            raw.setdefault(c, []).append((d, p))
+    out = {}
+    for c, pts in raw.items():
+        pts = restore(pts, factors.get(c))
+        out[c] = pts[len(pts) - len(unbroken(c, [p for _, p in pts])):]
+    return out
+
+
+def check(tw, factors, errors):
+    """每天拿自己算的漲跌幅，和交易所公布的漲跌價差核對。不同就用官方的，並且留下紀錄。"""
+    bad, n = [], 0
+    for c, v in tw.items():
+        chg = CHG.get((v["date"], c))
+        if chg is None or v["date"] in factors.get(c, {}) or chg == 0 or v["close"] == chg:
+            continue  # 除權息當天官網的價差是 0 或文字，沒辦法比
+        n += 1
+        real = round(chg / (v["close"] - chg) * 100, 1)
+        if v.get("d1") is None or abs(real - v["d1"]) > 0.15:
+            if v.get("d1") is not None:
+                bad.append(f"{c} {v['d1']}→{real}")
+            v["d1"] = real
+    print(f"漲跌核對 {n} 檔，不同 {len(bad)}：{bad[:20]}")
+    if len(bad) > 10:
+        errors["漲跌核對"] = f"{len(bad)} 檔和官方不同，已改用官方：{' '.join(bad[:5])}"
+
+
+IND = {"01": "水泥", "02": "食品", "03": "塑膠", "04": "紡織纖維", "05": "電機機械", "06": "電器電纜", "08": "玻璃陶瓷", "09": "造紙",
+       "10": "鋼鐵", "11": "橡膠", "12": "汽車", "14": "建材營造", "15": "航運", "16": "觀光餐旅", "17": "金融保險", "18": "貿易百貨",
+       "20": "其他", "21": "化學", "22": "生技醫療", "23": "油電燃氣", "24": "半導體", "25": "電腦及週邊設備", "26": "光電", "27": "通信網路",
+       "28": "電子零組件", "29": "電子通路", "30": "資訊服務", "31": "其他電子", "32": "文化創意", "33": "農業科技", "35": "綠能環保",
+       "36": "數位雲端", "37": "運動休閒", "38": "居家生活"}
+
+
+def refresh():
+    """公司改名、換產業、上櫃轉上市、新上市，都跟著官方的公司基本資料改。題材是人工整理的，不動。"""
+    f = DATA / "catalog.json"
+    cat = json.loads(f.read_text())
+    rows = [(r["公司代號"], r["公司簡稱"], r["產業別"], 0) for r in get(f"{TWSE}/opendata/t187ap03_L")]
+    rows += [(r["SecuritiesCompanyCode"], r["CompanyAbbreviation"], r["SecuritiesIndustryCode"], 1) for r in get(f"{TPEX}/mopsfin_t187ap03_O")]
+    if len(rows) < 1500:
+        raise ValueError(f"公司名單只有 {len(rows)} 檔，不完整")
+    now = {str(c).strip(): (str(n).strip().replace("*", ""), "創新板" if "創" in str(n).split("-")[-1] and "-" in str(n) else IND.get(str(i).strip().zfill(2), "其他"), mk)
+           for c, n, i, mk in rows}
+    ind = {g: [[p for p in part if p[0] not in now] for part in v] for g, v in cat["tw"]["ind"].items()}
+    for c, (n, g, mk) in sorted(now.items()):
+        if len(c) == 4:
+            ind.setdefault(g, [[], []])[mk].append([c, n])
+    for v in ind.values():
+        for part in v:
+            part.sort(key=lambda p: p[0])
+    if ind != cat["tw"]["ind"]:
+        cat["tw"]["ind"], cat["asof_tw"] = ind, taipei().isoformat()
+        save(f, cat)
+
+
 def unbroken(code, closes):
     """遇到分割、減資這種價格基準改變，只留改變之後的，免得算出假的漲跌。"""
     top = 30 if code.startswith("00") else 10.6
@@ -452,19 +571,6 @@ def stats(closes):
     return {"ma5": mean(5), "ma20": mean(20), "d1": chg(1), "d5": chg(5), "d20": chg(20)}
 
 
-def inst5(rows):
-    """最近五個交易日的外資、投信、自營商買賣超（張）"""
-    days = sorted({r["date"] for r in rows})[-5:]
-    if len(days) < 5:
-        return None
-    s = [0, 0, 0]
-    for r in rows:
-        if r["date"] in days:
-            i = 0 if r["name"].startswith("Foreign") else 1 if r["name"] == "Investment_Trust" else 2
-            s[i] += r["buy"] - r["sell"]
-    return [round(v / 1000) for v in s]
-
-
 def listed(name):
     lines = (ROOT / name).read_text().splitlines()
     return [x for x in (l.split("#")[0].strip() for l in lines) if x]
@@ -477,11 +583,6 @@ def series_of(rows, key):
     closes = [round(r[key], 2) for r in rows]
     return {"date": rows[-1]["date"], "close": closes[-1], **stats(closes),
             "h": closes[-CHART_DAYS:], "h0": rows[-CHART_DAYS:][0]["date"]}
-
-
-def watch_tw(c, start):
-    return {**series_of(finmind("TaiwanStockPrice", c, start), "close"),
-            "inst5": inst5(finmind("TaiwanStockInstitutionalInvestorsBuySell", c, start))}
 
 
 def watch_us(c, start):
@@ -499,6 +600,8 @@ def watch(codes, one, old, label, errors):
                 row = 0
                 time.sleep(0.4)
                 continue
+            except ValueError as e:  # 這檔本來就沒有資料，不是額度用完
+                print(f"[沒有] {label} {c}: {e}", file=sys.stderr)
             except Exception as e:
                 row += 1
                 print(f"[失敗] {label} {c}: {e}", file=sys.stderr)
@@ -517,12 +620,29 @@ def fx():
     return {"date": last["date"], "usd": round((last["spot_buy"] + last["spot_sell"]) / 2, 3)}
 
 
+TURN = 110  # 每次輪流更新幾檔 S&P 500
+
+
+def sp500():
+    """watchlist-us 以外的 S&P 500，每次輪一段，一天三次大約輪完一圈。"""
+    f = DATA / "catalog.json"
+    if not f.exists():
+        return []
+    own = set(listed("watchlist-us.txt"))
+    rest = sorted(p[0] for v in json.loads(f.read_text())["us"]["ind"].values() for p in v[0] if p[0] not in own)
+    now = dt.datetime.now(dt.timezone.utc)
+    k = (now.date().toordinal() * 3 + now.hour // 8) * TURN % max(1, len(rest))
+    return (rest + rest)[k:k + min(TURN, len(rest))]
+
+
 def us():
     """回傳 (交易日, 清單)。來源沒有附日期，用它最後更新的時間推算，因為它有時會停更。"""
     at = dt.datetime.fromisoformat(get(US_COMMITS)[0]["commit"]["committer"]["date"].replace("Z", "+00:00"))
     day = (at - dt.timedelta(hours=14)).date()  # 收盤是 21:00 UTC，隔天 14:00 UTC 前更新的算前一天
     while day.weekday() > 4:
         day -= dt.timedelta(days=1)
+    if (taipei() - day).days > 5:
+        raise RuntimeError(f"來源停在 {day}，沒有再更新")
     out = {}
     for ex in ("nasdaq", "nyse", "amex"):
         for r in get(US.format(ex)):
@@ -655,7 +775,10 @@ def main():
         return sorted({x["date"] for x in rows if x["close"] > 0 and x["date"] <= day} | {day})
     days = attempt("交易日", trading_days, [])
     attempt("補歷史收盤", lambda: backfill(days[-26:]), None)
-    series, old_tw = {c: unbroken(c, s) for c, s in history(DAILY).items()}, old.get("tw", {})
+    attempt("公司名單", refresh, None)
+    factors = exright(today, errors)
+    dated, old_tw = series_tw(factors), old.get("tw", {})
+    series = {c: [round(p, 4) for _, p in v] for c, v in dated.items()}
     # 有一個市場抓不到時，先沿用上次的價格（每檔都帶著自己的日期）
     tw = {} if a and b else {c: {k: x for k, x in v.items() if k not in EXTRA} for c, v in old_tw.items()}
     for got in (a, b):
@@ -663,8 +786,10 @@ def main():
             tw[c] = {"date": got[0], "close": p, **stats(series[c])}
     for c, (seen, p) in last_seen(DAILY).items():
         tw.setdefault(c, {"date": seen, "close": p, **stats(series[c])})
-    for c, v in watch(listed("watchlist.txt"), watch_tw, old_tw, "台股追蹤清單", errors).items():
-        tw[c] = {**tw.get(c, {}), **v} if v["date"] >= tw.get(c, {}).get("date", "") else {**v, **{k: x for k, x in tw[c].items() if x is not None}}
+    check(tw, factors, errors)
+    for c in listed("watchlist.txt"):
+        if c in tw and len(series.get(c, [])) > 1:
+            tw[c].update(h=[round(p, 2) for p in series[c][-CHART_DAYS:]], h0=dated[c][-CHART_DAYS:][0][0])
     have, otc = known(), set(b[1]) if b else set()
     for c in tw:
         if c not in have:
@@ -685,9 +810,14 @@ def main():
     old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}
     for c, (p, ch) in (got_us[1] if got_us else {}).items():
         usa[c] = {"date": got_us[0], "close": p, **stats(series[c]), "d1": ch}
-    if not got_us:
-        usa = dict(old_us)
-    usa.update(watch(listed("watchlist-us.txt"), watch_us, old_us, "美股追蹤清單", errors))
+    fresh = watch(listed("watchlist-us.txt") + sp500(), watch_us, old_us, "美股追蹤清單", errors)
+    for c, v in [*old_us.items(), *fresh.items()]:
+        if v["date"] >= usa.get(c, {}).get("date", ""):
+            usa[c] = v
+    # 太舊的價格不留，免得拿來算錢
+    last = max((v["date"] for v in usa.values()), default="2000-01-01")
+    limit = (dt.date.fromisoformat(last) - dt.timedelta(days=7)).isoformat()
+    usa = {c: v for c, v in usa.items() if v["date"] >= limit}
     save(DATA / "latest.json", {
         "date": day, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "errors": errors, "seen": upto, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})

@@ -114,3 +114,8 @@ test('備份：期貨紀錄要看得懂，舊備份沒有期貨也能還原', ()
   assert.deepEqual(c.restore({ logs: [] }).futs, []); assert.equal(c.restore({ logs: [], futs: [f], futCash: 5e4 }).futCash, 5e4);
   assert.throws(() => c.restore({ logs: [], futs: [{ ...f, d: 0 }] })); assert.throws(() => c.restore({ logs: [], futs: [{ ...f, m: '2027' }] }));
 });
+
+test('證交稅：債券 ETF 免稅，主動式債券 2027 年起', () => {
+  const e = (code, g) => ({ code, g, etf: true });
+  assert.deepEqual([c.taxOf(e('00679B', '債券')), c.taxOf(e('00980D', '債券'), '2026-12-31'), c.taxOf(e('00980D', '債券'), '2027-01-01'), c.taxOf(e('0050', '台股市值')), c.taxOf(e('00688L', '槓桿與反向')), c.taxOf({ code: '2330' })], [0, .001, 0, .001, .001, .003]);
+});
