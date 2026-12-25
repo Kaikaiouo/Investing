@@ -166,7 +166,7 @@ function Board({ x }) {
     <div class="cols" style="margin-top:34px"><${Rulers} x=${x} pool=${pool} f=${f} label=${label} jaw=${jaw} m=${m} key=${f} /><${Aside} x=${x} /></div>`;
 }
 
-/** 全市場量尺：一點是一檔，橫軸是離月線多遠。貼著尺的亮點是你選的類別，超過游標的變成黃色。 */
+/** 全市場量尺：一點是一檔，橫軸是離月線多遠。貼著尺的大點是你選的類別，超過游標的顏色最重。 */
 function Field({ list, lit, jaw, setJaw, dark }) {
   const box = useRef(null), cv = useRef(null), dots = useRef([]), [w, setW] = useState(0), [on, setOn] = useState(null), [ready, setReady] = useState(0);
   const H = w < 600 ? 260 : 360, T = 46, L = w < 600 ? 64 : 92; // L 是貼著尺、專門放所選類別的那一段
@@ -191,16 +191,16 @@ function Field({ list, lit, jaw, setJaw, dark }) {
     const mine = list.filter(lit), big = w < 600 ? 9 : 12, lanes = Math.max(1, Math.floor(w / big)), bw = w / lanes, stack = Array.from({ length: lanes }, () => []);
     for (const a of mine) stack[Math.min(lanes - 1, Math.floor(X(dev(a) * 100) / bw))].push(a);
     const bh = Math.min(bw, (L - 10) / Math.max(1, ...stack.map(b => b.length)));
-    stack.forEach((b, i) => b.forEach((a, j) => { const y = H - (j + 1) * bh; g.fillStyle = beyond(a) ? C('key') : C('ink'); box2(i * bw + 1, y, bw - 2, Math.max(1.5, bh - 2), 4); dots.current.push([i * bw, y, bw, bh, a]); }));
+    stack.forEach((b, i) => b.forEach((a, j) => { const y = H - (j + 1) * bh; g.fillStyle = beyond(a) ? C('ink') : C('edge'); box2(i * bw + 1, y, bw - 2, Math.max(1.5, bh - 2), 4); dots.current.push([i * bw, y, bw, bh, a]); }));
     // 最遠的幾檔直接寫名字
     g.font = `500 ${w < 600 ? 13 : 14}px Rubik, 'Noto Sans TC', sans-serif`; g.fillStyle = C('ink'); g.textBaseline = 'alphabetic'; let free = w + 4;
     [...mine].sort((p, q) => dev(q) - dev(p)).slice(0, w < 600 ? 2 : 4).forEach(a => { const d = dots.current.find(z => z[4] === a), tw = g.measureText(a.name).width, x = Math.min(w - tw, Math.max(0, d[0] + d[2] / 2 - tw / 2)); if (x + tw + 10 <= free && dev(a) > .12) { g.textAlign = 'left'; g.fillText(a.name, x, H - stack[Math.min(lanes - 1, Math.floor(X(dev(a) * 100) / bw))].length * bh - 8); free = x; } });
     // 捲尺
-    g.fillStyle = C('pop'); box2(0, H, w, T, 12); g.fillStyle = C('on-pop'); g.font = `700 ${w < 600 ? 12 : 14}px Rubik, 'Noto Sans TC', sans-serif`; g.textBaseline = 'alphabetic';
+    g.fillStyle = C('pop'); box2(0, H, w, T, 4); g.fillStyle = C('on-pop'); g.font = `700 ${w < 600 ? 12 : 14}px Rubik, 'Noto Sans TC', sans-serif`; g.textBaseline = 'alphabetic';
     for (let v = FROM + 1; v < TO; v++) { const t = v % 10 === 0 ? 18 : v % 5 === 0 ? 12 : 7; if (w < 600 && v % 5 && v % 2) continue; g.fillRect(X(v) - (v % 10 ? .5 : 1), H, v % 10 ? 1 : 2, t); }
     for (let v = FROM + 10; v < TO; v += w < 600 ? 20 : 10) { g.textAlign = 'center'; g.fillText(v === 0 ? '月線' : v > 0 ? '+' + v : '−' + -v, X(v), H + 37); }
     g.fillStyle = C('ink'); g.fillRect(X(jaw) - 1.5, 0, 3, H + 2);
-    if (on) { const d = dots.current.find(z => z[4] === on); if (d) { g.strokeStyle = C('up'); g.lineWidth = 2.5; g.strokeRect(d[0] - 2.5, d[1] - 3, d[2] + 5, d[3] + 5); } }
+    if (on) { const d = dots.current.find(z => z[4] === on); if (d) { g.strokeStyle = C('ink'); g.lineWidth = 2.5; g.strokeRect(d[0] - 2.5, d[1] - 3, d[2] + 5, d[3] + 5); } }
   }, [w, list, lit, jaw, on, ready, dark]);
   const find = e => { const b = cv.current.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top; if (py > H) return null;
     let best = null, far = 900; for (const [x0, y, ww, rh, a] of dots.current) { const d = (x0 + ww / 2 - px) ** 2 + (y + rh / 2 - py) ** 2; if (d < far) { far = d; best = a; } } return best; };
@@ -224,11 +224,11 @@ function Rulers({ x, pool, f, label, jaw, m }) {
     ${show.map(a => { const q = quote(a.code), d = dev(a), far = jaw >= 0 ? d * 100 >= jaw : d * 100 <= jaw; return html`<button type="button" class="row rule" data-by=${by} onClick=${() => go('stock', a.code)}>
         <span><span class="nm">${a.name}</span><small>${a.code}${x.held(a.code) ? ' 持有' : ''}${mark(q)}</small></span>
         <span class="spark xtra"><${Spark} h=${q.h} /></span>
-        <span class="trk"><i style=${`left:${X(Math.min(0, d))}%;width:${X(Math.max(0, d)) - X(Math.min(0, d))}%;top:0;height:14px;background:${far ? 'var(--key)' : 'var(--dot2)'}`}></i><i style=${`left:${X(0)}%;top:-6px;bottom:-6px;border-left:2px solid var(--ink)`}></i></span>
+        <span class="trk"><i style=${`left:${X(Math.min(0, d))}%;width:${X(Math.max(0, d)) - X(Math.min(0, d))}%;top:0;height:14px;background:${far ? 'var(--ink)' : 'var(--dot2)'}`}></i><i style=${`left:${X(0)}%;top:-6px;bottom:-6px;border-left:2px solid var(--ink)`}></i></span>
         <b class="dev">${say(d * 100)}</b><span class=${'d1 ' + tone(q.d1)}>${say(q.d1)}</span><span class=${'rev ' + tone(q.rv && q.rv[2])}>${a.us ? '' : q.rv ? say(q.rv[2]) : '沒有'}</span></button>`; })}</div>`}
     ${!ok.length && html`<p class="edge" style="padding:18px 0">${f === 'star' ? '還沒有關注的股票。在個股頁按「加入關注」。' : f === 'held' ? '還沒有持股。到「試算」記一筆，或在「我的」加入你已經有的。' : '今天沒有符合的股票。'}</p>`}
     ${ok.length > show.length && html`<button type="button" class="btn alt" style="margin-top:16px" onClick=${() => setMore(true)}>再看 ${ok.length - show.length} 檔</button>`}
-    <p class="s" style="margin-top:14px">${f === 'jail' ? '這裡是處置中，以及再被列一次注意就可能處置的股票。' : f === 'thin' ? '這裡是離月線超過兩成，或 20 天漲超過三成，但最近一個月營收比去年同月少的股票。單月營收常有起伏，請到個股頁看今年累計。' : '深藍色是已經超過游標的股票。離月線越遠，回檔時跌得可能越深。'}</p></section>`;
+    <p class="s" style="margin-top:14px">${f === 'jail' ? '這裡是處置中，以及再被列一次注意就可能處置的股票。' : f === 'thin' ? '這裡是離月線超過兩成，或 20 天漲超過三成，但最近一個月營收比去年同月少的股票。單月營收常有起伏，請到個股頁看今年累計。' : '顏色最重的長條，是已經超過游標的股票。離月線越遠，回檔時跌得可能越深。'}</p></section>`;
 }
 
 function Aside({ x }) {
@@ -295,7 +295,7 @@ function StockBody({ x }) {
     ${q && !a.us && html`<${Jail} q=${q} a=${a} />`}
     <div class="cols" style="margin-top:40px">
       ${!a.us && !a.etf && html`<${Said} a=${a} />`}
-      ${q && q.inst5 && html`<section class="half"><h2>法人五天買賣超（張）</h2>${['外資', '投信', '自營商'].map((k, i) => { const v = q.inst5[i], w = Math.abs(v) / mx * 50; return html`<div class="inst"><span>${k}</span><span><i style=${`left:${v < 0 ? 50 - w : 50}%;width:${w}%;background:${v < 0 ? 'var(--dn)' : 'var(--up)'}`}></i></span><b>${signed(v)}</b></div>`; })}<p class="s" style="margin-top:10px">只當輔助。五天的買賣超不足以單獨決定進出。</p></section>`}
+      ${q && q.inst5 && html`<section class="half"><h2>法人五天買賣超（張）</h2>${['外資', '投信', '自營商'].map((k, i) => { const v = q.inst5[i], w = Math.abs(v) / mx * 50; return html`<div class="inst"><span>${k}</span><span><i class=${v < 0 ? 'neg' : ''} style=${`left:${v < 0 ? 50 - w : 50}%;width:${w}%`}></i></span><b>${signed(v)}</b></div>`; })}<p class="s" style="margin-top:10px">只當輔助。五天的買賣超不足以單獨決定進出。</p></section>`}
       <section class="half"><h2>買之前先看</h2><p>${tipOf(a)}</p>
         ${a.us && html`<h2 style="margin-top:20px">買美股還要知道</h2><p>沒有漲跌幅限制，一天可能跌很多。配息通常先扣 30% 稅。你賺的還要看美元匯率，所以台幣報酬會和股價漲跌不同。</p>`}</section>
     </div>
@@ -305,7 +305,7 @@ function StockBody({ x }) {
 function Revenue({ q }) {
   const [m, amt, y, mom, cum] = q.rv, bad = thin(q), rows = [['股價 20 日', q.d20], [`${ym(m)}營收年增`, y], ['今年累計年增', cum]], mx = Math.max(20, ...rows.map(r => Math.abs(r[1] || 0))), neg = rows.some(r => r[1] < 0), zero = neg ? 50 : 0, k = (100 - zero) / mx;
   return html`<section class=${bad ? 'wash hot' : 'part0'} style="margin-top:36px;width:100%"><h2>${bad ? `漲多了，但 ${ym(m)}營收比去年少` : y == null ? `${ym(m)}營收沒有去年同月可以比` : `${ym(m)}營收${y >= 0 ? '比去年多' : '比去年少'} ${Math.abs(y).toFixed(1)}%`}</h2>
-    ${rows.map(([t, v]) => html`<div class="inst wide"><span>${t}</span><span><i style=${`left:${zero}%;top:0;height:28px;border-left:1px solid var(--mute)`}></i><i style=${v == null ? '' : `left:${v < 0 ? zero + v * k : zero}%;width:${Math.abs(v) * k}%;background:${v < 0 ? 'var(--dn)' : 'var(--up)'}`}></i></span><b class=${tone(v)}>${v == null ? '沒有' : pct(v, Math.abs(v) >= 100 ? 0 : 1)}</b></div>`)}
+    ${rows.map(([t, v]) => html`<div class="inst wide"><span>${t}</span><span><i style=${`left:${zero}%;top:0;height:28px;background:none;border-left:1px solid var(--mute)`}></i><i class=${v < 0 ? 'neg' : ''} style=${v == null ? 'display:none' : `left:${v < 0 ? zero + v * k : zero}%;width:${Math.abs(v) * k}%`}></i></span><b class=${tone(v)}>${v == null ? '沒有' : pct(v, Math.abs(v) >= 100 ? 0 : 1)}</b></div>`)}
     <p class="s" style="margin-top:12px">${ym(m)}營收約 ${amt >= 1e5 ? fp(Math.round(amt / 1e4) / 10) + ' 億元' : f0(amt / 10) + ' 萬元'}${mom != null ? `，比上個月${mom >= 0 ? '多' : '少'} ${Math.abs(mom).toFixed(1)}%` : ''}。${bad ? '股價可能是在反映還沒發生的事，請找出漲的理由是什麼。' : ''}單月營收會受工作天數和出貨時間影響，1、2 月還有農曆年，看累計比較準。</p></section>`;
 }
 function Said({ a }) {
@@ -338,7 +338,7 @@ function Chart({ q, a, mine }) {
   const ref = useRef(null), [w, setW] = useState(640), [at, setAt] = useState(null);
   useEffect(() => { const ro = new ResizeObserver(() => ref.current && setW(ref.current.clientWidth)); ro.observe(ref.current); return () => ro.disconnect(); }, []);
   const h = q.h, m = core.ma(h, 20), H = w < 700 ? 300 : 360, R = 104, B = 28, l = mine[0], n = h.length - 1;
-  const marks = l ? [['成本', l.cost, 'var(--mute)'], [l.kind === 's' ? '回補價' : '賣出價', l.stop, 'var(--warn-ink)']] : [];
+  const marks = l ? [['成本', l.cost, 'var(--mute)'], [l.kind === 's' ? '回補價' : '賣出價', l.stop, 'var(--ink)']] : [];
   const vals = [...h, ...m.filter(v => v != null), ...marks.map(k => k[1])], lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || hi * .02) * .08;
   const X = i => i / Math.max(1, n) * (w - R), Y = v => 12 + (hi + pad - v) / (hi - lo + pad * 2 || 1) * (H - B - 12);
   const path = s => s.map((v, i) => v == null ? '' : `${i && s[i - 1] != null ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
@@ -346,16 +346,16 @@ function Chart({ q, a, mine }) {
   // 橫格線挑整數價位
   const raw = (hi - lo) / 4 || 1, mag = 10 ** Math.floor(Math.log10(raw)), gap = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw), grid = []; for (let v = Math.ceil(lo / gap) * gap; v <= hi + pad; v += gap) grid.push(v);
   // 右邊的標籤彼此至少隔 18px
-  const end = m[n], tags = [['收盤', h[n], 'var(--ink)'], ...(end != null ? [['月線', end, 'var(--key)']] : []), ...marks].map(([k, v, c]) => ({ k, c, y: Y(v) })).sort((p, r) => p.y - r.y);
+  const end = m[n], tags = [['收盤', h[n], 'var(--ink)'], ...(end != null ? [['月線', end, 'var(--mute)']] : []), ...marks].map(([k, v, c]) => ({ k, c, y: Y(v) })).sort((p, r) => p.y - r.y);
   tags.forEach((t, j) => { if (j) t.y = Math.max(t.y, tags[j - 1].y + 18); });
   const spill = tags[tags.length - 1].y - (H - B); if (spill > 0) tags.forEach(t => { t.y -= spill; });
   // 卡尺：量最後一天的收盤和月線差多少
   const g = end != null ? { x: w - R + 14, a: Y(h[n]), b: Y(end), d: (h[n] / end - 1) * 100 } : null, tall = g && Math.abs(g.a - g.b) > 46;
-  return html`<section><div class="line"><h2 style="margin:0">最近 ${h.length} 個交易日</h2><span>${i === n ? md(q.date) : `${n - i} 個交易日前`}　收盤 <b>${money(a, h[i])}</b>${m[i] != null ? html`　<span class="ref">月線 ${money(a, m[i])}</span>` : ''}</span></div>
+  return html`<section><div class="line"><h2 style="margin:0">最近 ${h.length} 個交易日</h2><span>${i === n ? md(q.date) : `${n - i} 個交易日前`}　收盤 <b>${money(a, h[i])}</b>${m[i] != null ? html`　<span style="color:var(--mute)">月線 ${money(a, m[i])}</span>` : ''}</span></div>
     <svg ref=${ref} class="chart" style=${`height:${H}px`} role="img" aria-label=${`收盤價走勢，最低 ${fp(Math.min(...h))}，最高 ${fp(Math.max(...h))}，現在 ${fp(h[n])}`} onPointerMove=${move} onPointerDown=${move} onPointerLeave=${() => setAt(null)}>
       ${grid.map(v => html`<line x1="0" x2=${w - R} y1=${Y(v)} y2=${Y(v)} stroke="var(--hair)" /><text x="0" y=${Y(v) - 5} font-size="13" fill="var(--mute)">${fp(+v.toPrecision(6))}</text>`)}
       ${marks.map(([k, v, c]) => html`<line x1="0" x2=${w - R} y1=${Y(v)} y2=${Y(v)} stroke=${c} stroke-dasharray="5 5" />`)}
-      <path d=${path(m)} fill="none" stroke="var(--key)" stroke-width="2" /><path d=${path(h)} fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" />
+      <path d=${path(m)} fill="none" stroke="var(--edge)" stroke-width="2" /><path d=${path(h)} fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" />
       ${at != null && html`<line x1=${X(i)} x2=${X(i)} y1="6" y2=${H - B} stroke="var(--mute)" />`}<circle cx=${X(i)} cy=${Y(h[i])} r="5" fill="var(--ink)" stroke="var(--bg)" stroke-width="2" />
       ${g && html`<path d=${`M${g.x - 7} ${g.a}h14M${g.x - 7} ${g.b}h14M${g.x} ${g.a}V${g.b}`} fill="none" stroke="var(--key)" stroke-width="2" />${tall && html`<text x=${g.x + 12} y=${(g.a + g.b) / 2 + 6} font-size="17" font-weight="700" fill="var(--key)">${pct(g.d, 0)}</text>`}`}
       ${tags.map(t => html`<text x=${w - R + 27} y=${t.y + 5} font-size="14" fill=${t.c}>${t.k}</text>`)}
@@ -399,7 +399,7 @@ function CalcBody({ x }) {
     <label class="f"><span>為什麼${short ? '放空' : '買'}</span><input id="why" type="text" maxlength="200" value=${why} placeholder="例如：營收連三個月成長" onInput=${e => { setWhy(e.target.value); setMsg(''); }} /></label>
   </section>
   <section class="half wash"><div>最多${short ? '放空' : '買'}</div><div class="big">${f0(r.n)}<span>股</span></div><p style="margin:6px 0 20px">${note}</p>
-    ${r.caps.map(([t, v]) => html`<div class="meter"><span class="line" style="height:auto;background:none"><span>${t}</span><b>${f0(v)} 股</b></span><div><i style=${`width:${v / mx * 100}%;background:${t === r.bind ? 'var(--key)' : 'var(--dot2)'}`}></i></div></div>`)}
+    ${r.caps.map(([t, v]) => html`<div class="meter"><span class="line" style="height:auto;background:none"><span>${t}</span><b>${f0(v)} 股</b></span><div><i style=${`width:${v / mx * 100}%;background:${t === r.bind ? 'var(--ink)' : 'var(--dot2)'}`}></i></div></div>`)}
     <div class="two" style="margin:14px 0 20px"><div><small>${kind === 'm' ? '自備款' : short ? '保證金' : '要花（台幣）'}</small><br /><b style="font-size:22px">${f0(r.cost || 0)} 元</b></div><div><small>照計畫${out}會賠（台幣）</small><br /><b style="font-size:22px">${f0(r.loss || 0)} 元</b></div>
       ${kind && !r.bad && html`<div><small>${kind === 'm' ? '向券商借' : '放空的市值'}</small><br /><b style="font-size:22px">${f0(kind === 'm' ? r.whole * R : r.whole)} 元</b></div><div><small>${kind === 'm' ? '跌' : '漲'}到這裡會追繳</small><br /><b style="font-size:22px">${fp(r.call)} 元</b></div>`}</div>
     ${kind && !r.bad && r.early && html`<p class="warn">還沒到你設的${out}價，就會先被追繳。請把${out}價設得近一點，或改用現股。</p>`}
@@ -438,7 +438,7 @@ function FutBody({ x }) {
   const poor = cash < base - 1, stopHit = ok ? fut.at(xx, L.stop) : null, lots = `${N} 口${s.name.replace('期貨', '')}`, chg = (futs.chg || {})[k];
   // 錢放得夠多時，先碰到停板才碰到追繳，照實寫「一天內不會」
   const steps = ok ? [['call', '收到追繳', L.call], ['cut', '強制平倉', L.cut], ['zero', '保證金賠光', L.zero], ['stop', `一根${word}停`, L.stop]].sort((a, b) => dist(a[2]) - dist(b[2])) : [];
-  const color = { call: '#ffa53f', cut: '#ff6f7d', zero: 'var(--ink)', stop: 'var(--key)' };
+  const color = { call: 'var(--hatch)', cut: 'linear-gradient(90deg,currentColor 50%,transparent 50%)', zero: 'currentColor', stop: 'none' };
   return html`<div class="head"><h1>${ok ? poor ? `${f0(cash)} 元不夠開 ${lots}` : `${lots}${d > 0 ? '做多' : '做空'}，${far(L.call)}就要補錢` : '期貨'}</h1>
       <p>期貨只要放一小筆保證金，賺賠卻是照整份契約算。賠的錢可能比你放進去的還多。</p></div>
     <div class=${'due' + (gone.open <= 3 ? ' soon' : '')}><div><div>台指期 ${mon(ym0)}結算日</div><div class="n">${md(due)}<span>星期${week(due)}</span></div></div>
@@ -542,7 +542,7 @@ function Hold(x) {
 }
 function HoldBody({ x }) {
   const { st, put, sum } = x, [shock, setShock] = useState(30), [sel, setSel] = useState(null), [cap, setCap] = useState(String(st.capital));
-  const t = sum.top, over = t && t[1] > sum.cap, seg = ['var(--key);color:var(--on-key)', 'var(--dot2);color:#12163a', 'var(--pop);color:var(--on-pop)'], hit = t ? sum.net[t[0]] * shock / 100 : 0, wide = Math.max(sum.total, sum.open.reduce((v, l) => v + Math.max(0, sum.w(l)), 0));
+  const t = sum.top, over = t && t[1] > sum.cap, seg = ['var(--ink);color:var(--bg)', 'var(--dot)', 'none;box-shadow:inset 0 0 0 2px var(--ink)'], hit = t ? sum.net[t[0]] * shock / 100 : 0, wide = Math.max(sum.total, sum.open.reduce((v, l) => v + Math.max(0, sum.w(l)), 0));
   const capIn = e => { setCap(e.target.value); const n = parseFloat(e.target.value); if (n > 0) put({ capital: n }); };
   return html`
     ${sum.cash < 0 && html`<p class="warn">持股用掉的錢比你設的本金多 ${f0(-sum.cash)} 元。請調高下面的本金。</p>`}
@@ -562,7 +562,7 @@ function Acct({ x }) {
   const { acct, line, mrate, put } = x, c = acct, top = Math.max(3, c.ratio), at = v => Math.min(100, (v - 1) / (top - 1) * 100);
   return html`<section class=${'wash' + (c.called ? ' hot' : '')} style="margin-bottom:32px"><div class="cols" style="gap:20px 56px"><div style="flex:1 1 220px"><div>整戶維持率</div><div class="big" style="font-size:72px">${p0(c.ratio)}</div>
       <p>${c.called ? html`<b class="oc">低於追繳線。</b>估計要補 ${f0(c.need)} 元，請馬上和券商確認。` : c.drop != null ? `融資的股票再一起跌 ${p1(c.drop)}，就會碰到追繳線。` : '融資和融券合併計算。融券的股票上漲，維持率也會往下掉。'}</p></div>
-    <div style="flex:2 1 320px"><div class="gauge" aria-hidden="true"><i style=${`width:${Math.max(0, at(c.ratio))}%;background:${c.called ? 'var(--warn)' : 'var(--key)'}`}></i><u style=${`left:${at(line)}%`}></u>${line !== RULES.normal && html`<u class="dash" style=${`left:${at(RULES.normal)}%`}></u>`}</div>
+    <div style="flex:2 1 320px"><div class="gauge" aria-hidden="true"><i style=${`width:${Math.max(0, at(c.ratio))}%;background:${c.called ? 'var(--hatch)' : 'var(--ink)'}`}></i><u style=${`left:${at(line)}%`}></u>${line !== RULES.normal && html`<u class="dash" style=${`left:${at(RULES.normal)}%`}></u>`}</div>
       <p class="s">實線是現在的追繳線 ${p0(line)}${line !== RULES.normal ? `，虛線是平常的 ${p0(RULES.normal)}。${c.ratio < RULES.normal ? '一旦改回來，你馬上會被追繳。' : ''}` : '。'}</p>
       <div class="two" style="margin-top:14px"><label class="f"><span>追繳線（%）</span><input id="line" type="number" inputmode="decimal" min="100" max="166" step="any" value=${Math.round(line * 1000) / 10} onChange=${e => { const n = +e.target.value; put({ line: n >= 100 && n <= 166 ? n / 100 : null }); }} /></label><label class="f"><span>融資年利率（%）</span><input id="mrate" type="number" inputmode="decimal" min="0" max="20" step="any" value=${Math.round(mrate * 10000) / 100} onChange=${e => { const n = parseFloat(e.target.value); put({ mrate: n >= 0 && n <= 20 ? n / 100 : null }); }} /></label></div></div></div>
     <div style="margin-top:14px"><${RuleNote} /></div></section>`;
