@@ -10,11 +10,21 @@
 <meta name="theme-color" content="#2456f5">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app"><p class="boot">正在讀取行情…</p></div>
 <noscript>這個工具需要開啟 JavaScript。</noscript>
-<script type="module" src="app.js"></script>
+<script>
+// GitHub Pages 會讓瀏覽器把檔案留十分鐘。每次打開先問有沒有新版，改版後才不會看到舊畫面。
+(async () => {
+  const files = ['style.css', 'config.js', 'core.js', 'fut.js', 'vendor/preact-htm.js', 'app.js'];
+  const wait = new Promise(r => setTimeout(r, 4000));
+  await Promise.race([wait, Promise.all(files.map(f => fetch(f, { cache: 'no-cache' }).then(r => r.arrayBuffer()).catch(() => {})))]);
+  const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'style.css' });
+  const run = () => document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: 'app.js' }));
+  css.onload = css.onerror = run;
+  document.head.append(css);
+})();
+</script>
 </body>
 </html>
