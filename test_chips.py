@@ -33,6 +33,7 @@ class Build(unittest.TestCase):
         self.assertEqual(v["b"], [400, 52.0, 2.0, None, 107.67, 20, 2.0, 2, 1])
         self.assertEqual(d["2330"]["fc"], [100, 105, 105, 105])
         self.assertEqual(d["2330"]["b"], [["2026-12-21", 50.0, None], ["2026-12-24", 52.0, 107.67]])
+        self.assertEqual(d["2330"]["bc"], [None, None, None, 107.67])
 
     def test_split_starts_over(self):
         days = [day("2026-12-23", {"2330": [1000, 1000, 1, 5, 5, 1]}), day("2026-12-24", {"2330": [100, 100, 1, 5, 0, 1]})]

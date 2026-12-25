@@ -51,8 +51,8 @@ jobs:
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-          MINUTES: ${{ github.event_name == 'push' && 15 || 8 }}
-          ROUNDS: ${{ github.event_name == 'push' && 8 || 1 }}
+          MINUTES: ${{ contains(github.event.head_commit.message, '補歷史') && 15 || 8 }}
+          ROUNDS: ${{ contains(github.event.head_commit.message, '補歷史') && 8 || 1 }}
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"

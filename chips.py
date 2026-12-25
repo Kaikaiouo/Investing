@@ -321,6 +321,11 @@ def build(days, weeks):
         b = holders(code, rows, [dates[i] for i in at], weeks)
         if b:
             one["b"], line["b"] = b
+            wk, j, line["bc"] = line["b"], 0, []
+            for d in [dates[i] for i in at][tail]:  # 每一天套用當時最新一週的估計
+                while j < len(wk) and wk[j][0] <= d:
+                    j += 1
+                line["bc"].append(wk[j - 1][2] if j else None)
         tw[code], detail[code] = one, line
     return {"date": dates[-1] if dates else None, "from": dates[0] if dates else None, "n": len(dates),
             "week": wdates[-1] if wdates else None, "tw": tw}, detail
