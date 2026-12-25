@@ -42,12 +42,44 @@ class Parse(unittest.TestCase):
         self.assertIsNone(u.inst5(rows[:8]))
 
 
+class Disposal(unittest.TestCase):
+    days = [f"D{i:02d}" for i in range(30)]
+
+    def run_on(self, back, clause=1):
+        return u.progress({self.days[-1 - i]: {clause} for i in back}, self.days)
+
+    def test_clauses(self):
+        self.assertEqual(u.clauses("甲﹝第一款﹞乙(第十一款)丙(第十款)丁(第八款)"), {1, 11, 10, 8})
+
+    def test_paths(self):
+        self.assertEqual(self.run_on([0, 1])["k"], 1)          # 第一款已經連續兩天
+        self.assertEqual(self.run_on([0, 1], 4)["k"], 3)       # 不是第一款，最快靠之後連三天第一款
+        self.assertEqual(self.run_on([0, 1, 2, 3], 4)["k"], 1)  # 連續四天第一到八款
+        self.assertEqual(self.run_on([0, 2, 4, 6, 8])["k"], 1)  # 九天內五次
+        self.assertEqual(self.run_on([1, 3, 5, 7, 9], 4)["k"], 2)  # 第十天的那次明天就滾出去了
+        self.assertEqual(self.run_on([0, 1, 2, 3], 11), {"a": 0, "b": 0, "c": 0, "d": 0, "k": 3})  # 第十一款不算
+
+    def test_trigger_price(self):
+        flat = {str(1000 + i): [100] * 6 for i in range(50)}
+        up = [100, 107, 114.49, 122.5043, 131.0796, 131.0796]  # 五天相加 28%
+        t = u.triggers({**flat, "9999": up}, {})
+        self.assertAlmostEqual(t["9999"][0], 131.0796 * 1.07, delta=.8)
+        self.assertIsNone(t["9999"][1])
+        self.assertNotIn("1000", t)
+
+    def test_unbroken(self):
+        self.assertEqual(u.unbroken("2330", [100, 25, 26]), [25, 26])
+        self.assertEqual(u.unbroken("2330", [100, 110, 99]), [100, 110, 99])
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         root = pathlib.Path(self.dir.name)
         (root / "watchlist.txt").write_text("2049 # 上銀\n")
         self.keep = {k: getattr(u, k) for k in ("ROOT", "DATA", "DAILY", "DAILY_US", "get")}
+        self.keep.update(PAUSE=u.PAUSE, taipei=u.taipei)
+        u.PAUSE, u.taipei = 0, lambda: u.dt.date(2026, 12, 21)
         u.ROOT, u.DATA, u.DAILY, u.DAILY_US = root, root / "data", root / "data/daily", root / "data/daily-us"
         (root / "watchlist-us.txt").write_text("VOO\n")
         self.down = set()
@@ -70,9 +102,24 @@ class Run(unittest.TestCase):
         if "daily_close_quotes" in url:
             return [{"Date": "1151221", "SecuritiesCompanyCode": "8272", "Close": "150"}]
         if "announcement/notice" in url:
-            return [{"Code": "2049", "Name": "上銀"}]
-        if "punish" in url or "disposal" in url:
-            return [{"SecuritiesCompanyCode": "8272"}] if "disposal" in url else []
+            return {"fields": ["證券代號", "注意交易資訊", "日期"], "data": [["2049", "漲幅達36%﹝第一款﹞", "115.12.20"], ["2049", "漲幅達36%﹝第一款﹞", "115.12.21"]]}
+        if "bulletin/attention" in url:
+            return {"tables": [{"fields": ["證券代號", "注意交易資訊", "公告日期"], "data": [["8272", "價差(第十一款)", "115/12/18"]]}]}
+        if "announcement/punish" in url:
+            return {"fields": ["公布日期", "證券代號", "處置起迄時間", "處置措施", "處置內容"], "data": []}
+        if "bulletin/disposal" in url:
+            return {"tables": [{"fields": ["公布日期", "證券代號", "處置起訖時間", "處置措施", "處置內容"], "data": [
+                ["115/12/18", "8272", "115/12/21~115/12/28", "再次處置", "約每2分鐘撮合一次"], ["115/12/21", "", "", "", "本日無處置資料"]]}]}
+        if "notetrans" in url:
+            return [{"Code": "2049"}]
+        if "warning_note" in url:
+            return []
+        if "MI_INDEX" in url:
+            return {"tables": [{"title": "大盤"}, {"title": "每日收盤行情", "fields": ["證券代號", "收盤價"], "data": [["2330", "2,100"], ["030001", "1"]]}]}
+        if "afterTrading/otc" in url:
+            return {"tables": [{"fields": ["代號", "收盤 "], "data": [["8069", "200"], ["8272", "140"]]}]}
+        if any(x in url for x in ("MARGN", "margin", "BFI84U")):
+            return []
         if "InstitutionalInvestors" in url:
             return {"status": 200, "data": []}
         if "api.github.com" in url:
@@ -91,9 +138,12 @@ class Run(unittest.TestCase):
     def test_full_run(self):
         u.main()
         d = self.latest()
-        self.assertEqual((d["date"], d["errors"]), ("2026-12-21", {}))
+        self.assertEqual((d["date"], set(d["errors"]), set(d["seen"])), ("2026-12-21", {"信用交易名單"}, {"上市", "上櫃"}))
         self.assertEqual(d["tw"]["2330"]["close"], 2200)
-        self.assertIsNone(d["tw"]["2330"]["ma20"])
+        self.assertEqual(d["tw"]["2330"]["ma20"], 2105)  # 前 19 天是補回來的 2,100
+        self.assertEqual((d["tw"]["2049"]["w"]["a"], d["tw"]["2049"]["w"]["k"], d["tw"]["2049"]["w"]["off"]), (2, 1, 1))
+        self.assertEqual({k: d["tw"]["8272"]["p"][k] for k in ("t", "m", "full", "again")}, {"t": "2026-12-28", "m": 2, "full": True, "again": True})
+        self.assertNotIn("w", d["tw"]["8272"])
         self.assertEqual(d["tw"]["2049"]["ma20"], 311.5)
         self.assertEqual((d["tw"]["2049"]["flag"], d["tw"]["8272"]["flag"]), ("注意", "處置"))
         self.assertEqual((d["us"]["NVDA"]["close"], d["us"]["NVDA"]["d1"]), (119.13, -3.632))
@@ -101,6 +151,13 @@ class Run(unittest.TestCase):
         self.assertEqual((d["us"]["VOO"]["close"], d["us"]["VOO"]["ma20"], len(d["us"]["VOO"]["h"])), (621, 611.5, 21))
         self.assertEqual(d["fx"], {"date": "2026-12-21", "usd": 33.05})
         self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 321))
+
+    def test_notice_not_out_yet_does_not_reset_the_count(self):
+        # 收盤價已經是 12/22，注意公告還停在 12/21，連續兩天不能被當成中斷
+        self.csv = '"日期","證券代號","收盤價"\n"1151222","2330","2,300.00"\n'
+        u.main()
+        w = self.latest()["tw"]["2049"]["w"]
+        self.assertEqual((w["a"], w["k"], self.latest()["seen"]["上市"]), (2, 1, "2026-12-21"))
 
     def test_newer_twse_source_wins(self):
         self.csv = '"日期","證券代號","收盤價"\n"1151222","2330","2,300.00"\n'
@@ -117,14 +174,16 @@ class Run(unittest.TestCase):
 
     def test_rerun_same_day_does_not_double_count(self):
         u.main(); u.main()
-        self.assertEqual((len(list(u.DAILY.glob('*'))), len(list(u.DAILY_US.glob('*')))), (1, 1))
+        self.assertEqual((len(list(u.DAILY.glob('*'))), len(list(u.DAILY_US.glob('*')))), (21, 1))
 
     def test_one_source_down_keeps_the_rest(self):
         u.main()
         self.down = {"US-Stock-Symbols", "tpex"}
         u.main()
         d = self.latest()
-        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤"})
+        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單"})
+        self.assertEqual(set(d["seen"]), {"上市"})
+        self.assertNotIn("p", d["tw"]["8272"])
         self.assertIn("NVDA", d["us"])
         self.assertIn("2330", d["tw"])
         self.assertEqual(d["tw"]["8272"]["close"], 150)

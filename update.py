@@ -2,8 +2,10 @@
 
 資料來源
   上市收盤                ：證交所 OpenAPI 與開放資料 CSV，哪個日期新就用哪個
-  注意股、處置股          ：證交所 OpenAPI
-  上櫃收盤、處置股        ：櫃買中心 OpenAPI
+  上櫃收盤                ：櫃買中心 OpenAPI
+  注意股、處置股          ：證交所、櫃買中心官網的公告查詢，再用 OpenAPI 的預警名單核對
+  可不可以融資融券        ：證交所、櫃買中心 OpenAPI
+  缺漏的歷史收盤          ：證交所、櫃買中心官網，一天一天補
   追蹤清單的歷史價與法人  ：FinMind（逐檔查，免費額度有限，所以只查兩份 watchlist）
   美元匯率                ：FinMind
   美股收盤                ：GitHub 上的 US-Stock-Symbols（每晚更新）
@@ -18,6 +20,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import pathlib
 import sys
 import time
@@ -34,7 +37,11 @@ FINMIND = "https://api.finmindtrade.com/api/v4/data"
 US = "https://raw.githubusercontent.com/rreichel3/US-Stock-Symbols/main/{0}/{0}_full_tickers.json"
 TWSE_CSV = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data"
 US_COMMITS = "https://api.github.com/repos/rreichel3/US-Stock-Symbols/commits?per_page=1"
+TWSE_WEB = "https://www.twse.com.tw/rwd/zh"
+TPEX_WEB = "https://www.tpex.org.tw/www/zh-tw"
+PAUSE = 3  # 補歷史時每次間隔幾秒，不要給官網太大負擔
 KEEP_DAYS = 70  # 保留的交易日數
+EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new"}  # 每天重算的欄位，沿用舊價格時不要帶過去
 CHART_DAYS = 60  # 走勢圖的交易日數
 
 
@@ -117,17 +124,199 @@ def tpex():
                   ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
 
 
-def flags():
-    """{代號: '處置' 或 '注意'}"""
-    out = {}
-    for url, name in [(f"{TWSE}/announcement/notice", "注意"),
-                      (f"{TWSE}/announcement/punish", "處置"),
-                      (f"{TPEX}/tpex_disposal_information", "處置")]:
-        for r in get(url):
-            c = str(r.get("Code") or r.get("SecuritiesCompanyCode") or "").strip()
-            if len(c) == 4 or c.startswith("00"):
-                out[c] = name
+NUMERAL = {c: i for i, c in enumerate("零一二三四五六七八九十")}
+
+
+def clauses(text):
+    """「…﹝第一款﹞…(第十一款)」-> {1, 11}"""
+    out = set()
+    for w in re.findall(r"第([一二三四五六七八九十]+)款", text):
+        out.add(NUMERAL[w] if len(w) == 1 else 10 + NUMERAL[w[1]])
     return out
+
+
+def stock(code):
+    return len(code) == 4 or code.startswith("00")
+
+
+def table(j):
+    """官網查詢頁的回傳。上市直接是 fields/data，上櫃包在 tables 裡。"""
+    t = j["tables"][0] if "tables" in j else j
+    if "fields" not in t:
+        raise ValueError(f"官網回傳格式不對：{str(j)[:120]}")
+    names = [f.split("<")[0].strip() for f in t["fields"]]
+    return [dict(zip(names, r)) for r in t.get("data") or []]
+
+
+def warned(today):
+    """最近 60 天的注意公告：{市場: (公告日集合, {代號: {日期: (款次, 說明)}})}。抓不到的市場不會出現。"""
+    a, out, why = today - dt.timedelta(days=60), {}, []
+    for mk, url in (("上市", f"{TWSE_WEB}/announcement/notice?startDate={a:%Y%m%d}&endDate={today:%Y%m%d}&response=json"),
+                    ("上櫃", f"{TPEX_WEB}/bulletin/attention?startDate={a:%Y/%m/%d}&endDate={today:%Y/%m/%d}&response=json")):
+        try:
+            days, hits = set(), {}
+            for r in table(get(url)):
+                c = str(r["證券代號"]).strip()
+                if not c:
+                    continue
+                day = iso(pick(r, "日期", "公告日期"))
+                days.add(day)
+                if stock(c):
+                    text = re.sub(r"<br\s*/?>", "；", r["注意交易資訊"]).strip()
+                    old = hits.setdefault(c, {}).get(day, (set(), ""))
+                    hits[c][day] = (old[0] | clauses(text), "；".join(x for x in (old[1], text) if x))
+            if not days:
+                raise ValueError("60 天內一筆都沒有，來源應該有問題")
+            out[mk] = (days, hits)
+        except Exception as e:
+            why.append(f"{mk} {type(e).__name__}: {e}"[:200])
+    return out, why
+
+
+def jailed(today, mk):
+    """某個市場的處置公告：{代號: [{on 公布日, f 起, t 迄, m 幾分鐘撮合, full 每筆都要預收, again 再次處置}]}"""
+    a, out = today - dt.timedelta(days=60), {}
+    url = (f"{TWSE_WEB}/announcement/punish?startDate={a:%Y%m%d}&endDate={today:%Y%m%d}&response=json" if mk == "上市" else
+           f"{TPEX_WEB}/bulletin/disposal?startDate={a:%Y/%m/%d}&endDate={today:%Y/%m/%d}&response=json")
+    for r in table(get(url)):
+        c = str(r["證券代號"]).strip()
+        if not c or not stock(c):
+            continue
+        f, t = re.split(r"[～~]", pick(r, "處置起迄時間", "處置起訖時間"))
+        body = r["處置內容"]
+        m = re.search(r"約每([\d一二三四五六七八九十]+)分鐘", body)
+        mins = m and (int(m[1]) if m[1].isdigit() else {"二": 2, "五": 5, "十": 10, "二十": 20, "二十五": 25}.get(m[1]))
+        out.setdefault(c, []).append({"on": iso(r["公布日期"]), "f": iso(f), "t": iso(t), "m": mins,
+                                      "full": "單筆達" not in body, "again": "第一次" not in r["處置措施"]})
+    return out
+
+
+def official():
+    """交易所公布「再一次就可能處置」的名單，用來核對自己的計算。"""
+    a = {r["Code"].strip() for r in get(f"{TWSE}/announcement/notetrans")}
+    b = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_trading_warning_note")}
+    return {c for c in a | b if stock(c)}
+
+
+def progress(hits, days):
+    """四條處置路徑各累計幾天，以及最快再幾天會被處置。
+
+    hits: {日期: 款次}，days: 交易日由舊到新，要先去掉上次處置公布日（含）以前的日子。
+    連續三天第一款；或第一到八款連續五天、十天內六天、三十天內十二天。
+    """
+    one = [1 in hits.get(d, ()) for d in days]
+    any8 = [any(1 <= x <= 8 for x in hits.get(d, ())) for d in days]
+
+    def tail(v):
+        n = 0
+        while n < len(v) and v[-1 - n]:
+            n += 1
+        return n
+    last = lambda k: sum(any8[-k:]) if k > 0 else 0
+    a, b = tail(one), tail(any8)
+    near = next(k for k in range(1, 4) if a + k >= 3 or b + k >= 5 or last(10 - k) + k >= 6 or last(30 - k) + k >= 12)
+    return {"a": a, "b": b, "c": last(10), "d": last(30), "k": near}
+
+
+def moves(closes):
+    return [(y / x - 1) * 100 for x, y in zip(closes, closes[1:])]
+
+
+def triggers(series, group):
+    """估明天收盤到多少，會碰到第一款：六天漲跌幅相加超過 35%，而且比全體和同類平均都多 30 個百分點。
+
+    series: {代號: 收盤由舊到新}，group: {代號: 產業}。明天大盤和同類的漲跌不知道，先當成 0。
+    回傳 {代號: [往上的價格或 None, 往下的價格或 None]}，漲跌停碰不到就是 None。
+    """
+    five = {c: sum(moves(s[-6:])) for c, s in series.items() if len(s) >= 6}
+    plain = {c: v for c, v in five.items() if len(c) == 4}
+    if not plain:
+        return {}
+    mean = lambda v: sum(v) / len(v)
+    whole, kin = mean(plain.values()), {}
+    for c, v in plain.items():
+        kin.setdefault(group.get(c), []).append(v)
+    out = {}
+    for c, v in plain.items():
+        p, peer = series[c][-1], kin[group.get(c)]
+        if p < 5:
+            continue
+        avg = [whole] + ([mean(peer)] if group.get(c) and len(peer) >= 5 else [])
+        up, dn = max([35] + [30 + x for x in avg]) - v, min([-35] + [x - 30 for x in avg]) - v
+        both = [round(p * (1 + max(up, -10) / 100), 2) if up <= 10 else None,
+                round(p * (1 + min(dn, 10) / 100), 2) if dn >= -10 else None]
+        if any(both):
+            out[c] = both
+    return out
+
+
+def credit(tw):
+    """在 tw 加上：cr=0 不能信用交易、adj=1 融資成數被調降、st=[起, 迄] 停止融券的期間"""
+    a = {r["股票代號"].strip() for r in get(f"{TWSE}/exchangeReport/MI_MARGN")}
+    b = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_mainboard_margin_balance")}
+    if len(a) < 500 or len(b) < 300:
+        raise ValueError(f"可信用交易名單不完整：上市 {len(a)}，上櫃 {len(b)}")
+    today = taipei().isoformat()
+    cut = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_margin_trading_adjust")
+           if not r["TradeResumptionDate"].strip() or iso(r["TradeResumptionDate"]) > today}
+    stop = [(r["Code"], r["StartDate"], r["EndDate"]) for r in get(f"{TWSE}/exchangeReport/BFI84U")]
+    stop += [(r["SecuritiesCompanyCode"], r["ShortSaleSuspensionStartDate"], r["ShortSaleSuspensionEndDate"])
+             for r in get(f"{TPEX}/tpex_margin_trading_term")]
+    for c in tw:
+        if c not in a and c not in b:
+            tw[c]["cr"] = 0
+        if c in cut:
+            tw[c]["adj"] = 1
+    for c, f, t in stop:
+        if c.strip() in tw and f.strip() and iso(t) >= today:
+            tw[c.strip()]["st"] = [iso(f), iso(t)]
+
+
+def taipei():
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8)).date()
+
+
+def day_twse(day):
+    j = get(f"{TWSE_WEB}/afterTrading/MI_INDEX?date={day:%Y%m%d}&type=ALLBUT0999&response=json")
+    t = next(t for t in j["tables"] if "每日收盤行情" in (t.get("title") or ""))
+    return closes_of(t)
+
+
+def day_tpex(day):
+    return closes_of(get(f"{TPEX_WEB}/afterTrading/otc?date={day:%Y/%m/%d}&type=EW&response=json")["tables"][0])
+
+
+def closes_of(t):
+    names = [f.strip() for f in t["fields"]]
+    i, k = next(names.index(x) for x in ("證券代號", "代號") if x in names), next(names.index(x) for x in ("收盤價", "收盤") if x in names)
+    return {r[i].strip(): num(r[k]) for r in t["data"] if stock(r[i].strip()) and num(r[k])}
+
+
+def backfill(days, limit=60):
+    """缺哪一天的收盤就補哪一天。第一次會補一個多月，之後只在排程漏跑時才會用到。"""
+    left = limit
+    for day in reversed(days):
+        f = DAILY / f"{day}.json"
+        old = json.loads(f.read_text())["close"] if f.exists() else {}
+        d = dt.date.fromisoformat(day)
+        # 台積電和元太每天都有成交，拿來判斷那個市場有沒有存到
+        for probe, fetch in (("2330", day_twse), ("8069", day_tpex)):
+            if probe in old or left <= 0:
+                continue
+            left -= 1
+            old = {**fetch(d), **old}
+            time.sleep(PAUSE)
+        if old:
+            save(f, {"date": day, "close": old})
+
+
+def unbroken(code, closes):
+    """遇到分割、減資這種價格基準改變，只留改變之後的，免得算出假的漲跌。"""
+    top = 30 if code.startswith("00") else 10.6
+    for i in range(len(closes) - 1, 0, -1):
+        if abs(closes[i] / closes[i - 1] - 1) * 100 > top:
+            return closes[i:]
+    return closes
 
 
 def finmind(dataset, code, start):
@@ -200,7 +389,7 @@ def watch(codes, one, old, label, errors):
                 print(f"[失敗] {label} {c}: {e}", file=sys.stderr)
         bad.append(c)
         if "h" in old.get(c, {}):
-            out[c] = {k: v for k, v in old[c].items() if k != "flag"}
+            out[c] = {k: v for k, v in old[c].items() if k not in EXTRA}
     if bad:
         errors[label] = f"{len(bad)} 檔沒有更新：{' '.join(bad[:8])}"
     return out
@@ -263,6 +452,59 @@ def save(path, obj):
     tmp.replace(path)
 
 
+def industries():
+    f = DATA / "catalog.json"
+    return {x[0]: g for g, v in json.loads(f.read_text())["tw"]["ind"].items() for part in v for x in part} if f.exists() else {}
+
+
+def mark(tw, series, days, day, today, errors):
+    """把注意累計 w、處置 p、觸發價 tr 寫進 tw，回傳 {市場: 注意公告到哪一天}，抓不到的市場不會出現。"""
+    seen, why = warned(today)
+    jail = {}
+    for mk in list(seen):
+        try:  # 沒有處置日期就不知道次數要從哪天重算，所以整個市場都不顯示，不要給錯的
+            jail.update(jailed(today, mk))
+        except Exception as e:
+            why.append(f"{mk}處置 {type(e).__name__}: {e}"[:200])
+            del seen[mk]
+    if why:
+        errors["注意與處置"] = "；".join(why)
+    # 交易日以 0050 為準，抓不到才用公告日湊
+    days = days or sorted(set().union(*(v[0] for v in seen.values())) if seen else [])
+    mine = set()
+    for c, v in tw.items():
+        terms = jail.get(c, [])
+        now = [x for x in terms if x["t"] >= today.isoformat()]
+        if now:
+            v["p"], v["flag"] = max(now, key=lambda x: x["on"]), "處置"
+        found = next(((max(d), h[c]) for d, h in seen.values() if c in h), None)
+        if not found:
+            continue
+        upto, hits = found  # 公告比收盤晚出來，只算到公告出來的那天，不要把還沒公告當成沒有
+        since = max((x["on"] for x in terms), default="")
+        w = progress({d: h[0] for d, h in hits.items()}, [d for d in days if since < d <= upto][-30:])
+        last = max(hits)
+        if not w["d"] and last != upto:
+            continue
+        v["w"] = {**w, "on": last, "why": hits[last][1][:160]}
+        if last == upto:
+            v.setdefault("flag", "注意")
+        if w["k"] == 1:
+            mine.add(c)
+    for c, both in triggers({c: s for c, s in series.items() if tw.get(c, {}).get("date") == day}, industries()).items():
+        tw[c]["tr"] = both
+
+    try:  # 官方名單只用來核對。官方有而自己沒算到的，以官方為準
+        real = official()
+        for c in real & set(tw):
+            tw[c].setdefault("w", {"a": 0, "b": 0, "c": 0, "d": 0, "on": day, "why": ""})["k"] = 1
+            tw[c]["w"]["off"] = 1
+        print(f"再一次就處置：自己算 {len(mine)}，官方 {len(real)}，只有自己 {sorted(mine - real)}，只有官方 {sorted(real - mine)}")
+    except Exception as e:
+        errors["官方處置預警"] = f"{type(e).__name__}: {e}"[:200]
+    return {m: max(seen[m][0]) for m in seen}
+
+
 def main():
     errors = {}
 
@@ -291,9 +533,16 @@ def main():
             f.unlink()
 
     day = max(g[0] for g in (a, b) if g)
-    series, old_tw = history(DAILY), old.get("tw", {})
+    today = taipei()
+
+    def trading_days():
+        rows = finmind("TaiwanStockPrice", "0050", (today - dt.timedelta(days=70)).isoformat())
+        return sorted({x["date"] for x in rows if x["close"] > 0 and x["date"] <= day} | {day})
+    days = attempt("交易日", trading_days, [])
+    attempt("補歷史收盤", lambda: backfill(days[-26:]), None)
+    series, old_tw = {c: unbroken(c, s) for c, s in history(DAILY).items()}, old.get("tw", {})
     # 有一個市場抓不到時，先沿用上次的價格（每檔都帶著自己的日期）
-    tw = {} if a and b else {c: {k: x for k, x in v.items() if k != "flag"} for c, v in old_tw.items()}
+    tw = {} if a and b else {c: {k: x for k, x in v.items() if k not in EXTRA} for c, v in old_tw.items()}
     for got in (a, b):
         for c, p in (got[1] if got else {}).items():
             tw[c] = {"date": got[0], "close": p, **stats(series[c])}
@@ -306,9 +555,8 @@ def main():
         if c not in have:
             was = old_tw.get(c, {}).get("new")
             tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
-    for c, name in attempt("注意與處置", flags, {}).items():
-        if c in tw:
-            tw[c]["flag"] = name
+    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors), {})
+    attempt("信用交易名單", lambda: credit(tw), None)
 
     series, usa = history(DAILY_US), {}
     old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}
@@ -319,7 +567,7 @@ def main():
     usa.update(watch(listed("watchlist-us.txt"), watch_us, old_us, "美股追蹤清單", errors))
     save(DATA / "latest.json", {
         "date": day, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "errors": errors, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})
+        "errors": errors, "seen": upto, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})
     print(f"{day}：台股 {len(tw)} 檔，美股 {len(usa)} 檔，失敗來源 {list(errors) or '無'}")
 
 
