@@ -4,6 +4,7 @@
   上市收盤                ：證交所 OpenAPI 與開放資料 CSV，哪個日期新就用哪個
   上櫃收盤                ：櫃買中心 OpenAPI
   注意股、處置股          ：證交所、櫃買中心官網的公告查詢，再用 OpenAPI 的預警名單核對
+  月營收、本益比、重大訊息：證交所、櫃買中心 OpenAPI
   可不可以融資融券        ：證交所、櫃買中心 OpenAPI
   缺漏的歷史收盤          ：證交所、櫃買中心官網，一天一天補
   追蹤清單的歷史價與法人  ：FinMind（逐檔查，免費額度有限，所以只查兩份 watchlist）
@@ -14,6 +15,7 @@
   data/daily/YYYY-MM-DD.json  當天全市場收盤，{代號: 收盤價}
   data/daily-us/              美股，同上
   data/latest.json            給網頁讀的整理結果
+  data/news.json              公司重大訊息，累積 14 天
 """
 import csv
 import datetime as dt
@@ -270,6 +272,66 @@ def credit(tw):
     for c, f, t in stop:
         if c.strip() in tw and f.strip() and iso(t) >= today:
             tw[c.strip()]["st"] = [iso(f), iso(t)]
+
+
+def growth(now, base):
+    """年增率。去年同月是零或負的就沒有意義，回傳 None。"""
+    return round((now / base - 1) * 100, 1) if now is not None and base and base > 0 else None
+
+
+def revenue():
+    """最新一個月的營收：{代號: [年月, 千元, 年增%, 月增%, 今年累計年增%]}"""
+    out = {}
+    for url in (f"{TWSE}/opendata/t187ap05_L", f"{TPEX}/mopsfin_t187ap05_O"):
+        rows = get(url)
+        if len(rows) < 300:
+            raise ValueError(f"營收只有 {len(rows)} 檔，不完整")
+        for r in rows:
+            v = {k: num(r[f"營業收入-{k}"]) for k in ("當月營收", "上月營收", "去年當月營收")}
+            if v["當月營收"] is None:
+                continue
+            ym = str(r["資料年月"])
+            out[r["公司代號"].strip()] = [
+                f"{int(ym[:-2]) + 1911}-{ym[-2:]}", round(v["當月營收"]),
+                growth(v["當月營收"], v["去年當月營收"]), growth(v["當月營收"], v["上月營收"]),
+                growth(num(r["累計營業收入-當月累計營收"]), num(r["累計營業收入-去年累計營收"]))]
+    return out
+
+
+def ratios():
+    """{代號: [本益比, 殖利率%, 股價淨值比]}，虧損的公司沒有本益比"""
+    out = {}
+    for r in get(f"{TWSE}/exchangeReport/BWIBBU_ALL"):
+        out[r["Code"].strip()] = [num(r["PEratio"]), num(r["DividendYield"]), num(r["PBratio"])]
+    for r in get(f"{TPEX}/tpex_mainboard_peratio_analysis"):
+        out[r["SecuritiesCompanyCode"].strip()] = [num(r["PriceEarningRatio"]), num(r["YieldRatio"]), num(r["PriceBookRatio"])]
+    if len(out) < 1000:
+        raise ValueError(f"本益比只有 {len(out)} 檔，不完整")
+    return out
+
+
+NEWS_DAYS = 14
+
+
+def news(today):
+    """公司自己發的重大訊息，累積 14 天，存成 data/news.json。澄清媒體報導的會多留一段說明。"""
+    f = DATA / "news.json"
+    items = json.loads(f.read_text())["items"] if f.exists() else {}
+    for url in (f"{TWSE}/opendata/t187ap04_L", f"{TPEX}/mopsfin_t187ap04_O"):
+        for r in get(url):
+            r = {k.strip(): v for k, v in r.items()}
+            c, title = str(pick(r, "公司代號", "SecuritiesCompanyCode")).strip(), " ".join(r["主旨"].split())
+            t = str(r["發言時間"]).zfill(6)
+            row = [iso(r["發言日期"]), f"{t[:2]}:{t[2:4]}", title[:120]]
+            if "澄清" in title or "媒體" in title:
+                m = re.search(r"發生緣由[:：](.*?)(?:\n\s*\d+\.|$)", r["說明"].replace("\r", ""), re.S)
+                row.append("".join(m[1].split())[:160] if m else "")
+            old = items.setdefault(c, [])
+            if row[:3] not in [x[:3] for x in old]:
+                old.append(row)
+    first = (today - dt.timedelta(days=NEWS_DAYS)).isoformat()
+    items = {c: sorted((x for x in v if x[0] >= first), reverse=True) for c, v in items.items()}
+    save(f, {"upto": max((v[0][0] for v in items.values() if v), default=None), "items": {c: v for c, v in items.items() if v}})
 
 
 def taipei():
@@ -557,6 +619,13 @@ def main():
             tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
     upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors), {})
     attempt("信用交易名單", lambda: credit(tw), None)
+    for key, name, fn in (("rv", "月營收", revenue), ("pe", "本益比", ratios)):
+        got = attempt(name, fn, None)
+        for c in tw:  # 抓不到就先用上次的，資料裡帶著月份
+            v = got.get(c) if got else old_tw.get(c, {}).get(key)
+            if v:
+                tw[c][key] = v
+    attempt("重大訊息", lambda: news(today), None)
 
     series, usa = history(DAILY_US), {}
     old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}

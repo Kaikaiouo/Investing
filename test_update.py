@@ -118,6 +118,15 @@ class Run(unittest.TestCase):
             return {"tables": [{"title": "大盤"}, {"title": "每日收盤行情", "fields": ["證券代號", "收盤價"], "data": [["2330", "2,100"], ["030001", "1"]]}]}
         if "afterTrading/otc" in url:
             return {"tables": [{"fields": ["代號", "收盤 "], "data": [["8069", "200"], ["8272", "140"]]}]}
+        if "t187ap05" in url:
+            row = {"資料年月": "11511", "公司代號": "2049" if "_L" in url else "8272", "營業收入-當月營收": "120", "營業收入-上月營收": "100",
+                   "營業收入-去年當月營收": "150" if "_L" in url else "0", "累計營業收入-當月累計營收": "1100", "累計營業收入-去年累計營收": "1000"}
+            return [row] * 300
+        if "t187ap04" in url:
+            return [{"主旨 ": "澄清媒體\r\n報導", "公司代號": "2049", "發言日期": "1151220", "發言時間": "5500", "說明": "6.報導內容:甲\n7.發生緣由:並無\n此事。\n8.因應措施:無"}] if "_L" in url else [
+                {"主旨": "太舊了", "SecuritiesCompanyCode": "8272", "發言日期": "1151101", "發言時間": "100000", "說明": ""}]
+        if "BWIBBU" in url or "peratio" in url:
+            return []
         if any(x in url for x in ("MARGN", "margin", "BFI84U")):
             return []
         if "InstitutionalInvestors" in url:
@@ -138,7 +147,7 @@ class Run(unittest.TestCase):
     def test_full_run(self):
         u.main()
         d = self.latest()
-        self.assertEqual((d["date"], set(d["errors"]), set(d["seen"])), ("2026-12-21", {"信用交易名單"}, {"上市", "上櫃"}))
+        self.assertEqual((d["date"], set(d["errors"]), set(d["seen"])), ("2026-12-21", {"信用交易名單", "本益比"}, {"上市", "上櫃"}))
         self.assertEqual(d["tw"]["2330"]["close"], 2200)
         self.assertEqual(d["tw"]["2330"]["ma20"], 2105)  # 前 19 天是補回來的 2,100
         self.assertEqual((d["tw"]["2049"]["w"]["a"], d["tw"]["2049"]["w"]["k"], d["tw"]["2049"]["w"]["off"]), (2, 1, 1))
@@ -151,6 +160,16 @@ class Run(unittest.TestCase):
         self.assertEqual((d["us"]["VOO"]["close"], d["us"]["VOO"]["ma20"], len(d["us"]["VOO"]["h"])), (621, 611.5, 21))
         self.assertEqual(d["fx"], {"date": "2026-12-21", "usd": 33.05})
         self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 321))
+
+    def test_revenue_and_news(self):
+        u.main(); u.main()
+        d, n = self.latest()["tw"], json.loads((u.DATA / "news.json").read_text())
+        self.assertEqual(d["2049"]["rv"], ["2026-11", 120, -20.0, 20.0, 10.0])
+        self.assertIsNone(d["8272"]["rv"][2])  # 去年同月是零，不能算年增
+        self.assertEqual(n["items"], {"2049": [["2026-12-20", "00:55", "澄清媒體 報導", "並無此事。"]]})
+        self.down = {"t187ap05"}
+        u.main()
+        self.assertEqual(self.latest()["tw"]["2049"]["rv"][0], "2026-11")
 
     def test_notice_not_out_yet_does_not_reset_the_count(self):
         # 收盤價已經是 12/22，注意公告還停在 12/21，連續兩天不能被當成中斷
@@ -181,7 +200,7 @@ class Run(unittest.TestCase):
         self.down = {"US-Stock-Symbols", "tpex"}
         u.main()
         d = self.latest()
-        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單"})
+        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息"})
         self.assertEqual(set(d["seen"]), {"上市"})
         self.assertNotIn("p", d["tw"]["8272"])
         self.assertIn("NVDA", d["us"])
