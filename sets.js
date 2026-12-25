@@ -6,7 +6,7 @@ const C = (k, o = {}) => ({ ...fresh(k), ...o });
 // 每次重新驗證（見 research/README.md）之後，要照 data/evidence.json 的結果檢查這兩組還對不對。買進條件改了，代號也要換，免得對到舊的掃描結果。
 export const GOOD = [
   ['year', '創一年新高', [C('high', { n: 240 })], [C('stop', { x: 10 }), C('below', { n: 60 })]],
-  ['trust3', '投信連買 3 天，又創 60 天新高', [C('tbuy', { n: 3 }), C('high', { n: 60 })], [C('stop', { x: 10 }), C('below', { n: 60 })]],
+  ['trust240', '投信連買 3 天，又創一年新高', [C('tbuy', { n: 3 }), C('high', { n: 240 })], [C('stop', { x: 10 }), C('below', { n: 60 })]],
   ['dip20', '急跌，比月線低 20%', [C('under', { n: 20, x: 20 })], [C('days', { n: 60 }), C('below', { n: 20 })]]
 ];
 export const COMMON = [

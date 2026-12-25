@@ -112,8 +112,8 @@ function Proof({ a, rule }) {
   if (!d || a.us) return '';
   const D = a.etf ? d.etf : d.stock, whole = D.rules[keyOf(rule.buy)], list = whole ? [[rule.buy, whole]] : rule.buy.map(c => [[c], D.rules[keyOf([c])]]).filter(r => r[1]);
   if (!list.length) return html`<div class="proof"><h2>放到 ${D.n} 檔一起看</h2><p>這個數字的組合沒有事先算過。換成常用的天數或百分比，就看得到。</p></div>`;
-  return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole ? `：${G[grade(pick(a, rule.buy, whole))]}` : ''}</h2>
-    ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grade(v), vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : ''}</p>`; })}
+  return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole && pick(a, rule.buy, whole) ? `：${G[grade(pick(a, rule.buy, whole))]}` : ''}</h2>
+    ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grade(v); if (!v) return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：</b>`}${d.from} 年以來發生 ${f0(r.n)} 次，${r.n < 100 ? '太少了' : '但都集中在少數幾個月，等於沒幾次'}，看不出準不準。</p>`; const vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : g === 'flat' && Math.abs(v[0]) >= 1 ? '不過每次的結果差很多，這個差距還不能當真。' : ''}</p>`; })}
     ${!whole && list.length > 1 ? html`<p class="s">這幾個條件合在一起的，沒有事先算過，所以分開列。</p>` : ''}<p class="s">${a.etf ? '台股 ETF，不含槓桿、反向和債券。' : D.part ? '資料還在補，目前先算成交最熱的這些，其他和已經下市的還沒算進來，數字會再變。' : '每年只看年初成交最熱的 150 檔，包含後來下市的。'}單一檔的次數少，容易剛好好看或難看，這裡比較可靠。</p></div>`;
 }
 /** ETF 和大盤類的條件和平常比，個股的條件和同一天的別檔比 */
@@ -194,11 +194,11 @@ const SELLS = [C('below', { n: 20 }), C('below', { n: 60 }), C('below', { n: 240
 const SWAP = .6; // 換一檔股票大約要付的手續費和稅，%
 function Signals({ a }) {
   const d = useProof(); if (!d || a.us) return '';
-  const D = a.etf ? d.etf : d.stock, k = a.etf ? 'm' : 'x', low = v => v[1] <= -2.5 && v[2] < 0 && v[3] < 0, high = v => v[1] >= 2.5 && v[2] > 0 && v[3] > 0, rows = SELLS.map(c => [c, D.rules[keyOf([c])]]).filter(r => r[1] && r[1][k + 20][0] != null && r[1][k + 60][0] != null); if (!rows.length) return '';
+  const D = a.etf ? d.etf : d.stock, k = a.etf ? 'm' : 'x', low = v => v[1] <= -2.5 && v[2] < 0 && v[3] < 0, high = v => v[1] >= 2.5 && v[2] > 0 && v[3] > 0, rows = SELLS.map(c => [c, D.rules[keyOf([c])]]).filter(r => r[1] && r[1][k + 20] && r[1][k + 60][0] != null); if (!rows.length) return '';
   const say = r => low(r[k + 60]) && r[k + 60][0] < -SWAP ? 2 : low(r[k + 20]) || low(r[k + 60]) ? 1 : high(r[k + 20]) || high(r[k + 60]) ? 3 : 0, all = n => rows.filter(r => say(r[1]) === n).map(r => bt.sayOf(r[0])).join('」和「'), yes = all(2), back = all(3), num = v => html`<td class=${tone(v)}>${pct(v)}</td>`;
   return html`<h2 style="margin-top:34px">常用的賣出訊號準不準</h2><p>${yes ? `真的值得賣的是「${yes}」，之後比${a.etf ? '平常' : '其他熱門股'}差，而且差距大過換一檔要付的費用（大約 ${SWAP}%）。其他的只能當提醒。` : `沒有一個訊號的差距大過換一檔要付的費用（大約 ${SWAP}%），只能當提醒，不用一出現就賣。`}${back ? `「${back}」之後反而漲得比較多，照它賣常常賣在半路。` : ''}</p>
     <div class="tbl"><table><thead><tr><th scope="col">出現以後</th><th scope="col">次數</th><th scope="col">20 天</th><th scope="col">60 天</th><th scope="col">結論</th></tr></thead><tbody>${rows.map(([c, r]) => html`<tr class=${say(r) === 2 ? 'on' : ''}><th scope="row">${bt.sayOf(c).replace('收盤', '')}</th><td>${f0(r.n)}</td>${num(r[k + 20][0])}${num(r[k + 60][0])}<td>${['看不出差別', '有差，但很小', html`<b>賣了比較好</b>`, '反而漲比較多'][say(r)]}</td></tr>`)}</tbody></table></div>
-    <p class="s" style="margin-top:8px">${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}，${d.from} 年以來。數字是和${a.etf ? '平常' : '同一天的其他熱門股'}比，多漲或少漲多少。</p>`;
+    <p class="s" style="margin-top:8px">${D.n} 檔${a.etf ? ' ETF' : '熱門股'}，${d.from} 年以來。數字是和${a.etf ? '平常' : '同一天的其他熱門股'}比，多漲或少漲多少。</p>`;
 }
 
 /** 選股頁：成交最熱的 300 檔裡，今天有誰符合現成的買法 */
