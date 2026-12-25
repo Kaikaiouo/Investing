@@ -119,3 +119,14 @@ test('買進後和賣掉後的走勢：從買價和賣價算起，和平常的�
   assert.equal(t.why, 'stop'); near(A[0].avg, R.sig.filter(i => i + 5 < c.length).map(i => S.c[i + 5] / S.o[i + 1] - 1).reduce((a, v, _, l) => a + v / l.length, 0)); near(G[0].avg, S.c[t.x + 5] / t.ps - 1); assert.equal(G[0].n, 1); assert.equal(G[0].err, null);
   const all = []; for (let i = R.from; i < c.length - 5; i++) all.push(S.c[i + 5] / S.c[i] - 1); near(G[0].any, all.reduce((a, v) => a + v, 0) / all.length);
 });
+
+test('劇本的賣出提醒：從買進後開始看，取最早碰到的那一天', () => {
+  const c = [...Array(30).fill(100), 104, 106, 108, 107, 95, 94, 99, 103, 105, 112, 111, ...Array(10).fill(111)], S = make(c), day = i => S.d[i], lot = { date: day(31), cost: 106, n: 1000 };
+  assert.deepEqual(bt.leave(S, [{ k: 'stop', x: 10 }], lot), [day(34), '比買價跌 10% 就停損']); // 95.4 元，34 天收 95。之後漲回去也要說
+  assert.equal(bt.leave(S, [{ k: 'stop', x: 15 }], lot), null);
+  assert.deepEqual(bt.leave(S, [{ k: 'stop', x: 10 }, { k: 'below', n: 20 }], lot)[0], day(34)); assert.equal(bt.leave(S, [{ k: 'below', n: 20 }], lot)[0], day(34));
+  assert.equal(bt.leave(S, [{ k: 'take', x: 5 }], lot)[0], day(39)); assert.equal(bt.leave(S, [{ k: 'days', n: 5 }], lot)[0], day(35)); assert.equal(bt.leave(S, [{ k: 'trail', x: 10 }], lot)[0], day(34)); // 最高 108，回落 10% 是 97.2
+  const T = make(c); T.l[31] = 90; T.h[31] = 130; assert.equal(bt.leave(T, [{ k: 'stop', x: 15 }], lot), null); assert.equal(bt.leave(T, [{ k: 'take', x: 20 }], lot), null); // 買進當天的高低點不算
+  assert.equal(bt.leave(S, [{ k: 'stop', x: 10 }], { ...lot, div: 2000 }), null); // 每股領過 2 元，停損價變 93.6
+  assert.equal(bt.leave(S, [{ k: 'stop', x: 10 }], { ...lot, date: '2999-01-01' }), null);
+});

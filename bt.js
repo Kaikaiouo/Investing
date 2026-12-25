@@ -260,3 +260,21 @@ export function verdict(R) {
 
 /** 今天的狀態：每個進場條件成立沒有、差多少 */
 export function state(S, list) { return list.map(c => { const v = COND[c.k].val(S, c).at(-1), known = !bad(v); return { c, known, ok: known && !!COND[c.k].ok(v, c), text: known ? COND[c.k].now(v, c, S) : '最新的資料還沒公布' }; }); }
+
+/**
+ * 已經買了的：買進以後最早在哪一天碰到賣出條件。回傳 [日期, 說明]，沒有就是 null。就算後來又漲回去，也要說。
+ * l 是一筆持股 {date, cost, n, div, fx}。領過的配息等於成本降低，和還原過的股價才能比。
+ * 停損停利從買進隔天開始看，因為買進當天的最低、最高價可能發生在買之前。
+ */
+export function leave(S, sell, l) {
+  const e = S.d.findIndex(d => d >= l.date), n = S.d.length; if (e < 0) return null;
+  const pb = l.cost - (l.div || 0) / l.n / (l.fx || 1), hits = [];
+  for (const c of sell) {
+    const v = COND[c.k] ? on(S, c) : null; let top = 0;
+    for (let i = e; i < n; i++) {
+      top = Math.max(top, S.c[i]);
+      if (v ? i > 0 && v[i] === 1 && v[i - 1] === 0 : c.k === 'stop' ? i > e && S.l[i] <= pb * (1 - c.x / 100) * (1 + EPS) : c.k === 'take' ? i > e && S.h[i] >= pb * (1 + c.x / 100) * (1 - EPS) : c.k === 'trail' ? S.c[i] <= top * (1 - c.x / 100) * (1 + EPS) : i - e + 1 >= c.n) { hits.push([S.d[i], sayOf(c)]); break; }
+    }
+  }
+  return hits.sort((x, y) => x[0] < y[0] ? -1 : 1)[0] || null;
+}
