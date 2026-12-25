@@ -17,7 +17,7 @@ def t(name,fn):
     except Exception as e: out[name]="ERR "+repr(e)[:300]
     print(name, str(out[name])[:120]); out['_'+name]=round(time.time()-t0)
 M="https://raw.githubusercontent.com/Kaikaiouo/Investing/main/data/"
-L=json.loads(g(M+"latest.json")); C=json.loads(g(M+"catalog.json")); F=json.loads(g(M+"futures.json"))
+L,C,F=[json.load(open("in/"+x+".json")) for x in("latest","catalog","futures")]
 W="https://www.twse.com.tw/rwd/zh"; P="https://www.tpex.org.tw/www/zh-tw"
 n=lambda v: float(re.sub(r"<[^>]+>|[,\s+]","",str(v))) if re.fullmatch(r"-?[\d.]+",re.sub(r"<[^>]+>|[,\s+]","",str(v))) else None
 def official(day):
@@ -106,7 +106,7 @@ t("yahoo_fx",lambda:sorted(yh("TWD=X","1mo").items())[-3:])
 FM="https://api.finmindtrade.com/api/v4/data?"
 fm=lambda ds,c,s:json.loads(g(FM+urllib.parse.urlencode({"dataset":ds,"data_id":c,"start_date":s})))["data"]
 CH="https://raw.githubusercontent.com/Kaikaiouo/Investing/chips/"
-S=json.loads(g(CH+"chips.json"))
+S=json.load(open("in/chips.json"))
 def inst():
     r=[]; bad=[]
     for c in ["2330","2317","2454","2049","7765","8272","8069","6488","5274","6669","2891","3081","1101","0050","6442"]:
