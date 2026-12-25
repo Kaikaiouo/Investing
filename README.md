@@ -82,4 +82,4 @@ FinMind 沒有金鑰時每小時約 300 次。清單要再加長的話，到 Fin
 
 這是公開的 repo，不要放持股、成本或任何金鑰。你在網頁裡輸入的持股只存在自己的瀏覽器。
 
-資料來源：證交所與櫃買中心、FinMind、[US-Stock-Symbols](https://github.com/rreichel3/US-Stock-Symbols)。第三方套件：Preact 和 htm。資料僅供參考，不是投資建議。
+資料來源：證交所與櫃買中心、FinMind、[US-Stock-Symbols](https://github.com/rreichel3/US-Stock-Symbols)。第三方套件：Preact 10.29.8 和 htm 3.1.1，合成 `vendor/preact-htm.js` 一個檔案（用 esbuild 把 `preact`、`preact/hooks`、`htm` 打包成 ES module）。不要用 htm 自己附的 standalone 版，那是很舊的 Preact，條件式的區塊會跑錯位置。資料僅供參考，不是投資建議。
