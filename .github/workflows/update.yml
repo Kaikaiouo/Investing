@@ -8,7 +8,7 @@ on:
   workflow_dispatch: # 也可以手動執行
   push: # 改了程式或追蹤清單就重跑一次
     branches: [main]
-    paths: [update.py, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
+    paths: [update.py, test_update.py, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
 permissions:
   contents: write
 concurrency: update
