@@ -2,16 +2,20 @@ import json,re,time,urllib.request,urllib.parse,random,concurrent.futures as cf
 out={}
 UA={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36","Accept":"*/*","Accept-Language":"zh-TW"}
 def g(u,enc="utf-8-sig",h={}):
-    for i in range(3):
+    for i in range(1 if 'yahoo' in u else 3):
         try:
-            with urllib.request.urlopen(urllib.request.Request(u,headers={**UA,**h}),timeout=60) as r: return r.read().decode(enc,"replace")
+            with urllib.request.urlopen(urllib.request.Request(u,headers={**UA,**h}),timeout=25) as r: return r.read().decode(enc,"replace")
         except Exception as e:
             err=e; time.sleep(3*(i+1))
     raise err
+import os
+ONLY=set(os.environ.get('ONLY','').split())
 def t(name,fn):
+    if ONLY and name not in ONLY: return
+    t0=time.time()
     try: out[name]=fn()
     except Exception as e: out[name]="ERR "+repr(e)[:300]
-    print(name, str(out[name])[:120]); time.sleep(2)
+    print(name, str(out[name])[:120]); out['_'+name]=round(time.time()-t0)
 M="https://raw.githubusercontent.com/Kaikaiouo/Investing/main/data/"
 L=json.loads(g(M+"latest.json")); C=json.loads(g(M+"catalog.json")); F=json.loads(g(M+"futures.json"))
 W="https://www.twse.com.tw/rwd/zh"; P="https://www.tpex.org.tw/www/zh-tw"
@@ -52,7 +56,7 @@ def exdiv():
             res[d]=[len(res[d]),res[d][:12]]+[[c for c,v in r.items() if v[3]=="X"][:10]]
         prev=r
     return res
-t("exdiv",exdiv)
+
 def yh(s,rng="3mo"):
     j=json.loads(g(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(s)}?range={rng}&interval=1d"))["chart"]["result"][0]
     q=j["indicators"]["quote"][0]["close"]; off=j["meta"].get("gmtoffset",0)
@@ -73,7 +77,9 @@ def ytw():
                     m=[[i,a,round(b,2)] for i,(a,b) in enumerate(zip(q["h"],y)) if abs(a/b-1)>.002]
                     if m: hist.append([c,len(m),m[:3]])
                 else: hist.append([c,"天數",len(q["h"]),len(y)])
-        except Exception as e: no.append(c+" "+repr(e)[:60])
+        except Exception as e:
+            no.append(c+" "+repr(e)[:60])
+            if len(no)>10 and ok<3: break
         time.sleep(.25)
     return {"相符或比對":ok,"不同":bad,"查不到":no[:20],"走勢不同":hist[:20]}
 t("yahoo_tw",ytw)
@@ -89,7 +95,9 @@ def yus():
             if abs(v/q["close"]-1)>.003: bad.append([c,q["date"],q["close"],round(v,2)])
             i=ds.index(q["date"]); r=round((v/h[ds[i-1]]-1)*100,1)
             if q.get("d1") is not None and abs(r-q["d1"])>.2: d1.append([c,q["d1"],r])
-        except Exception as e: no.append(c+" "+repr(e)[:60])
+        except Exception as e:
+            no.append(c+" "+repr(e)[:60])
+            if len(no)>10 and ok<3: break
         time.sleep(.25)
     return {"比對":ok,"收盤不同":bad,"漲跌不同":d1,"查不到":no[:20],"dates":{d:sum(1 for q in us.values() if q["date"]==d) for d in sorted({q["date"] for q in us.values()})[-6:]}}
 t("yahoo_us",yus)
@@ -157,4 +165,14 @@ def lst():
         if c in mine and mine[c][2].replace("*","")!=nm.replace("*",""): names.append([c,mine[c][2],nm])
     return {"比對":k,"官方有我沒有":[[c,nm] for c,i,nm,o in rows if c not in mine][:20],"我有官方沒有":[[c,mine[c][2]] for c in mine if c not in {r[0] for r in rows}][:30],"市場":bad,"名稱不同":[len(names),names[:25]],"產業":{i:{h:len(v) if len(v)>3 else v for h,v in z.items()} for i,z in m.items()}}
 t("listing",lst)
+def ex():
+    z=lambda u:[{"title":x.get("title"),"fields":x.get("fields"),"n":len(x.get("data") or []),"rows":(x.get("data") or [])[:3]} for x in (lambda j:j.get("tables") or [j])(json.loads(g(u)))]
+    r={}
+    for k,u in {"twse":f"{W}/exRight/TWT49U?startDate=20261101&endDate=20261226&response=json","tpex":f"{P}/bulletin/exDailyQ?startDate=2026/11/01&endDate=2026/12/26&response=json","red":f"{W}/reducation/TWTAUU?startDate=20261001&endDate=20261226&response=json","par":f"{W}/change/TWTB8U?startDate=20260901&endDate=20261226&response=json","etf":f"{W}/split/TWTCAU?startDate=20260901&endDate=20261226&response=json","tred":f"{P}/bulletin/revivt?startDate=2026/10/01&endDate=2026/12/26&response=json"}.items():
+        try: r[k]=z(u)
+        except Exception as e: r[k]=repr(e)[:200]
+        time.sleep(3)
+    return r
+t("ex",ex)
+t("csvhead",lambda:[g("https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data").splitlines()[:2],json.loads(g("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"))[:1]])
 json.dump(out,open("probe.json","w"),ensure_ascii=False,indent=1)
