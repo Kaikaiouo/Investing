@@ -1,22 +1,17 @@
-# 歷史股價與法人買賣超：抽幾天和官方比對
-import urllib.request,json,re,time
-UA={"User-Agent":"invest-daily-update"}; T="https://www.twse.com.tw/rwd/zh"; P="https://www.tpex.org.tw/www/zh-tw"; uni={c for v in json.load(open("in/universe.json")).values() for c,*_ in v["top"]}
+# TDR 的證券交易稅率：找證交所官網的說明
+import urllib.request,re,json,html
+UA={"User-Agent":"Mozilla/5.0"}; out={}
 def get(u):
-    for i in range(4):
-        try: return json.loads(urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=60).read())
-        except Exception as e:
-            if i==3: raise
-            time.sleep(8*(i+1))
-out={}
-for d in ["20130417","20150824","20161110","20180206","20190619","20200319","20210512","20221025","20240805","20250407"]:
-    s=f"{d[:4]}/{d[4:6]}/{d[6:]}"; out[d]={}
-    for k,u in (("tq",f"{T}/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"),("tf",f"{T}/fund/T86?date={d}&selectType=ALLBUT0999&response=json"),("pq",f"{P}/afterTrading/otc?date={s}&type=EW&response=json"),("pf",f"{P}/insti/dailyTrade?type=Daily&sect=EW&date={s}&response=json")):
-        try:
-            j=get(u); best=None
-            for t in j.get("tables") or [j]:
-                rows=[r for r in t.get("data") or [] if str(r[0]).strip() in uni]
-                if rows and (best is None or len(rows)>len(best[1])): best=[[re.sub(r"<.*?>|\s","",f) for f in t.get("fields") or []],rows]
-            out[d][k]={"date":j.get("date"),"f":best and best[0],"r":best and best[1]}
-        except Exception as e: out[d][k]=repr(e)[:150]
-        time.sleep(4)
-json.dump(out,open("probe.json","w"),ensure_ascii=False,separators=(",",":"))
+    try: return urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=40).read().decode('utf-8','ignore')
+    except Exception as e: return 'ERR '+repr(e)[:120]
+text=lambda h:re.sub(r'\s+',' ',html.unescape(re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>',' ',h,flags=re.S)))
+home=get('https://www.twse.com.tw/zh/index.html'); links=sorted(set(re.findall(r'href="([^"]*(?:tdr|TDR)[^"]*)"',home))); out['首頁連結']=links[:30]
+urls=[u if u.startswith('http') else 'https://www.twse.com.tw'+u for u in links]+['https://www.twse.com.tw/zh/products/securities/tdr.html','https://www.twse.com.tw/zh/products/securities/tdr/overview.html','https://www.twse.com.tw/zh/products/securities/tdr/introduction.html','https://www.twse.com.tw/zh/products/securities/tdr/trading.html','https://www.twse.com.tw/zh/products/system/trading.html','https://www.twse.com.tw/zh/products/securities/tdr/faq.html','https://www.twse.com.tw/zh/page/products/securities/tdr.html','https://investoredu.twse.com.tw/pages/TWSE_PRO3.aspx','https://www.tpex.org.tw/zh-tw/product/tdr.html','https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340039']
+seen=set()
+for u in urls:
+    if u in seen: continue
+    seen.add(u); h=get(u); t=text(h); hit=[t[max(0,m.start()-90):m.end()+90] for m in re.finditer(r'交易稅|千分之|0\.1%|0\.3%',t)][:8]; out[u]=[len(h),h[:60] if h.startswith('ERR') else '',hit]; 
+    for v in re.findall(r'href="([^"]*(?:tdr|TDR)[^"]*)"',h):
+        v=v if v.startswith('http') else 'https://www.twse.com.tw'+v if v.startswith('/') else ''
+        if v and v not in seen and len(urls)<45: urls.append(v)
+json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=0)
