@@ -44,7 +44,7 @@ export function make(a, px, fl, E, ev) {
   h = h.map((v, i) => Math.max(v, o[i], c[i])); l = l.map((v, i) => Math.min(v, o[i], c[i]));
   // 股價一天的變動不可能超過漲跌幅限制。超過代表少了除權息或減資資料，那天以前的不用，免得算錯。
   // 現金增資除權那天例外：漲停價是用還沒扣掉增資權值的價格算的，還原後會比 10% 多一點，不是資料有錯。
-  let from = 0; if (!us && !a.etf) for (let i = 6; i < d.length; i++) { const m = d[i] < '2015-06-01' ? .07 : .1, r = c[i] / c[i - 1] - 1, f = k[i - 1] / k[i], up = f < .9999 && f >= .8 ? (1 + m) / f - 1 : m; if (r > up + .025 || r < -m - .025) from = i; }
+  let from = 0; if (!us && !a.etf) for (let i = 6; i < d.length; i++) { const m = d[i] < '2015-06-01' ? .07 : .1, r = c[i] / c[i - 1] - 1, f = k[i - 1] / k[i], up = f < .9999 && f >= .6 ? (1 + m) / f - 1 : m; if (r > up + .025 || r < -m - .025) from = i; }
   const S = { d, o, h, l, c, k, v: Float64Array.from(rows, r => r[5] / 1000) }, seen = {};
   for (const r of fl) { const k = r.name === 'Foreign_Investor' ? 0 : r.name === 'Investment_Trust' ? 1 : -1; if (k >= 0) (seen[r.date] = seen[r.date] || [0, 0])[k] += (r.buy - r.sell) / 1000; }
   const fd = Object.keys(seen).sort(), a0 = fd[0], a1 = fd.at(-1), flow = k => Float64Array.from(d, t => !fd.length || t < a0 || t > a1 ? NaN : seen[t] ? seen[t][k] : 0); // 中間沒有紀錄的日子是沒有買賣；最後還沒公布的不能當成 0
