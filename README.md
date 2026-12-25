@@ -14,6 +14,8 @@
 
 存下來的做法叫「劇本」，放在使用者自己的瀏覽器，今日頁會檢查今天有沒有成立。
 
+`sets.js` 是現成的買法，分成驗證過比較好的和很多人用但沒有比較好的。`scan.mjs` 每天看成交最熱的 300 檔有誰剛好符合前一組，結果在 `chips` 分支的 `scan.json`，顯示在選股的「符合買法」。`data/evidence.json` 是把一百多組條件放到幾百檔、十幾年一起看的結果，不會每天變，要重新驗證才更新。
+
 ## 大盤和消息
 
 `macro.py` 每天算大盤位階、和國外比、估值、波動、什麼和台股一起動，輸出 `data/macro.json`。消息在 `data/happen.json`，人工挑選，每一則要有日期、方向（1 利多、-1 利空）和來源，有沒有反應由程式用價格算，不是人工判斷。
@@ -35,7 +37,7 @@
 - `config.js`：名稱、資料網址，以及信用交易的規定（融資成數、融券保證金、追繳線）。金管會改規定時改這裡
 - `update.py`：抓資料的程式，只用 Python 標準函式庫
 - `watchlist.txt`、`watchlist-us.txt`：這些股票會多抓 60 天走勢，台股還有法人買賣超。直接在 GitHub 上加代號就會重跑
-- `data/latest.json`：最新資料。`data/daily/` 是每天的台股收盤價，保留 70 個交易日
+- `data/latest.json`：最新資料。`data/daily/` 是每天的台股收盤價，保留 260 個交易日
 - `data/news.json`：公司自己發的重大訊息，累積 14 天
 - `data/adjust.json`、`data/events.json`、`data/exright.json`：除權息、減資、分割。分別給回測、持股換算、每天的漲跌用
 - `data/macro-hist.json`、`data/valuation.json`：大盤和國外指數的歷史、證交所每月公布的大盤本益比
@@ -45,7 +47,7 @@
 
 FinMind 沒有金鑰時每小時約 300 次。清單要再加長的話，到 FinMind 申請免費金鑰，存成 repo 的 secret `FINMIND_TOKEN`。
 
-測試：`python -m unittest`（`test_macro` 要先裝 numpy）和 `node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs`
+測試：`python -m unittest`（`test_macro` 要先裝 numpy）和 `node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs`
 
 ## 處置怎麼算
 

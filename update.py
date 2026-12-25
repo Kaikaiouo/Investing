@@ -46,7 +46,7 @@ US_COMMITS = "https://api.github.com/repos/rreichel3/US-Stock-Symbols/commits?pe
 TWSE_WEB = "https://www.twse.com.tw/rwd/zh"
 TPEX_WEB = "https://www.tpex.org.tw/www/zh-tw"
 PAUSE = 3  # 補歷史時每次間隔幾秒，不要給官網太大負擔
-KEEP_DAYS = 70  # 保留的交易日數
+KEEP_DAYS = 260  # 保留的交易日數。全市場掃描要用一年的收盤價
 EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new", "inst5"}  # 每天重算的欄位，沿用舊價格時不要帶過去
 CHART_DAYS = 60  # 走勢圖的交易日數
 

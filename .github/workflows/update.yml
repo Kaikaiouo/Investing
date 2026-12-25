@@ -8,7 +8,7 @@ on:
   workflow_dispatch: # 也可以手動執行
   push: # 改了程式或追蹤清單就重跑一次
     branches: [main]
-    paths: [update.py, test_update.py, chips.py, test_chips.py, macro.py, test_macro.py, data/happen.json, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
+    paths: [update.py, test_update.py, chips.py, test_chips.py, macro.py, test_macro.py, data/happen.json, scan.mjs, sets.js, bt.js, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
 permissions:
   contents: write
 concurrency: update
@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest test_update test_chips
-      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs
+      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs
       - run: python update.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -84,6 +84,7 @@ jobs:
           for i in $(seq "$ROUNDS"); do
             git pull -q --rebase
             python chips.py
+            node scan.mjs out/scan.json || echo '掃描失敗，不影響籌碼'
             git add data/chips data/holders
             git diff --cached --quiet || (git commit -qm "籌碼更新 $(date -u +%F)" && git pull -q --rebase && git push -q)
             # 整理好的結果放在 chips 分支，每次整個換掉，不留歷史

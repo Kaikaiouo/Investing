@@ -166,6 +166,7 @@ details{margin-top:12px}summary{cursor:pointer;min-height:32px;color:var(--mute)
 .chiprow .nm{display:block;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chiprow.cap{min-height:36px;border-bottom:2px solid var(--hair);font-size:14px;color:var(--mute)}
 
+.chiprow.fit{grid-template-columns:minmax(130px,1.6fr) 1fr 1fr 1.2fr}
 /* 表單 */
 .f{display:block}.f>span{display:block;font-weight:700;margin-bottom:6px}
 .f input,.f select,select{width:100%;height:52px;padding:0 16px;border:2px solid var(--hair);border-radius:var(--r);background:var(--pan)}
@@ -211,6 +212,8 @@ td small,th small{display:block}
 /* 回測 */
 .rulebox{flex:1 1 330px;max-width:460px}
 .chips.sets{display:grid;grid-template-columns:1fr 1fr}.sets>button:not(.btn){min-height:56px!important;padding:8px 14px!important;text-align:left;line-height:1.35}
+.gh{margin:0 0 8px;font-size:15px;font-weight:500;color:var(--mute)}.sets+.gh{margin-top:18px}
+.sets small{display:block;color:inherit}.sets.many{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
 .cond{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:0 6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--hair)}
 .cond .and{color:var(--mute);font-size:15px}
 .cond .say{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;line-height:1.5}
@@ -219,6 +222,7 @@ td small,th small{display:block}
 .add{margin:10px 0 6px;border-style:dashed;border-color:var(--edge);background:none}
 .stats.wide{grid-template-columns:repeat(4,auto);justify-content:space-between;margin:20px 0 14px;padding:18px 0;border-block:2px solid var(--hair)}
 .stats.wide b{font-size:clamp(24px,2.7vw,36px);letter-spacing:-.02em;white-space:nowrap}.stats.wide small{display:block}
+.proof{margin:26px 0;padding:20px 24px;border:2px solid var(--ink);border-radius:var(--r)}.proof p+p{margin-top:8px}
 .play{align-items:flex-start;margin:28px 0 34px;gap:26px 48px}.play .n{font-size:clamp(30px,3.6vw,46px);font-weight:900;line-height:1.25}
 .play .checks{margin-top:8px}.play .checks small{display:block;color:inherit}.play ol.plain{margin-top:6px}
 .bars{display:block;width:100%;height:150px}.path{display:block;width:100%;height:280px;margin:12px 0 4px}

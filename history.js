@@ -7,7 +7,7 @@ const API = 'https://api.finmindtrade.com/api/v4/data', FROM = '2008-01-01';
 const iso = n => `${String(n).slice(0, 4)}-${String(n).slice(4, 6)}-${String(n).slice(6)}`;
 const read = async u => { const r = await fetch(u); if (!r.ok) throw new Error('net'); return r.json(); };
 const own = {}; // 自己的檔案，一次就好
-const file = n => own[n] = own[n] || read(DATA_URL.replace('latest', n)).catch(() => read(`data/${n}.json`)).catch(e => { delete own[n]; throw e; });
+export const file = n => own[n] = own[n] || read(DATA_URL.replace('latest', n)).catch(() => read(`data/${n}.json`)).catch(e => { delete own[n]; throw e; });
 
 async function ask(dataset, code, end) {
   const u = `${API}?${new URLSearchParams({ dataset, data_id: code, start_date: FROM, end_date: end })}`; let box = null;

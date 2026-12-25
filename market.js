@@ -69,8 +69,8 @@ function Money({ d }) {
   const f = d.flow, yi = v => v == null ? '沒有' : html`<b class=${tone(v)}>${signed(v)} 億</b>`;
   return html`<section><h2>外資 20 天${f.f[2] < 0 ? '賣超' : '買超'} ${f0(Math.abs(f.f[2]))} 億</h2>
     <div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">一天</th><th scope="col">5 天</th><th scope="col">20 天</th></tr></thead><tbody>${[['外資', f.f], ['投信', f.t]].map(([t, v]) => html`<tr><th scope="row">${t}</th>${v.map(n => html`<td>${yi(n)}</td>`)}</tr>`)}</tbody></table></div>
-    <p style="margin-top:10px">${f.oi ? html`外資在台指期${f.oi[0] < 0 ? '淨空單' : '淨多單'} <b>${f0(Math.abs(f.oi[0]))}</b> 口${f.oi[2] ? `，${f.oi[2]} 天${f.oi[1] < 0 ? '往空方' : '往多方'}移動 ${f0(Math.abs(f.oi[1]))} 口` : ''}。` : ''}${f.mg && f.mg.length ? html`上市融資餘額 <b>${f0(f.mg[0])}</b> 億，20 天${f.mg[1] < 0 ? '減少' : '增加'} ${n1(f.mg[1])}%。` : ''}</p>
-    <p class="s">外資的期貨空單常常是替手上的股票避險，不一定是看壞。</p></section>`;
+    <p style="margin-top:10px">${f.oi ? html`外資在台指期${f.oi[0] < 0 ? '淨空單' : '淨多單'} <b>${f0(Math.abs(f.oi[0]))}</b> 口${f.oi[2] ? `，${f.oi[2]} 天${f.oi[1] < 0 ? '往空方' : '往多方'}移動 ${f0(Math.abs(f.oi[1]))} 口` : ''}${f.oit != null ? `；投信${f.oit < 0 ? '淨空單' : '淨多單'} ${f0(Math.abs(f.oit))} 口` : ''}。` : ''}${f.mg && f.mg.length ? html`上市融資餘額 <b>${f0(f.mg[0])}</b> 億，20 天${f.mg[1] < 0 ? '減少' : '增加'} ${n1(f.mg[1])}%。` : ''}</p>
+    <p class="s">${f.oit > 0 && f.oi && f.oi[0] < 0 && Math.abs(f.oit + f.oi[0]) < f.oit * .3 ? '外資的空單和投信的多單幾乎一樣多。投信那邊多半是正 2 這類槓桿型 ETF 要買期貨，外資常常只是另一邊接單的人，' : '外資的期貨空單常常是替手上的股票避險，'}不一定是看壞。</p></section>`;
 }
 
 /* 消息 */

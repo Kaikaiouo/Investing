@@ -79,11 +79,14 @@ def fetch(h, today, errors):
     put("t", flows("Investment_Trust"))
     put("mg", lambda: [(day_no(r["date"]), round(r["TodayBalance"] / 1e8, 1)) for r in u.finmind("TaiwanStockTotalMarginPurchaseShortSale", None, a) if r["name"] == "MarginPurchaseMoney"])
 
-    def futures():
-        rows = u.get(f"{u.TAIFEX}/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate")
-        x = [r for r in rows if r["ContractCode"] == "臺股期貨" and r["Item"].startswith("外資")]
-        return [(day_no(x[0]["Date"]), int(str(x[0]["OpenInterest(Net)"]).replace(",", "")))]
-    put("oi", futures)
+    held = []  # 台指期未平倉，2026-12-24 和期交所公布的核對過，一致
+
+    def futures(name):
+        if not held:
+            held.extend(u.finmind("TaiwanFuturesInstitutionalInvestors", "TX", a))
+        return [(day_no(r["date"]), r["long_open_interest_balance_volume"] - r["short_open_interest_balance_volume"]) for r in held if r["institutional_investors"] == name]
+    put("oi", lambda: futures("外資"))
+    put("oit", lambda: futures("投信"))
 
 
 def valuation(v, today, errors):
@@ -286,7 +289,7 @@ def build(h, val, happen, today):
     tail = lambda k, n: round(sum(x[1] for x in h[k][-n:])) if h.get(k) else None
     mg = [x[1] for x in h.get("mg", [])]
     flow = h.get("f") and h.get("t") and {"d": iso(h["f"][-1][0]), "f": [tail("f", n) for n in (1, 5, 20)], "t": [tail("t", n) for n in (1, 5, 20)], "mg": mg and [round(mg[-1]), round((mg[-1] / mg[-min(len(mg), 21)] - 1) * 100, 1)],
-            "oi": h.get("oi") and [h["oi"][-1][1], h["oi"][-1][1] - h["oi"][-min(len(h["oi"]), 6)][1], min(len(h["oi"]), 6) - 1]}
+            "oi": h.get("oi") and [h["oi"][-1][1], h["oi"][-1][1] - h["oi"][-min(len(h["oi"]), 6)][1], min(len(h["oi"]), 6) - 1], "oit": h.get("oit") and h["oit"][-1][1]}
     fed = h["fed"][-1][1]  # 上限
     rate = {"fed": [round(fed - .25, 2), fed], "y2": h["y2"][-1][1], "more": round((h["y2"][-1][1] - (fed - .125)) / .25, 1)}
 
