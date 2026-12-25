@@ -9,6 +9,9 @@ const read = async u => { const r = await fetch(u); if (!r.ok) throw new Error('
 const own = {}; // 自己的檔案，一次就好
 export const file = n => own[n] = own[n] || read(DATA_URL.replace('latest', n)).catch(() => read(`data/${n}.json`)).catch(e => { delete own[n]; throw e; });
 
+/** 同一個市場、不是最新交易日的，可以刪。台股和美股的最新日期常常不同，不能互相刪 */
+export const old = (url, dataset, end) => { const q = new URL(url).searchParams, us = s => s.startsWith('US'); return us(q.get('dataset')) === us(dataset) && q.get('end_date') !== end; };
+
 async function ask(dataset, code, end) {
   const u = `${API}?${new URLSearchParams({ dataset, data_id: code, start_date: FROM, end_date: end })}`; let box = null;
   try { box = await caches.open('invest-bt'); const hit = await box.match(u); if (hit) return (await hit.json()).data; } catch (e) { box = null; }
@@ -16,7 +19,7 @@ async function ask(dataset, code, end) {
   if (r.status === 402 || r.status === 429) throw new Error('busy'); if (!r.ok) throw new Error('net');
   const keep = r.clone(), d = await r.json(); if (!Array.isArray(d.data)) throw new Error('net');
   // 當天的資料還沒出來就不留，下次再問一次
-  if (box && d.data.length && d.data.at(-1).date >= end) try { for (const k of await box.keys()) if (!k.url.includes(`end_date=${end}`)) await box.delete(k); await box.put(u, keep); } catch (e) {}
+  if (box && d.data.length && d.data.at(-1).date >= end) try { for (const k of await box.keys()) if (old(k.url, dataset, end)) await box.delete(k); await box.put(u, keep); } catch (e) {}
   return d.data;
 }
 
