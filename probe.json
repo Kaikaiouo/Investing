@@ -1,15 +1,318 @@
 {
- "nasdaq_screener": "ERR TimeoutError('The read operation timed out')",
- "nasdaq_etf": "ERR TimeoutError('The read operation timed out')",
- "nasdaq_hist": "ERR TimeoutError('The read operation timed out')",
- "nasdaq_info": "ERR TimeoutError('The read operation timed out')",
- "stooq": "ERR <HTTPError 404: 'Not Found'>",
- "src_commits": [
-  "2026-12-17T00:19:37Z generated",
-  "2026-12-16T00:23:27Z generated",
-  "2026-12-15T00:26:35Z generated",
-  "2026-12-12T00:25:41Z generated",
-  "2026-12-11T00:25:56Z generated",
-  "2026-12-10T00:24:42Z generated"
+ "FRED DGS10": "ERR TimeoutError('The read operation timed out')",
+ "FRED DGS2": "ERR TimeoutError('The read operation timed out')",
+ "FRED DFEDTARU": "ERR TimeoutError('The read operation timed out')",
+ "FRED DCOILWTICO": "ERR TimeoutError('The read operation timed out')",
+ "FRED DCOILBRENTEU": "ERR TimeoutError('The read operation timed out')",
+ "FRED NASDAQCOM": "ERR TimeoutError('The read operation timed out')",
+ "FRED SP500": "ERR TimeoutError('The read operation timed out')",
+ "FRED NIKKEI225": "ERR TimeoutError('The read operation timed out')",
+ "FRED DEXTAUS": "ERR TimeoutError('The read operation timed out')",
+ "FRED DEXJPUS": "ERR TimeoutError('The read operation timed out')",
+ "FRED DEXKOUS": "ERR TimeoutError('The read operation timed out')",
+ "FRED DTWEXBGS": "ERR TimeoutError('The read operation timed out')",
+ "FRED VIXCLS": "ERR TimeoutError('The read operation timed out')",
+ "USStockPrice ^IXIC": [
+  2761,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "^IXIC",
+    "Adj_Close": 4903.09,
+    "Close": 4903.09,
+    "High": 4903.09,
+    "Low": 4846.98,
+    "Open": 4897.65,
+    "Volume": 2218420000
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "^IXIC",
+    "Adj_Close": 25187.15,
+    "Close": 25187.15,
+    "High": 25258.41,
+    "Low": 25108.72,
+    "Open": 25111.05,
+    "Volume": 6351610000
+   }
+  ]
+ ],
+ "USStockPrice ^GSPC": [
+  2761,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "^GSPC",
+    "Adj_Close": 2012.66,
+    "Close": 2012.66,
+    "High": 2038.2,
+    "Low": 1989.68,
+    "Open": 2038.2,
+    "Volume": 4304880000
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "^GSPC",
+    "Adj_Close": 7430.93,
+    "Close": 7430.93,
+    "High": 7436.59,
+    "Low": 7393.87,
+    "Open": 7396.35,
+    "Volume": 2065920000
+   }
+  ]
+ ],
+ "USStockPrice ^SOX": [
+  2761,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "^SOX",
+    "Adj_Close": 656.28,
+    "Close": 656.28,
+    "High": 656.41,
+    "Low": 646.88,
+    "Open": 650.44,
+    "Volume": 0
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "^SOX",
+    "Adj_Close": 9743.25,
+    "Close": 9743.25,
+    "High": 9875.96,
+    "Low": 9678.94,
+    "Open": 9789.19,
+    "Volume": 0
+   }
+  ]
+ ],
+ "USStockPrice ^N225": [
+  0,
+  [],
+  []
+ ],
+ "USStockPrice ^KS11": [
+  0,
+  [],
+  []
+ ],
+ "USStockPrice EWY": [
+  2761,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "EWY",
+    "Adj_Close": 35.53,
+    "Close": 48.51,
+    "High": 48.52,
+    "Low": 48.03,
+    "Open": 48.32,
+    "Volume": 4194900
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "EWY",
+    "Adj_Close": 126.69,
+    "Close": 126.69,
+    "High": 127.71,
+    "Low": 126.21,
+    "Open": 126.62,
+    "Volume": 5754500
+   }
+  ]
+ ],
+ "USStockPrice EWJ": [
+  2761,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "EWJ",
+    "Adj_Close": 38.65,
+    "Close": 47.72,
+    "High": 47.84,
+    "Low": 47.36,
+    "Open": 47.56,
+    "Volume": 12380350
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "EWJ",
+    "Adj_Close": 89.87,
+    "Close": 89.87,
+    "High": 89.96,
+    "Low": 89.55,
+    "Open": 89.65,
+    "Volume": 1002700
+   }
+  ]
+ ],
+ "USStockPrice EWT": [
+  2761,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "EWT",
+    "Adj_Close": 13.45,
+    "Close": 24.76,
+    "High": 24.82,
+    "Low": 24.56,
+    "Open": 24.66,
+    "Volume": 5216700
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "EWT",
+    "Adj_Close": 75.45,
+    "Close": 75.45,
+    "High": 76.08,
+    "Low": 75.07,
+    "Open": 75.08,
+    "Volume": 2633700
+   }
+  ]
+ ],
+ "CrudeOilPrices WTI": [
+  2746,
+  [
+   {
+    "date": "2016-01-04",
+    "name": "WTI",
+    "price": 36.81
+   }
+  ],
+  [
+   {
+    "date": "2026-12-22",
+    "name": "WTI",
+    "price": 86.64
+   }
+  ]
+ ],
+ "InterestRate FED": [
+  87,
+  [
+   {
+    "country": "FED",
+    "date": "2016-01-27",
+    "full_country_name": "Federal Reserve",
+    "interest_rate": 0.5
+   }
+  ],
+  [
+   {
+    "country": "FED",
+    "date": "2026-12-10",
+    "full_country_name": "Federal Reserve",
+    "interest_rate": 4.25
+   }
+  ]
+ ],
+ "GovernmentBondsYield United States 10-Year": [
+  2745,
+  [
+   {
+    "date": "2016-01-04",
+    "name": "United States 10-Year",
+    "value": 2.24
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "name": "United States 10-Year",
+    "value": 5.04
+   }
+  ]
+ ],
+ "TaiwanStockPrice TAIEX": [
+  2675,
+  [
+   {
+    "date": "2016-01-04",
+    "stock_id": "TAIEX",
+    "Trading_Volume": 3828317506,
+    "Trading_money": 77036676791,
+    "open": 8315.79,
+    "max": 8326.33,
+    "min": 8109.09,
+    "close": 8114.26,
+    "spread": -223.8,
+    "Trading_turnover": 823702
+   }
+  ],
+  [
+   {
+    "date": "2026-12-24",
+    "stock_id": "TAIEX",
+    "Trading_Volume": 7991929712,
+    "Trading_money": 588294518817,
+    "open": 37460.48,
+    "max": 38215.63,
+    "min": 37460.48,
+    "close": 38040.02,
+    "spread": 768.89,
+    "Trading_turnover": 2868682
+   }
+  ]
+ ],
+ "TaiwanStockTotalReturnIndex TAIEX": [
+  2675,
+  [
+   {
+    "price": 12844.34,
+    "stock_id": "TAIEX",
+    "date": "2016-01-04"
+   }
+  ],
+  [
+   {
+    "price": 88099.85,
+    "stock_id": "TAIEX",
+    "date": "2026-12-24"
+   }
+  ]
+ ],
+ "TWSE 大盤本益比": [
+  {
+   "Date": "1151224",
+   "TradeVolume": "7991929712",
+   "TradeValue": "588294518817",
+   "Transaction": "2868682",
+   "TAIEX": "38040.02",
+   "Change": "768.89"
+  }
+ ],
+ "TWSE 指數": [
+  {
+   "日期": "1151224",
+   "指數": "發行量加權股價指數",
+   "收盤指數": "38040.02",
+   "漲跌": "+",
+   "漲跌點數": "768.89",
+   "漲跌百分比": "2.06",
+   "特殊處理註記": ""
+  },
+  {
+   "日期": "1151224",
+   "指數": "發行量加權股價報酬指數",
+   "收盤指數": "88099.85",
+   "漲跌": "+",
+   "漲跌點數": "1,780.73",
+   "漲跌百分比": "2.06",
+   "特殊處理註記": ""
+  }
  ]
 }
