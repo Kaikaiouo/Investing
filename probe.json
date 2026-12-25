@@ -1,53 +1,118 @@
 {
-"首頁連結": [],
-"https://www.twse.com.tw/zh/products/securities/tdr.html": [
-10210,
-"",
+"tdr": [
+" 台灣存託憑證 - TWSE 臺灣證券交易所 ::: 臺灣證券交易所 字體大小 A A A 友善服務專區 會員專區 報表索引 日本語ホームページ English Home 搜尋 公開資訊觀測站 公告快易查 基本市況報導 TWSE 網站：國內業務宣導網站 △ 國內業務宣導網站 臺灣創新板(TIB)專區 e添富 WebPro影音傳播網 網路資訊商店 投資資訊中心2.0 永續發展 ESG InfoHub 提升企業價值資訊網站 公司治理中心 IPO/SPO資訊揭露專區 證好學 投資人知識網 法規分享知識庫 證券反詐騙聯防行動專區 Co-Location主機共置 IR議合服務平台 臺灣指數公司 臺灣碳權交易所 搜尋 關於證交所 交易資訊 指數資訊 上市公司 產品與服務 結算服務 市場公告 法令規章 ::: 主選單 ::: 台灣存託憑證 外國有價證券之發行人，委託存託機構在台灣地區發行，表彰存放於保管機構所保管之有價證券。 ::: TWSE 聯絡我們 訂閱電子報 網站地圖 使用條款 隱私權保護說明 個人資料管理政策聲明 資訊安全政策 營運持續政策 永續採購政策 性騷擾防治專區 AI服務條款 地址：",
+[
+"/favicon.ico",
+"/res/css/web.css",
+"/res/css/page.css",
+"https://www.googletagmanager.com/gtag/js?id=G-J2HVMN6FVP",
+"#U",
+"/zh/index.html",
+"https://accessibility.twse.com.tw/zh/",
+"//member.twse.com.tw/account/",
+"/zh/report-index.html",
+"/jp/",
+"/en/",
+"/zh/search.html",
+"https://mops.twse.com.tw/mops/web/index",
+"https://mops.twse.com.tw/mops/web/ezsearch",
+"https://mis.twse.com.tw/stock/index",
+"https://dsp.twse.com.tw/",
+"/TIB/zh/index.html",
+"/zh/ETFortune/index",
+"https://webpro.twse.com.tw/",
+"https://eshop.twse.com.tw/zh/",
+"/IIH2/zh/",
+"/ESG/zh/index.html",
+"https://esg.twse.com.tw/ESG/front/tw/#/main/home",
+"https://esg.twse.com.tw/PowerUp/front/tw/main/home",
+"https://cgc.twse.com.tw/",
+"https://mopsov.twse.com.tw/ipospoinform#home",
+"https://academy.twse.com.tw",
+"https://investoredu.twse.com.tw/Pages/TWSE.aspx",
+"https://twse-regulation.twse.com.tw/TW/Index.aspx",
+"https://cam.twse.com.tw/antifraud",
+"/zh/products/colo/colo.html",
+"https://irengage.taiwanindex.com.tw/",
+"https://www.taiwanindex.com.tw/",
+"https://www.tcx.com.tw/",
+"/zh/search.html",
+"#U",
+"#C",
+"#B",
+"/zh/index.html",
+"//reportingbox.twse.com.tw/POP30",
+"/zh/terms/subscribe.html",
+"/zh/sitemap.html",
+"/zh/terms/use.html",
+"/zh/terms/privacy.html",
+"/zh/terms/personal.html",
+"/zh/terms/security.html",
+"/zh/terms/BCMS.html",
+"/zh/terms/ESG.html",
+"/zh/terms/anti-harassment.html",
+"/zh/terms/aiuse.html",
+"/zh/products/information/list.html",
+"//www.facebook.com/TaiwanStockExchangeCorp/",
+"//www.youtube.com/channel/UCb_JzqaWz4Dw1OScrDpGxrg",
+"/zh/terms/rss.html",
+"#",
+"/res/lib/ie-hints.min.js",
+"/res/js/main.js",
+"/res/js/web.js"
+]
+],
+"trading": [
+" 集中市場交易制度介紹 - TWSE 臺灣證券交易所 ::: 臺灣證券交易所 字體大小 A A A 友善服務專區 會員專區 報表索引 日本語ホームページ English Home 搜尋 公開資訊觀測站 公告快易查 基本市況報導 TWSE 網站：國內業務宣導網站 △ 國內業務宣導網站 臺灣創新板(TIB)專區 e添富 WebPro影音傳播網 網路資訊商店 投資資訊中心2.0 永續發展 ESG InfoHub 提升企業價值資訊網站 公司治理中心 IPO/SPO資訊揭露專區 證好學 投資人知識網 法規分享知識庫 證券反詐騙聯防行動專區 Co-Location主機共置 IR議合服務平台 臺灣指數公司 ",
+[
+"納憑證、債券換股權利證書、附認股權特別股 1,000股 2. 認購（售）權證、證券投資信託封閉式基金受益憑證、受益證券、存託憑證、國內成分股指數股票型基金受益憑證(ETF)、國外成分股指數股票型基金受益憑證(ETF)、指數股票型期貨信託基金受益憑證(ETF)、槓桿反向指數股票型基金受益憑證(ETF)、認股權憑證、國內成分指數投資證券(ETN)、國外成分指數投資證券(",
+"幅度(即買賣申報價格範圍) 現況 證券種類 升降幅度 股票、外國股票第一上市、證券投資信託封閉式基金受益憑證、受益證券、存託憑證、國內成分證券指數股票型基金受益憑證及國內成分證券主動式交易所交易基金受益憑證(合稱ETF)、債券換股權利證書、新股權利證書、股款繳納憑證、轉換公司債、國內成分指數投資證券(ETN)等 以漲至或跌至當日開盤競價基準10% 槓桿反向指數股票型",
+"位：上市證券申報買賣價格升降單位如下 現況 最低股價 最高股價 股票、債券換股權利證書、證券投資信託封閉式基金受益憑證、存託憑證、外國股票*、 新股權利證書、股款繳納憑證、附認股權特別股 認購(售)權證、認股權憑證 轉換公司債、附認股權公司債 國內成分股指數股票型基金受益憑證(ETF)、國外成分股指數股票型基金受益憑證(ETF)、指數股票型期貨信託基金受益憑證(ET",
+"暫停及恢復交易 為降低資訊不對稱，保障投資人權益，集中市場設有價證券暫停及恢復交易機制，得分為二種型態，概述如下： 臺灣存託憑證（TDR）暫停及恢復交易機制 自100年10月3日起實施，第二上市公司因有股價敏感資料待公布或發生重大事件等特殊原因，經臺灣存託憑證所表彰之有價證券上市掛牌證券交易所或證券市場公告暫停其交易者，證交所得公告上市臺灣存託憑證及相關認購（售）權",
+"DR）暫停及恢復交易機制 自100年10月3日起實施，第二上市公司因有股價敏感資料待公布或發生重大事件等特殊原因，經臺灣存託憑證所表彰之有價證券上市掛牌證券交易所或證券市場公告暫停其交易者，證交所得公告上市臺灣存託憑證及相關認購（售）權證暫停交易。經臺灣存託憑證所表彰之有價證券上市掛牌證券交易所或證券市場公告恢復其交易，且未有因暫停交易情事違反本公司重大訊息相關規定",
+"發生重大事件等特殊原因，經臺灣存託憑證所表彰之有價證券上市掛牌證券交易所或證券市場公告暫停其交易者，證交所得公告上市臺灣存託憑證及相關認購（售）權證暫停交易。經臺灣存託憑證所表彰之有價證券上市掛牌證券交易所或證券市場公告恢復其交易，且未有因暫停交易情事違反本公司重大訊息相關規定，且個案情節重大，有停止臺灣存託憑證買賣必要之情事者，本公司得公告恢復其交易。 訊息面暫停",
+"之有價證券上市掛牌證券交易所或證券市場公告暫停其交易者，證交所得公告上市臺灣存託憑證及相關認購（售）權證暫停交易。經臺灣存託憑證所表彰之有價證券上市掛牌證券交易所或證券市場公告恢復其交易，且未有因暫停交易情事違反本公司重大訊息相關規定，且個案情節重大，有停止臺灣存託憑證買賣必要之情事者，本公司得公告恢復其交易。 訊息面暫停及恢復交易機制 自105年1月15日起實施，",
+"券上市掛牌證券交易所或證券市場公告恢復其交易，且未有因暫停交易情事違反本公司重大訊息相關規定，且個案情節重大，有停止臺灣存託憑證買賣必要之情事者，本公司得公告恢復其交易。 訊息面暫停及恢復交易機制 自105年1月15日起實施，規範上市公司預計於營業日交易時間內(下午5時前)公開或召開董事會決議特定重大事項時，應主動向證交所申請暫停交易，並於相關訊息充分公開或說明後，",
+"當日說明亦未申請暫停交易者，證交所於必要時得主動暫停該上市公司有價證券之交易，俟相關訊息公開並充分揭露後恢復交易。 臺灣存託憑證暫停及恢復交易 適用證券 臺灣存託憑證、以臺灣存託憑證為標的及以外國證券為標的之認購（售）權證。 適用交易 配合暫停或恢復交易之各項交易如下： 普通交易。 其他交易：鉅額交易、盤後定價交易、零股、拍賣及一般標購等。 執行暫停/恢復交易的時間",
+"要時得主動暫停該上市公司有價證券之交易，俟相關訊息公開並充分揭露後恢復交易。 臺灣存託憑證暫停及恢復交易 適用證券 臺灣存託憑證、以臺灣存託憑證為標的及以外國證券為標的之認購（售）權證。 適用交易 配合暫停或恢復交易之各項交易如下： 普通交易。 其他交易：鉅額交易、盤後定價交易、零股、拍賣及一般標購等。 執行暫停/恢復交易的時間 暫停交易 下午5時以前均可能執行暫停",
+"上市公司有價證券之交易，俟相關訊息公開並充分揭露後恢復交易。 臺灣存託憑證暫停及恢復交易 適用證券 臺灣存託憑證、以臺灣存託憑證為標的及以外國證券為標的之認購（售）權證。 適用交易 配合暫停或恢復交易之各項交易如下： 普通交易。 其他交易：鉅額交易、盤後定價交易、零股、拍賣及一般標購等。 執行暫停/恢復交易的時間 暫停交易 下午5時以前均可能執行暫停交易。 因暫停交",
+"所有交易不得恢復，即便暫停交易原因已消滅。 主要為避免一般交易恢復後未能有充足時間重新接受投資人委託。 例外管理 當臺灣存託憑證屬處置證券或變更交易方法且分盤交易證券時，盤中恢復交易首次撮合依原定撮合時間撮合。 以變更交易方法且分盤交易證券為例，如於上午9時50分恢復交易，接收30分鐘委託後雖是上午10時20分，但因須按該等證券原定時間撮合（自上午9時起每30分鐘撮"
+]
+],
+"edu": [
+" TWSE 投資人知識網~ 聰明學習，謹慎投資！ 臺灣證券交易所 其他證券期貨週邊單位 {{LinkName}} 活動訊息 證交所活動訊息 其他證券期貨週邊單位 {{LinkName}} 投資入門 服務介紹 證交所服務介紹 其他證券期貨週邊單位 {{LinkName}} 商品種類 證交所商品 其他證券期貨週邊單位 {{LinkName}} 股識充電站 投資風險 交易風險提示 證券交易風險 其他證券",
 []
 ],
-"https://www.twse.com.tw/zh/products/securities/tdr/overview.html": [
-706,
-"",
+"G0340081": [
+"加值型及非加值型營業稅法施行細則-全國法規資料庫",
 []
 ],
-"https://www.twse.com.tw/zh/products/securities/tdr/introduction.html": [
-706,
-"",
+"G0340082": [
+"統一發票使用辦法-全國法規資料庫",
 []
 ],
-"https://www.twse.com.tw/zh/products/securities/tdr/trading.html": [
-706,
-"",
+"G0340038": [
+"貨物稅課稅貨物完稅價格評定規則-全國法規資料庫",
 []
 ],
-"https://www.twse.com.tw/zh/products/system/trading.html": [
-99062,
-"",
+"G0340039": [
+"稅捐稽徵法施行細則-全國法規資料庫",
 []
 ],
-"https://www.twse.com.tw/zh/products/securities/tdr/faq.html": [
-706,
-"",
+"G0340040": [
+"稅務違章案件減免處罰標準-全國法規資料庫",
 []
 ],
-"https://www.twse.com.tw/zh/page/products/securities/tdr.html": [
-10210,
-"",
+"G0340006": [
+"營利事業所得稅藍色申報書實施辦法-全國法規資料庫",
 []
 ],
-"https://investoredu.twse.com.tw/pages/TWSE_PRO3.aspx": [
-104264,
-"",
+"G0340028": [
+"各類所得扣繳率標準-全國法規資料庫",
 []
 ],
-"https://www.tpex.org.tw/zh-tw/product/tdr.html": [
-10274,
-"",
-[]
-],
-"https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340039": [
-46817,
-"",
+"G0340091": [
+"印花稅法-全國法規資料庫",
 []
 ]
 }
