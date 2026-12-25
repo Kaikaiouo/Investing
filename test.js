@@ -62,7 +62,7 @@ function Result({ x, S, rule, span, setSpan }) {
   const v = bt.verdict(R), [title, text] = HEAD[v], years = (Date.parse(S.d.at(-1)) - Date.parse(S.d[R.from])) / 864e5 / 365.25, saved = (st.plays || []).find(p => p.code === a.code && same(p, rule));
   const keep = () => put(o => ({ plays: saved ? (o.plays || []).filter(p => p.id !== saved.id) : [...(o.plays || []), { id: String(Date.now()), code: a.code, ...rule, made: today(), stat: { n: R.n, win: R.win, avg: R.avg, any: R.any.avg, v } }].slice(-20) }));
   const each = () => html`<${Bars} S=${S} R=${R} />
-    <h2 style="margin-top:34px">在哪裡買、在哪裡賣</h2><${Path} S=${S} R=${R} />
+    <h2 style="margin-top:34px">在哪裡買、在哪裡賣</h2><${Path} S=${S} R=${R} rule=${rule} />
     <h2 style="margin-top:34px">前半段和後半段都有用嗎</h2>
     <div class="tbl"><table><thead><tr><th scope="col">期間</th><th scope="col">次數</th><th scope="col">平均每次</th><th scope="col">隨便買，抱一樣久</th></tr></thead><tbody>${R.half.map(h => html`<tr><th scope="row">${h.a.slice(0, 7).replace('-', '/')} 到 ${h.b.slice(0, 7).replace('-', '/')}</th><td>${h.n}</td><td class=${tone(h.avg)}><b>${P(h.avg)}</b></td><td>${P(h.any)}</td></tr>`)}</tbody></table></div>
     <h2 style="margin-top:34px">不管怎麼賣，買進後股價怎麼走</h2>
@@ -131,12 +131,14 @@ function Bars({ S, R }) {
 /** 把很長的線縮到畫得出來的點數 */
 const thin = (n, m) => { const step = Math.max(1, Math.floor(n / m)), out = []; for (let i = 0; i < n - 1; i += step) out.push(i); out.push(n - 1); return out; };
 const curve = (v, idx, X, Y) => idx.map((i, k) => `${k ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v[i]).toFixed(1)}`).join('');
-function Path({ S, R }) {
+const DASH = ['7 4', '2 3', '12 3 2 3'];
+function Path({ S, R, rule }) {
   const [win, setWin] = useKept('win', '3'), n = S.d.length, a = Math.max(R.from, win ? S.d.findIndex(d => d >= whenOf(S, +win)) : R.from), len = n - a, c = S.c.slice(a), hi = Math.log(Math.max(...c)), lo = Math.log(Math.min(...c)), X = i => i / (len - 1) * 1000, Y = v => 290 - (Math.log(v) - lo) / (hi - lo || 1) * 280;
-  const t = R.trades.filter(v => v.x >= a);
+  const t = R.trades.filter(v => v.x >= a), lines = [...new Set([...rule.buy, ...rule.sell].flatMap(c => /^(above|below|over|under)$/.test(c.k) ? [c.n] : /^(cross|dead)$/.test(c.k) ? [c.a, c.b] : []))].slice(0, 3); // 條件裡用到的均線也畫出來
+  const mas = lines.map(k => { const m = bt.sma(S.c, k); let p = ''; for (const i of thin(len, 900)) { const v = m[a + i]; if (v === v) p += `${p ? 'L' : 'M'}${X(i).toFixed(1)} ${Math.max(0, Math.min(300, Y(v))).toFixed(1)}`; } return p; });
   return html`<${Chips} label="看多久" on=${win} pick=${setWin} items=${[['1', '近一年'], ['3', '近三年'], ['', '全部']]} />
-    <svg class="path" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="股價和買賣點">${t.map(v => html`<rect x=${X(Math.max(0, v.e - a))} width=${Math.max(1, X(v.x - a) - X(Math.max(0, v.e - a)))} y="0" height="300" fill=${v.r > 0 ? 'var(--upf)' : 'var(--dnf)'} opacity=".2"><title>${S.d[v.e]} 到 ${S.d[v.x]}，${P(v.r)}</title></rect>`)}<path d=${curve(c, thin(len, 900), X, Y)} fill="none" stroke="var(--ink)" stroke-width="1.8" vector-effect="non-scaling-stroke" /></svg>
-    <p class="line s"><span>${S.d[a].slice(0, 7).replace('-', '/')}</span><span>${S.d[n - 1].slice(0, 7).replace('-', '/')}</span></p><p class="s">有底色的是抱著的時候，紅的賺、綠的賠。</p>`;
+    <svg class="path" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="股價和買賣點">${t.map(v => html`<rect x=${X(Math.max(0, v.e - a))} width=${Math.max(1, X(v.x - a) - X(Math.max(0, v.e - a)))} y="0" height="300" fill=${v.r > 0 ? 'var(--upf)' : 'var(--dnf)'} opacity=".2"><title>${S.d[v.e]} 到 ${S.d[v.x]}，${P(v.r)}</title></rect>`)}${mas.map((p, i) => html`<path d=${p} fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-dasharray=${DASH[i]} vector-effect="non-scaling-stroke" />`)}<path d=${curve(c, thin(len, 900), X, Y)} fill="none" stroke="var(--ink)" stroke-width="1.8" vector-effect="non-scaling-stroke" /></svg>
+    <p class="line s"><span>${S.d[a].slice(0, 7).replace('-', '/')}</span><span>${S.d[n - 1].slice(0, 7).replace('-', '/')}</span></p>${lines.length > 0 && html`<p class="line key s"><span><svg viewBox="0 0 34 8"><path d="M0 4H34" stroke="var(--ink)" stroke-width="3" /></svg>收盤價</span>${lines.map((k, i) => html`<span><svg viewBox="0 0 34 8"><path d="M0 4H34" stroke="var(--mute)" stroke-width="3" stroke-dasharray=${DASH[i]} /></svg>${bt.LINES[k]}</span>`)}</p>`}<p class="s">有底色的是抱著的時候，紅的賺、綠的賠。</p>`;
 }
 function Grow({ S, R }) {
   const n = R.eq.length, all = [...R.eq, ...R.hold], hi = Math.log(Math.max(...all)), lo = Math.log(Math.min(...all)), X = i => i / (n - 1) * 1000, Y = v => 230 - (Math.log(v) - lo) / (hi - lo || 1) * 220, idx = thin(n, 800);
