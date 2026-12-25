@@ -301,3 +301,5 @@ th,td{padding-right:7px;font-size:15px}.stats{gap:12px 14px;grid-template-column
 .btn{padding:0 20px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.rng .nm small{margin-left:6px}
