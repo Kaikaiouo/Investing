@@ -2,11 +2,8 @@ import json, urllib.request, time, datetime as dt
 T=dt.date.today(); S=T-dt.timedelta(days=50)
 a,b=S.strftime('%Y%m%d'),T.strftime('%Y%m%d'); c,d=S.strftime('%Y/%m/%d'),T.strftime('%Y/%m/%d')
 O='https://openapi.twse.com.tw/v1'; P='https://www.tpex.org.tw/openapi/v1'
-U={'mi':'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261210&type=ALLBUT0999&response=json',
- 'dq':'https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026/12/10&response=json',
- 'dq2':'https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=2026/12/10&type=EW&response=json',
- 'term':P+'/tpex_margin_trading_term','adjust':P+'/tpex_margin_trading_adjust','tp_margin':P+'/tpex_mainboard_margin_balance',
- 'x_margin':'https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json','tw_stop':O+'/exchangeReport/BFI84U'}
+U={'rev_l':O+'/opendata/t187ap05_L','rev_o':P+'/mopsfin_t187ap05_O','rev_p':O+'/opendata/t187ap05_P',
+ 'msg_l':O+'/opendata/t187ap04_L','msg_o':P+'/mopsfin_t187ap04_O','eps_l':O+'/opendata/t187ap14_L','eps_o':P+'/mopsfin_t187ap14_O','pe_l':O+'/exchangeReport/BWIBBU_ALL','pe_o':P+'/tpex_mainboard_peratio_analysis'}
 out={}
 for k,u in U.items():
     try:
