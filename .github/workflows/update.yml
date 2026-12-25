@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest
-      - run: node --test test_core.mjs
+      - run: node --test test_core.mjs test_fut.mjs
       - run: python update.py
         env:
           GITHUB_TOKEN: ${{ github.token }}

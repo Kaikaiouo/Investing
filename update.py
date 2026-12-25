@@ -16,6 +16,7 @@
   data/daily-us/              美股，同上
   data/latest.json            給網頁讀的整理結果
   data/news.json              公司重大訊息，累積 14 天
+  data/futures.json           台指期和個股期貨的保證金、結算價，還有休市日（期交所 OpenAPI、證交所）
 """
 import csv
 import datetime as dt
@@ -334,6 +335,58 @@ def news(today):
     save(f, {"upto": max((v[0][0] for v in items.values() if v), default=None), "items": {c: v for c, v in items.items() if v}})
 
 
+TAIFEX = "https://openapi.taifex.com.tw/v1"
+INDEX_FUT = {"臺股期貨": "TX", "小型臺指": "MTX", "微型臺指期貨": "TMF"}
+
+
+def holidays():
+    """證交所公布的休市日。名稱帶「交易日」的是有開市的提醒，不算。"""
+    rows = table(get(f"{TWSE_WEB}/holidaySchedule/holidaySchedule?response=json"))
+    return sorted({r["日期"] for r in rows if not re.search(r"(開始|最後)交易日", r["名稱"])})
+
+
+def futures():
+    """台指期和個股期貨的保證金、結算價，存成 data/futures.json。
+
+    idx: {代號: {im 原始, mm 維持, m: [[月份, 結算價, 收盤, 漲跌%, 未平倉]]}}，保證金是一口的金額
+    stk: {代號: {c 股票, n 名稱, u 一口幾股, im, mm, m}}，保證金是契約價值的百分比
+    chg: 最近 14 天保證金有調整的 {代號: [哪天, 舊原始, 新原始]}
+    """
+    f = DATA / "futures.json"
+    old = json.loads(f.read_text()) if f.exists() else {}
+    months, date = {}, None
+    for r in get(f"{TAIFEX}/DailyMarketReportFut"):
+        p = num(r["SettlementPrice"])
+        if r["TradingSession"] == "一般" and p and re.fullmatch(r"\d{6}", r["ContractMonth(Week)"].strip()):
+            date = max(date or "", iso(r["Date"]))
+            pc = num(r["%"].replace("%", ""))
+            months.setdefault(r["Contract"].strip(), []).append([r["ContractMonth(Week)"].strip(), p, num(r["Last"]), pc, num(r["OpenInterest"])])
+    idx, stk, chg = {}, {}, {}
+    for r in get(f"{TAIFEX}/IndexFuturesAndOptionsMargining"):
+        k = INDEX_FUT.get(r["Contract"].strip())
+        if k and k in months:
+            idx[k] = {"im": num(r["InitialMargin"]), "mm": num(r["MaintenanceMargin"]), "m": sorted(months[k])}
+    if set(idx) != set(INDEX_FUT.values()):
+        raise ValueError(f"台指期資料不完整，只有 {sorted(idx)}")
+    for r in get(f"{TAIFEX}/SingleStockFuturesMargining"):
+        k, code, name = r["Contract"].strip(), r["UnderlyingSecurityCode"].strip(), r["ContractName"].strip()
+        if k in months and len(code) == 4 and not code.startswith("00") and k.endswith("F"):
+            stk[k] = {"c": code, "n": name, "u": 100 if name.startswith("小型") else 2000,
+                      "im": num(r["InitialMarginRate"].replace("%", "")), "mm": num(r["MaintenanceMarginRate"].replace("%", "")), "m": sorted(months[k])}
+    first = (taipei() - dt.timedelta(days=14)).isoformat()
+    for group, now in (("idx", idx), ("stk", stk)):
+        for k, v in now.items():
+            was, note = old.get(group, {}).get(k), old.get("chg", {}).get(k)
+            if was and was["im"] != v["im"]:
+                chg[k] = [date, was["im"], v["im"]]
+            elif note and note[0] >= first:
+                chg[k] = note
+    free = [r["TickerSymbol"].strip() for r in get(f"{TAIFEX}/productsExemptedAH")
+            if r["IsProductsExemptedFromLiquidationOnBehalfOfAPrincipalInTheAfterHourSession"] == "是"]
+    off = sorted(set(old.get("off", [])) | set(holidays()))
+    save(f, {"date": date, "idx": idx, "stk": stk, "chg": chg, "free": free, "off": off})
+
+
 def taipei():
     return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8)).date()
 
@@ -626,6 +679,7 @@ def main():
             if v:
                 tw[c][key] = v
     attempt("重大訊息", lambda: news(today), None)
+    attempt("期貨", futures, None)
 
     series, usa = history(DAILY_US), {}
     old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}

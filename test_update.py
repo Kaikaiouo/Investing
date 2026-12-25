@@ -73,6 +73,7 @@ class Disposal(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
+    raise_ = 1
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         root = pathlib.Path(self.dir.name)
@@ -118,6 +119,18 @@ class Run(unittest.TestCase):
             return {"tables": [{"title": "大盤"}, {"title": "每日收盤行情", "fields": ["證券代號", "收盤價"], "data": [["2330", "2,100"], ["030001", "1"]]}]}
         if "afterTrading/otc" in url:
             return {"tables": [{"fields": ["代號", "收盤 "], "data": [["8069", "200"], ["8272", "140"]]}]}
+        if "DailyMarketReportFut" in url:
+            row = lambda k, m, p, s="一般": {"Date": "20261221", "Contract": k, "ContractMonth(Week)": m, "SettlementPrice": p, "Last": "38306", "%": "2.52%", "OpenInterest": "9", "TradingSession": s}
+            return [row("TX", "202701", "38287"), row("TX", "202701", "NULL", "盤後"), row("TX", "202612W4", "38200"), row("MTX", "202701", "38287"),
+                    row("TMF", "202702", "38434"), row("TMF", "202701", "38287"), row("CDF", "202701", "2070"), row("QFF", "202701", "2070"), row("CD1", "202701", "1")]
+        if "IndexFuturesAnd" in url:
+            return [{"Contract": n, "InitialMargin": str(im * self.raise_), "MaintenanceMargin": str(mm)} for n, im, mm in (("臺股期貨", 701000, 538000), ("小型臺指", 175250, 134500), ("微型臺指期貨", 35050, 26900), ("電子期貨", 1, 1))]
+        if "SingleStockFutures" in url:
+            return [{"Contract": k, "UnderlyingSecurityCode": "2330", "ContractName": n, "InitialMarginRate": "13.50%", "MaintenanceMarginRate": "10.35%"} for k, n in (("CDF", "台積電期貨"), ("QFF", "小型台積電期貨"), ("ZZF", "沒有行情期貨"))]
+        if "productsExempted" in url:
+            return [{"TickerSymbol": "TX", "IsProductsExemptedFromLiquidationOnBehalfOfAPrincipalInTheAfterHourSession": "是"}, {"TickerSymbol": "UDF", "IsProductsExemptedFromLiquidationOnBehalfOfAPrincipalInTheAfterHourSession": "否"}]
+        if "holidaySchedule" in url:
+            return {"fields": ["日期", "名稱", "說明"], "data": [["2027-01-01", "開國紀念日", "放假"], ["2027-01-04", "國曆新年開始交易日", ""], ["2027-02-02", "市場無交易，僅辦理結算交割作業。", ""]]}
         if "t187ap05" in url:
             row = {"資料年月": "11511", "公司代號": "2049" if "_L" in url else "8272", "營業收入-當月營收": "120", "營業收入-上月營收": "100",
                    "營業收入-去年當月營收": "150" if "_L" in url else "0", "累計營業收入-當月累計營收": "1100", "累計營業收入-去年累計營收": "1000"}
@@ -161,6 +174,20 @@ class Run(unittest.TestCase):
         self.assertEqual(d["fx"], {"date": "2026-12-21", "usd": 33.05})
         self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 321))
 
+    def test_futures(self):
+        u.main()
+        read = lambda: json.loads((u.DATA / "futures.json").read_text())
+        f = read()
+        self.assertEqual(f["idx"]["TMF"], {"im": 35050, "mm": 26900, "m": [["202701", 38287, 38306, 2.52, 9], ["202702", 38434, 38306, 2.52, 9]]})
+        self.assertEqual(len(f["idx"]["TX"]["m"]), 1)  # 不要盤後，也不要週契約
+        self.assertEqual({k: (v["u"], v["im"], v["mm"]) for k, v in f["stk"].items()}, {"CDF": (2000, 13.5, 10.35), "QFF": (100, 13.5, 10.35)})
+        self.assertEqual((f["off"], f["free"], f["chg"], f["date"]), (["2027-01-01", "2027-02-02"], ["TX"], {}, "2026-12-21"))
+        self.raise_ = 2
+        u.main()
+        self.assertEqual(read()["chg"]["TMF"], ["2026-12-21", 35050, 70100])
+        u.main()
+        self.assertIn("TMF", read()["chg"])  # 14 天內都還提醒
+
     def test_revenue_and_news(self):
         u.main(); u.main()
         d, n = self.latest()["tw"], json.loads((u.DATA / "news.json").read_text())
@@ -200,7 +227,7 @@ class Run(unittest.TestCase):
         self.down = {"US-Stock-Symbols", "tpex"}
         u.main()
         d = self.latest()
-        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息"})
+        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息", "期貨"})
         self.assertEqual(set(d["seen"]), {"上市"})
         self.assertNotIn("p", d["tw"]["8272"])
         self.assertIn("NVDA", d["us"])
