@@ -5,15 +5,15 @@ import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.j
 
 const KEY = 'invest.v1';
 const TIP = {
-  資安: '先分清楚賺的是哪一種錢。資安服務靠續約，代理靠賣別人的產品，晶片和設備靠換機。後量子密碼的訂單大多還沒有公開數字。',
+  資安: '先分清楚賺的是哪一種錢。資安服務靠續約，代理靠賣別人的產品，晶片和設備靠換機。說自己做後量子密碼的，看公司有沒有公布實際訂單。',
   機器人: '多數公司的主要收入還是工具機、半導體設備或工廠自動化。看機器人占營收多少，再看有沒有重複訂單。',
-  光通訊與矽光子: '光模組現在就有營收，矽光子大量出貨的時間比較晚。看客戶是不是太集中，以及擴產以後的毛利率。',
+  光通訊與矽光子: '先分清楚，是現在就有營收的光模組，還是還在等量產的矽光子。看客戶是不是太集中，以及擴產以後的毛利率。',
   半導體: '設計、製造、設備的循環不一樣。設備看客戶的資本支出，記憶體看報價，AI 晶片看少數幾家雲端客戶的訂單。',
   'AI 雲端與軟體': '雲端公司花很多錢蓋資料中心。看資本支出有沒有換到營收成長，以及折舊會不會壓低獲利。'
 };
 const TIP_US = {
   資安: '多半是訂閱制軟體。看年度經常性收入的成長、客戶續約率，以及獲利有沒有靠大量發股票給員工撐起來。',
-  機器人: '特斯拉的機器人還在量產初期，現在的營收主要還是汽車。工廠自動化公司看訂單和製造業景氣。',
+  機器人: '特斯拉的營收主要還是汽車，不要只看機器人的消息。工廠自動化公司看訂單和製造業景氣。',
   光通訊與矽光子: '客戶集中在少數雲端公司。看它們的資本支出，以及新規格的光模組有沒有如期出貨。'
 };
 const TIP_ETF = {
@@ -122,8 +122,25 @@ function App() {
         ${sub && html`<div class="head"><h1>${title}</h1><p>${sub}</p></div>`}
         ${body}
       </main>
-      <footer>台股收盤到 ${md(mkt.date)}，資料來自證交所、櫃買中心和 FinMind。美股來自 FinMind 和那斯達克的公開清單，每檔的日期寫在個股頁。${bad.length ? `這次沒有更新到：${bad.join('、')}。` : ''}題材是人工整理，可能有遺漏或分錯。期貨保證金和結算價來自期交所。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議。</footer>
+      <footer>${bad.length ? html`<p class="oc">這次沒有更新完整：${bad.join('、')}。</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
     </div></div>`;
+}
+
+/** 每項資料的來源和日期，讓人可以自己去對 */
+function Sources() {
+  const us = Object.values(mkt.us).reduce((o, v) => (o[v.date] = (o[v.date] || 0) + 1, o), {}), rv = Object.values(mkt.tw).reduce((m, v) => v.rv && v.rv[0] > m ? v.rv[0] : m, '');
+  const rows = [['台股收盤、漲跌', '證交所、櫃買中心', md(mkt.date), '官方。漲跌幅每天和官方公布的價差核對，不同就用官方的'],
+    ['除權息還原', '證交所、櫃買中心公布的參考價', md(mkt.date), '官方'],
+    ['外資、投信、融資', '證交所、櫃買中心', '每天晚上', '官方。成本是用這些推估的，不是官方數字'],
+    ['大戶持股', '集保結算所', '每週一次', '官方。成本是推估的'],
+    ['注意股、處置股', '證交所、櫃買中心', md(Object.values(mkt.seen || {}).sort()[0]), '官方。還差幾次是自己算的，再和官方預警名單核對'],
+    ['月營收、本益比、公告', '證交所、櫃買中心', rv ? ym(rv) + '營收' : '', '官方，公司自己申報'],
+    ['期貨保證金、結算價', '期交所', md(futs.date), '官方最低標準，期貨商可能收更多'],
+    ['美股收盤', 'FinMind', Object.entries(us).sort().slice(-2).map(([d, n]) => `${md(d)} ${f0(n)} 檔`).join('，'), '第三方整理，不是交易所直接提供'],
+    ['美元匯率', 'FinMind', md(mkt.fx && mkt.fx.date), '第三方整理的銀行牌價，換匯以你的銀行為準'],
+    ['題材分類', '人工整理', '', '不是官方資料，可能有錯'],
+    ['融資融券規定', '金管會、證交所公告', md(RULES.checked) + ' 查證', '暫時措施隨時可能改']];
+  return html`<details><summary>資料從哪裡來，準不準</summary><div class="tbl"><table class="src"><thead><tr><th scope="col">資料</th><th scope="col">來源</th><th scope="col">到哪一天</th><th scope="col">說明</th></tr></thead><tbody>${rows.map(r => html`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(v => html`<td>${v}</td>`)}</tr>`)}</tbody></table></div></details>`;
 }
 
 function Find({ view }) {
@@ -298,8 +315,10 @@ function Browse({ x }) {
   const g = D[pick] ? pick : Object.keys(D)[0];
   const groups = Object.entries(D).map(([k, v]) => [k, count(lens, v)]); if (lens === 'ind') groups.sort((a, b) => b[1] - a[1]);
   const parts = (lens === 'ind' ? D[g].map((l, i) => [us ? (i ? '其他，市值 20 億美元以上' : 'S&P 500 成分股') : g === '創新板' ? '創新板' : i ? '上櫃' : '上市', l.map(p => p[0])]) : lens === 'etf' ? [[g, D[g].map(p => p[0])]] : Object.entries(D[g])).filter(p => p[1].length);
-  const tip = g === '新上市櫃' ? '分類表整理以後才上市櫃的公司，還沒有歸到產業。上市不久的股票，歷史資料少，波動通常也比較大。' : lens === 'theme' ? (us && TIP_US[g] || TIP[g]) : lens === 'etf' ? TIP_ETF[g] : us ? 'S&P 500 成分股用 GICS 分類，其他公司用那斯達克的分類，兩邊標準不同。' : '證交所和櫃買中心的官方產業別。同一產業裡，公司做的事可能差很多。';
+  const tip = g === '新上市櫃' ? '分類表整理以後才上市櫃的公司，還沒有歸到產業。上市不久的股票，歷史資料少，波動通常也比較大。' : lens === 'theme' ? (us && TIP_US[g] || TIP[g]) + '題材是人工挑選的，不是官方分類，買之前請確認公司實際做什麼。' : lens === 'etf' ? TIP_ETF[g] : us ? 'S&P 500 名單是 2026 年 3 月底的，之後的更換沒有反映。成分股用 GICS 分類，其他公司用那斯達克的分類，兩邊標準不同。' : '證交所和櫃買中心的官方產業別。同一產業裡，公司做的事可能差很多。';
+  const live = us && Object.keys(mkt.us).length;
   return html`${head}
+    ${us && html`<p class="warn" style="margin:18px 0 0">美股目前有 ${f0(live)} 檔有一週內的收盤價，主要是題材股、常見 ETF 和 S&P 500。其他的資料來源停更了，所以不顯示價格。</p>`}
     <div class="map">${groups.map(([k, c]) => html`<button type="button" aria-pressed=${String(g === k)} style=${`flex:${c} 1 ${Math.max(k.length * 15 + 24, Math.min(c, 220) * 1.1)}px`} onClick=${() => setPick(k)}><span>${k}</span><b>${c}</b></button>`)}</div>
     <section style="margin-top:32px"><h2 class="show" style="font-size:36px;margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p>
     ${parts.map(([k, l]) => html`<h3 class="part">${k} <small>${l.length} 檔</small></h3><${Cells} list=${l} x=${x} />`)}</section>`;
@@ -333,7 +352,7 @@ function ChipList({ x }) {
     <${HowCost} d=${d} /></section>`;
 }
 const HowCost = ({ d }) => html`<details><summary>成本是怎麼估的</summary><div class="s" style="max-width:48em"><p>交易所只公布每天買賣超幾張，不公布成本，所以這是估計值，不是他們真正的成本。</p>
-  <ul class="plain" style="margin-top:8px"><li>用 ${md(d.from)} 到 ${md(d.date)} 共 ${d.n} 個交易日計算。</li><li>買超的那天，當成用當天的成交均價買進，和前面的平均起來。</li><li>賣超就減少張數，成本不變。賣到比買的還多，就當這一波結束，下次買進重新算。</li><li>大戶是持有 400 張以上的人，股價不到 50 元改看 1,000 張以上。集保每週公布一次，用每週增減配那一週的均價。裡面也包含董監事、外資和投信，不是另外一群人。</li><li>只算得到這段期間買進的部分，更早以前就有的持股算不到。沒有還原除權息。</li></ul></div></details>`;
+  <ul class="plain" style="margin-top:8px"><li>用 ${md(d.from)} 到 ${md(d.date)} 共 ${d.n} 個交易日計算。</li><li>買超的那天，當成用當天的成交均價買進，和前面的平均起來。</li><li>賣超就減少張數，成本不變。賣到比買的還多，就當這一波結束，下次買進重新算。</li><li>大戶是持有 400 張以上的人，股價不到 50 元改看 1,000 張以上。集保每週公布一次，用每週增減配那一週的均價。裡面也包含董監事、外資和投信，不是另外一群人。</li><li>只算得到這段期間買進的部分，更早以前就有的持股算不到。除權息已經還原。</li><li>清單裡的五天買賣金額，是張數乘上現在的股價。</li></ul></div></details>`;
 const Cells = ({ list, x }) => html`<div class="grid">${list.map(c => all[c]).filter(Boolean).map(a => { const q = quote(a.code); return html`<button type="button" class="row cell" onClick=${() => go('stock', a.code)}><small>${a.code}</small> ${a.name}${x.held(a.code) ? html`<small> 持有</small>` : ''}${mark(q)}<span class="p">${q ? html`<span>${money(a, q.close)}</span>${stale(a) ? html`<small>${stale(a)} 的價格</small>` : html`<${Pill} v=${q.d1} />`}` : html`<small>沒有行情</small>`}</span></button>`; })}</div>`;
 
 /* 個股 */
@@ -349,7 +368,7 @@ function StockBody({ x }) {
   const same = chip && chipAll && q && chipAll.date === q.date, longer = same && q.h && q.h.length > chip.c.length;
   const pad = v => v && longer ? [...Array(q.h.length - chip.c.length).fill(null), ...v] : v;
   const line = same || chip && !(q && q.h) ? { h: longer ? q.h : chip.c, h0: longer ? q.h0 : chip.d0, date: chipAll ? chipAll.date : q.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : pad(chip[k + 'c'])])) } : q && q.h ? q : null;
-  const mx = q && q.inst5 ? Math.max(1, ...q.inst5.map(Math.abs)) : 1, pe = q && q.pe, d = dev(a);
+  const pe = q && q.pe, d = dev(a);
   const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], ['離月線', d == null ? null : d * 100, 2], ...(pe ? [['本益比', pe[0] ? fp(pe[0]) : '虧損或沒有'], ['股價淨值比', pe[2] ? fp(pe[2]) : '沒有'], ['殖利率', pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
   return html`
     <div class=${'quote ' + (q && q.d1 > 0 ? 'u' : q && q.d1 < 0 ? 'd' : '')}><div>
@@ -364,7 +383,6 @@ function StockBody({ x }) {
     ${q && !a.us && html`<${Jail} q=${q} a=${a} />`}
     <div class="cols" style="margin-top:40px">
       ${!a.us && !a.etf && html`<${Said} a=${a} />`}
-      ${q && q.inst5 && !sums && html`<section class="half"><h2>法人五天買賣超（張）</h2>${['外資', '投信', '自營商'].map((k, i) => { const v = q.inst5[i], w = Math.abs(v) / mx * 50; return html`<div class="inst"><span>${k}</span><span><i class=${tone(v)} style=${`left:${v < 0 ? 50 - w : 50}%;width:${w}%`}></i></span><b class=${tone(v)}>${signed(v)}</b></div>`; })}<p class="s" style="margin-top:10px">只當輔助。五天的買賣超不足以單獨決定進出。</p></section>`}
       <section class="half"><h2>買之前先看</h2><p>${tipOf(a)}</p>
         ${a.us && html`<h2 style="margin-top:20px">買美股還要知道</h2><p>沒有漲跌幅限制，一天可能跌很多。配息通常先扣 30% 稅。你賺的還要看美元匯率，所以台幣報酬會和股價漲跌不同。</p>`}</section>
     </div>
@@ -395,7 +413,7 @@ function Jail({ q, a }) {
     ${w && w.why && html`<p class="s" style="margin-top:12px">${md(w.on)} 的公告：${w.why}${w.why.length >= 160 ? '…' : ''}</p>`}
     ${ok && (tr[0] || tr[1]) && html`<p style="margin-top:12px">${tr[0] ? html`下個交易日收在約 <b>${fp(tr[0])}</b> 以上` : ''}${tr[0] && tr[1] ? '，或' : ''}${tr[1] ? html`收在約 <b>${fp(tr[1])}</b> 以下` : ''}，可能會被列入第 1 款。</p>`}
     ${ok && w && w.k === 1 && !tr[0] && !tr[1] && html`<p style="margin-top:12px">下個交易日就算漲停或跌停，估計也碰不到第 1 款。但成交量、周轉率等其他款還是可能讓它被列入。</p>`}
-    ${ok && (w || p || tr[0] || tr[1]) && html`<details><summary>怎麼算的</summary><p>四項裡任何一項滿了，就會處置。處置公布後重新計算。第 1 款是 6 天漲跌幅相加超過 35%，而且比大盤和同類股的平均都多 30 個百分點。價格是假設大盤和同類股平盤估出來的，實際以交易所公告為準。</p></details>`}
+    ${ok && (w || p || tr[0] || tr[1]) && html`<details><summary>怎麼算的</summary><p>四項裡任何一項滿了，原則上就會處置。12/18 起，交易所可以決議暫緩或調整。處置公布後重新計算。第 1 款是 6 天漲跌幅相加超過 35%，而且比大盤和同類股的平均都多 30 個百分點。價格是假設大盤和同類股平盤估出來的，實際以交易所公告為準。</p></details>`}
     ${q.cr === 0 && html`<p style="margin-top:12px">這檔目前不能融資融券。</p>`}${q.adj && html`<p style="margin-top:12px">這檔的融資成數被調降過，能借多少請問券商。</p>`}${q.st && html`<p style="margin-top:12px">${md(q.st[0])} 到 ${md(q.st[1])} 停止融券賣出。已經融券的通常要在這之前回補，日期以券商通知為準。</p>`}
   </section>`;
 }
@@ -461,7 +479,7 @@ function Chart({ q, a, mine }) {
       ${g && html`<path d=${`M${g.x - 7} ${g.a}h14M${g.x - 7} ${g.b}h14M${g.x} ${g.a}V${g.b}`} fill="none" stroke="var(--key)" stroke-width="2" />${tall && !tags.some(t => Math.abs(t.y - (g.a + g.b) / 2) < 19) && html`<text x=${g.x + 12} y=${(g.a + g.b) / 2 + 6} font-size="17" font-weight="700" fill="var(--key)">${pct(g.d, 0)}</text>`}`}
       ${tags.map(t => html`<text x=${w - R + 27} y=${t.y + 5} font-size="14" fill=${t.c}>${t.k}</text>`)}
       <text x="0" y=${H - 7} font-size="13" fill="var(--mute)">${md(q.h0)}</text><text x=${w - R} y=${H - 7} font-size="13" text-anchor="end" fill="var(--mute)">${md(q.date)}</text>
-    </svg></section>`;
+    </svg>${!a.us && html`<p class="s">走勢、月線和漲跌幅都還原了除權息，所以剛配息的股票，數字會和沒有還原的看盤軟體不同。</p>`}</section>`;
 }
 
 /* 算部位 */

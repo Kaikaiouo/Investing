@@ -59,6 +59,8 @@ main{min-height:60vh}
 footer{margin-top:52px;padding-top:18px;border-top:2px solid var(--hair);font-size:14px;color:var(--mute);max-width:78em}
 .warn{padding:14px 18px;margin-bottom:20px;border-radius:var(--r);border:2px solid var(--ink);padding-left:32px;background:var(--hatch) 0 0/14px 100% no-repeat}
 
+footer p+p{margin-top:6px}.src{min-width:640px}.src th,.src td{padding-block:9px;font-size:14px;color:var(--ink)}
+
 /* 共用 */
 .cols{display:flex;flex-wrap:wrap;gap:36px 48px}
 .main{flex:999 1 560px}.side{flex:1 1 300px}.half{flex:1 1 340px}

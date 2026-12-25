@@ -32,7 +32,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data
-          git diff --cached --quiet || (git commit -m "行情更新 $(date -u +%F)" && git push)
+          git diff --cached --quiet || (git commit -m "行情更新 $(date -u +%F)" && for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1)
 
   # 籌碼另外跑，壞掉也不影響行情。平常幾分鐘；改了程式那次會一路往回補歷史
   chips:
