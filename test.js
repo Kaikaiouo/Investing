@@ -3,7 +3,7 @@ import { html, useState, useEffect, useMemo, kept, useKept, Chips, f0, pct, p0, 
 import * as bt from './bt.js';
 import { load, file } from './history.js';
 import { taxOf } from './core.js';
-import { GOOD, COMMON, SETS, usable as forMarket, keyOf, wide, grade } from './sets.js';
+import { GOOD, COMMON, SETS, usable as forMarket, keyOf, wide, grades } from './sets.js';
 
 const C = (k, o = {}) => ({ ...bt.fresh(k), ...o }), usable = (a, list) => forMarket(!!a.us, list); // 美股沒有外資投信資料
 export const costOf = a => a.us ? { buy: .001, sell: .001 } : { buy: bt.FEE, sell: bt.FEE + taxOf(a, today()) };
@@ -47,13 +47,19 @@ function Rule({ a, rule, set }) {
 const SMALL = typeof matchMedia === 'function' && matchMedia('(max-width:1199px)').matches; // 這個寬度以下，條件和結果會上下疊
 
 /** 這組買進條件，很多檔一起看的結論。沒有事先算過就是 none */
-const gradeOf = (a, d, buy) => { const r = d && !a.us && (a.etf ? d.etf : d.stock).rules[keyOf(buy)]; return r ? grade(pick(a, buy, r)) : 'none'; };
+const gradeOf = (a, d, buy) => { const r = d && !a.us && (a.etf ? d.etf : d.stock).rules[keyOf(buy)]; return r ? grades(pick(a, buy, r), pick(a, buy, r, 60)) : 'none'; };
+/** 現在的大盤在年線上面還是下面，過去只看這種時候，這組買進條件有沒有用。沒有算過就是 null */
+export function sky(a, d, buy, over) {
+  if (!d || a.us || buy.some(c => /^ix/.test(c.k))) return null;
+  const L = [...buy, C(over ? 'ixup' : 'ixdn', { n: 240 })], r = (a.etf ? d.etf : d.stock).rules[keyOf(L)], v = r && pick(a, L, r); return v ? { over, n: r.n, v, g: grades(v, pick(a, L, r, 60)), far: pick(a, L, r, 60) } : null;
+}
+const above = S => { const m = bt.sma(S.ix, 240).at(-1); return S.ix.at(-1) > m; };
 /**
  * 把這一檔自己的結論 v，和很多檔一起看的結論 g，合成一句話。
  * 一檔的次數少，很容易剛好好看或難看，所以兩邊不一樣的時候，以很多檔的為準。沒有很多檔的結果，就只看這一檔。
  */
 export function judge(v, g, name, n) {
-  const own = v === 'good' || v === 'maybe', lose = v === 'lose' || v === 'no', yes = g === 'good' || g === 'some', maybe = g === 'some' ? '可能有一點用' : '有用';
+  const own = v === 'good' || v === 'maybe', lose = v === 'lose' || v === 'no', yes = isGood(g), maybe = g === 'good' ? '有用' : g === 'some' ? '可能有一點用' : '抱久一點才有用';
   if (!g || g === 'none') return null;
   if (yes && own) return [`整體${maybe}，這一檔也是`, `這個買點放到 ${n} 檔一起看${maybe}，${name}自己的結果也比較好。`, ''];
   if (yes && lose) return [`整體${maybe}，但這一檔過去${v === 'lose' ? '賠錢' : '比較差'}`, `這個買點放到 ${n} 檔一起看${maybe}，但${name}過去照做${v === 'lose' ? '會賠錢' : '比隨便買還差'}。次數不多，可能是這檔不適合，也可能只是運氣不好，看不出是哪一種。保守一點就跳過這一檔。`, '先想清楚'];
@@ -75,7 +81,7 @@ function Result({ x, S, rule, span, setSpan }) {
   const tried = kept.tried = kept.tried || new Set(); tried.add(a.code + id);
   const proof = useProof(), [part, setPart] = useKept('part', 'each'), spans = html`<${Chips} label="看多久" on=${span} pick=${setSpan} items=${SPAN} />`;
   if (!R) return html`${spans}<p class="edge" style="margin-top:18px;padding-top:18px">這檔的資料太短，這個條件還算不出來。${rule.buy.some(c => /^[ft]/.test(c.k)) ? '外資和投信的資料從 2012 年 5 月開始。' : ''}</p>`;
-  const v = bt.verdict(R), [title, text] = HEAD[v], both = judge(v, gradeOf(a, proof, rule.buy), a.name, proof && (a.etf ? proof.etf.n : proof.stock.n)), years = (Date.parse(S.d.at(-1)) - Date.parse(S.d[R.from])) / 864e5 / 365.25, saved = (st.plays || []).find(p => p.code === a.code && same(p, rule));
+  const v = bt.verdict(R), [title, text] = HEAD[v], both = judge(v, gradeOf(a, proof, rule.buy), a.name, proof && (a.etf ? proof.etf.n : proof.stock.n)), w = sky(a, proof, rule.buy, above(S)), miss = both && both[0].startsWith('整體') && w && (w.g === 'flat' || w.g === 'bad'), years = (Date.parse(S.d.at(-1)) - Date.parse(S.d[R.from])) / 864e5 / 365.25, saved = (st.plays || []).find(p => p.code === a.code && same(p, rule));
   const keep = () => put(o => ({ plays: saved ? (o.plays || []).filter(p => p.id !== saved.id) : [...(o.plays || []), { id: String(Date.now()), code: a.code, ...rule, made: today(), stat: { n: R.n, win: R.win, avg: R.avg, any: R.any.avg, v } }].slice(-20) }));
   const each = () => html`<${Bars} S=${S} R=${R} />
     <h2 style="margin-top:34px">在哪裡買、在哪裡賣</h2><${Path} S=${S} R=${R} rule=${rule} />
@@ -89,14 +95,14 @@ function Result({ x, S, rule, span, setSpan }) {
       ${[['100 萬變成', `${f0((1 + R.total) * 100)} 萬`, `${f0((1 + R.htotal) * 100)} 萬`], ['平均一年', P(R.year), P(R.hyear)], ['中間最多跌掉', P(R.mdd, 0), P(R.hmdd, 0)], ['抱著股票的時間', p0(R.in), '100%']].map(([t, m, h]) => html`<tr><th scope="row">${t}</th><td><b>${m}</b></td><td>${h}</td></tr>`)}</tbody></table></div>
     <p class="s" style="margin-top:8px">${R.year > R.hyear ? '照做賺得比較多。' : R.mdd > R.hmdd + .1 ? '照做賺得比較少，但中間跌得也比較少。要不要換，看你受不受得了大跌。' : '照做賺得比較少，也沒有少跌多少，不如一直抱著。'}沒有持股的時候，錢當成放著沒有利息。</p>`;
   return html`${spans}
-    <h2 class="show" style="font-size:clamp(28px,3.6vw,44px);line-height:1.25;margin:22px 0 6px">${both ? both[0] : title}</h2><p style="max-width:46em">${both ? both[1] : text(R)}</p>
+    <h2 class="show" style="font-size:clamp(28px,3.6vw,44px);line-height:1.25;margin:22px 0 6px">${both ? both[0] : title}</h2><p style="max-width:46em">${both ? both[1] : text(R)}${miss ? html` <b>而且現在大盤在年線${w.over ? '上' : '下'}面，過去這種時候看不出有用。</b>` : ''}</p>
     ${both && html`<h3 style="margin:22px 0 0">${a.name}自己：${title}</h3><p class="s">${text(R)}</p>`}
     <div class="stats wide">${[['發生', `${R.n} 次`, `${years.toFixed(1)} 年`], ['平均每次', P(R.avg), '扣掉手續費和稅', R.avg], ['隨便一天買', P(R.any.avg), '同一檔，抱一樣久', R.any.avg], ['賺的次數', R.win == null ? '沒有' : p0(R.win), `隨便買是 ${p0(R.any.win)}`]].map(([t, b, s, c]) => html`<div><small>${t}</small><b class=${c == null ? '' : tone(c)}>${b}</b><small>${s}</small></div>`)}</div>
     ${R.open && html`<p class="s">最後一筆還沒賣，當成用 ${md(S.d.at(-1))} 的收盤價賣掉，一起算進平均。</p>`}
     ${R.luck != null && v !== 'few' && html`<p class="s">把訊號整組往後挪再照做一次，有 ${p0(R.luck)} 的機會得到一樣好或更好的結果。越低，越不像碰巧。</p>`}
     ${tried.size >= 6 && html`<p class="s"><b>你已經試了 ${tried.size} 種。</b>就算全部都沒有用，每試 30 種左右，也會剛好碰到一種看起來可能有幫助。不要只挑最好看的那一個。</p>`}
-    <${Proof} a=${a} rule=${rule} />
-    <${Next} a=${a} note=${care(v, both)} lot=${x.sum.open.find(l => l.code === a.code && !l.kind)} end=${x.newest[a.us ? 'us' : 'tw']} S=${S} rule=${rule} R=${R} saved=${saved} keep=${keep} go=${x.go} />
+    <${Proof} a=${a} rule=${rule} w=${w} />
+    <${Next} a=${a} note=${care(v, both) + (miss ? `現在大盤在年線${w.over ? '上' : '下'}面，過去這種時候看不出有用。` : '')} lot=${x.sum.open.find(l => l.code === a.code && !l.kind)} end=${x.newest[a.us ? 'us' : 'tw']} S=${S} rule=${rule} R=${R} saved=${saved} keep=${keep} go=${x.go} />
     <div class="mk part" role="group" aria-label="看什麼">${[['each', '過去每一次'], ['out', '怎麼賣比較好'], ['hold', '和一直抱著比']].map(([k, t]) => html`<button type="button" aria-pressed=${String(part === k)} onClick=${() => setPart(k)}>${t}</button>`)}</div>
     <div key=${part}>${part === 'hold' ? hold() : part === 'out' ? html`<${Exits} a=${a} S=${S} rule=${rule} cost=${cost} since=${since} R=${R} /><${Gone} S=${S} R=${R} /><${Stops} a=${a} /><${Signals} a=${a} />` : each()}</div>
     <details><summary>怎麼算的，有哪些限制</summary><ul class="plain s" style="max-width:48em"><li>訊號用收盤資料判斷，下一個交易日開盤才買賣。停損和停利盤中碰到就賣，跳空就用開盤價。買進當天不賣。「跌破」是指買進以後才從上面掉到下面。</li><li>價格已經還原除權息、減資和分割，等於把配息再投入。${a.us ? '每次買賣各扣 0.1% 費用。' : `買賣各扣 0.1425% 手續費，賣出再扣 ${((cost.sell - bt.FEE) * 100).toFixed(1)}% 的稅，沒有算券商折扣。`}</li><li>開盤就鎖漲停的買不到，當成放棄${R.miss ? `，這裡有 ${R.miss} 次` : ''}。鎖跌停的賣不掉，等到打開才賣。</li><li>「隨便一天買」是同一檔股票在這段時間裡，每一天都買一次、抱一樣多天的平均。抱得越久本來就越容易賺，所以要抱一樣久才公平。</li><li>還沒賣掉的，當成用最後的收盤價賣掉，一起算進去。</li><li>結論的門檻是用打亂的股價校準的：完全沒有用的做法，幾乎不會被說成「過去有效」，大約 3% 會被說成「可能有幫助」。</li><li>現在還在交易、你又有興趣的股票，過去多半表現不差，所以重點是和「隨便一天買」比，不是看總共賺多少。</li><li>股價和籌碼來自 FinMind，除權息來自證交所和櫃買中心。過去的結果不保證以後也一樣。</li></ul></details>`;
@@ -104,16 +110,18 @@ function Result({ x, S, rule, span, setSpan }) {
 const price = (S, i, p) => { const k = S.k ? S.k[i] : 1; return p >= 100 ? (p / k).toFixed(1) : (p / k).toFixed(2); };
 const reason = (t, rule) => t.why === 'open' ? '' : bt.EXIT[t.why] ? bt.EXIT[t.why].t : bt.sayOf(rule.sell.filter(c => bt.COND[c.k])[+t.why.slice(1)]);
 
-const G = { good: '有用', some: '可能有一點用', flat: '看不出差別', bad: '反而比較差' };
+export const G = { good: '有用', some: '可能有一點用', late: '20 天看不出差別，抱 60 天可能有用', flat: '看不出差別', bad: '反而比較差' };
+const isGood = g => g === 'good' || g === 'some' || g === 'late';
 /** 同樣的條件放到幾百檔股票一起看。單一檔次數少，容易碰巧，這個比較可靠 */
 export function useProof() { const [d, set] = useState(null); useEffect(() => { let live = true; file('evidence').then(v => live && set(v), () => {}); return () => { live = false; }; }, []); return d; }
-function Proof({ a, rule }) {
+function Proof({ a, rule, w }) {
   const d = useProof();
   if (!d || a.us) return '';
   const D = a.etf ? d.etf : d.stock, whole = D.rules[keyOf(rule.buy)], list = whole ? [[rule.buy, whole]] : rule.buy.map(c => [[c], D.rules[keyOf([c])]]).filter(r => r[1]);
   if (!list.length) return html`<div class="proof"><h2>放到 ${D.n} 檔一起看</h2><p>這個數字的組合沒有事先算過。換成常用的天數或百分比，就看得到。</p></div>`;
-  return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole && pick(a, rule.buy, whole) ? `：${G[grade(pick(a, rule.buy, whole))]}` : ''}</h2>
-    ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grade(v); if (!v) return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：</b>`}${d.from} 年以來發生 ${f0(r.n)} 次，${r.n < 100 ? '太少了' : '但都集中在少數幾個月，等於沒幾次'}，看不出準不準。</p>`; const vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : g === 'flat' && Math.abs(v[0]) >= 1 ? '不過每次的結果差很多，這個差距還不能當真。' : ''}</p>`; })}
+  return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole && pick(a, rule.buy, whole) ? `：${G[gradeOf(a, d, rule.buy)]}` : ''}</h2>
+    ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grades(v, far); if (!v) return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：</b>`}${d.from} 年以來發生 ${f0(r.n)} 次，${r.n < 100 ? '太少了' : '但都集中在少數幾個月，等於沒幾次'}，看不出準不準。</p>`; const vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : g === 'flat' && Math.abs(v[0]) >= 1 ? '不過每次的結果差很多，這個差距還不能當真。' : ''}</p>`; })}
+    ${whole && w ? html`<p><b>現在大盤在年線${w.over ? '上' : '下'}面。</b>過去只看這種時候，發生 ${f0(w.n)} 次，20 天${w.v[0] < 0 ? '少' : '多'} <b class=${tone(w.v[0])}>${Math.abs(w.v[0]).toFixed(1)}%</b>${w.far && w.far[0] != null ? `，60 天${w.far[0] < 0 ? '少' : '多'} ${Math.abs(w.far[0]).toFixed(1)}%` : ''}：${G[w.g]}。</p>` : ''}
     ${!whole && list.length > 1 ? html`<p class="s">這幾個條件合在一起的，沒有事先算過，所以分開列。</p>` : ''}<p class="s">${a.etf ? '台股 ETF，不含槓桿、反向和債券。' : D.part ? '資料還在補，目前先算成交最熱的這些，其他和已經下市的還沒算進來，數字會再變。' : '每年只看年初成交最熱的 150 檔，包含後來下市的。'}單一檔的次數少，容易剛好好看或難看，這裡比較可靠。</p></div>`;
 }
 /** ETF 和大盤類的條件和平常比，個股的條件和同一天的別檔比 */
@@ -201,6 +209,16 @@ function Signals({ a }) {
     <p class="s" style="margin-top:8px">${D.n} 檔${a.etf ? ' ETF' : '熱門股'}，${d.from} 年以來。數字是和${a.etf ? '平常' : '同一天的其他熱門股'}比，多漲或少漲多少。</p>`;
 }
 
+/** 今日頁：以大盤現在的位置，過去哪種買法有用 */
+export function Works({ over }) {
+  const d = useProof(); if (!d) return '';
+  const rows = SETS.map(s => [s, sky({}, d, s[2], over)]).filter(r => r[1]).sort((p, q) => q[1].v[0] - p[1].v[0]), yes = rows.filter(r => r[1].g === 'good' || r[1].g === 'some').map(r => r[0][1]), late = rows.filter(r => r[1].g === 'late').map(r => r[0][1]); if (!rows.length) return '';
+  const side = over ? '上面' : '下面', num = v => html`<td class=${tone(v)}>${pct(v)}</td>`;
+  return html`<section><h2>大盤在年線${side}的時候，哪種買法有用</h2><p>${yes.length ? `過去這種時候，明顯比較好的是「${yes.join('」和「')}」。` : '過去這種時候，沒有一種買法明顯比較好。'}${late.length ? `「${late.join('」和「')}」20 天看不出差別，抱到 60 天可能有用。` : ''}其他的看不出差別，或反而比較差。</p>
+    <div class="tbl"><table><thead><tr><th scope="col">買法</th><th scope="col">次數</th><th scope="col">20 天</th><th scope="col">60 天</th><th scope="col">結論</th></tr></thead><tbody>${rows.map(([s, w]) => html`<tr class=${isGood(w.g) ? 'on' : ''}><th scope="row"><a href="#test" onClick=${() => { kept.rule = { buy: s[2], sell: s[3] }; }}>${s[1]}</a></th><td>${f0(w.n)}</td>${num(w.v[0])}${w.far && w.far[0] != null ? num(w.far[0]) : html`<td>沒有</td>`}<td>${w.g === 'good' ? html`<b>有用</b>` : w.g === 'late' ? '60 天可能有用' : G[w.g]}</td></tr>`)}</tbody></table></div>
+    <p class="s" style="margin-top:8px">${d.stock.n} 檔熱門股，${d.from} 年以來，只算大盤在年線${side}的時候。數字是買進後比同一天的其他熱門股多漲或少漲多少。點買法可以回測任何一檔。</p></section>`;
+}
+
 /** 選股頁：成交最熱的 300 檔裡，今天有誰符合現成的買法 */
 export function Fits({ x, d }) {
   const [key, setKey] = useKept('sig', GOOD[0][0]), [all_, setAll] = useState(false), ev = useProof();
@@ -209,7 +227,7 @@ export function Fits({ x, d }) {
   const open = c => { kept.rule = { buy: s[2], sell: s[3] }; x.go('test', c); };
   return html`<section style="margin-top:28px"><div class="chips sets many" role="group" aria-label="哪一種買法">${GOOD.map(v => html`<button type="button" aria-pressed=${String(v === s)} onClick=${() => { setKey(v[0]); setAll(false); }}><span>${v[1]}</span><small>${(d.sets[v[0]] || []).filter(r => r[1] === 1).length} 檔</small></button>`)}</div>
     <h2 class="show" style="font-size:36px;margin:28px 0 6px">${s[1]}，${md(d.date)} 剛成立 ${fresh.length} 檔</h2>
-    <p style="max-width:46em">${s[2].map(bt.sayOf).join('，而且')}。${v ? `過去放到 ${ev.stock.n} 檔一起看：${G[grade(v)]}，買進後 20 天平均比${s[2].every(wide) ? '平常' : '同一天的其他熱門股'}${v[0] < 0 ? '少' : '多'} ${Math.abs(v[0]).toFixed(1)}%。` : ''}點進去可以看這一檔自己過去的結果。</p>
+    <p style="max-width:46em">${s[2].map(bt.sayOf).join('，而且')}。${v ? `過去放到 ${ev.stock.n} 檔一起看：${G[grades(v, s[2].every(wide) ? r.m60 : r.x60)]}，買進後 20 天平均比${s[2].every(wide) ? '平常' : '同一天的其他熱門股'}${v[0] < 0 ? '少' : '多'} ${Math.abs(v[0]).toFixed(1)}%。` : ''}點進去可以看這一檔自己過去的結果。</p>
     ${show.length ? html`<div class="chiprow fit cap" style="margin-top:14px"><span>股票</span><span>股價</span><span>當天</span><span>成立多久</span></div>${show.map(([c, k]) => { const a = x.all[c], q = x.quote(c); return html`<button type="button" class="row chiprow fit" onClick=${() => open(c)}><span><span class="nm">${a.name}</span><small>${c}${x.held(c) ? ' 持有' : ''}${a.themes.length ? ' ' + a.themes[0] : ''}</small></span><span>${q ? f2(q.close) : ''}</span><span>${q && html`<${Pill} v=${q.d1} />`}</span><b>${k === 1 ? html`<span class="tag">剛成立</span>` : `第 ${k} 天`}</b></button>`; })}` : html`<p class="edge" style="margin-top:18px;padding-top:18px">最近 5 天沒有股票剛成立。</p>`}
     ${!all_ && list.length > show.length && html`<button type="button" class="btn alt" style="margin-top:16px" onClick=${() => setAll(true)}>也看成立超過 5 天的 ${list.length - show.length} 檔</button>`}
     <p class="s" style="margin-top:16px">${md(d.date)} 收盤，只看最近 60 天成交金額最大的 ${d.n} 檔。驗證時算的是「剛成立的下一個交易日就買」，成立很多天以後才買，結果會不一樣。</p></section>`;
@@ -229,7 +247,7 @@ function Play({ p, x }) {
   if (typeof S === 'string') head = S;
   else if (S) {
     const now = bt.state(S, p.buy), wait = now.filter(s => !s.ok), { a: h } = bt.ready(S, p.buy), n = h.length, last = S.d.at(-1), late = last < end, lots = x.sum.open.filter(l => l.code === p.code && !l.kind);
-    const out = lots.length ? bt.leave(S, p.sell, lots[0]) : null, v = bt.verdict(R), both = judge(v, gradeOf(a, proof, p.buy), a.name, 0), past = R && R.n ? `${both ? both[0] : HEAD[v][0]}。這檔過去 ${R.n} 次，平均 ${P(R.avg)}，隨便買抱一樣久是 ${P(R.any.avg)}` : '';
+    const out = lots.length ? bt.leave(S, p.sell, lots[0]) : null, v = bt.verdict(R), both = judge(v, gradeOf(a, proof, p.buy), a.name, 0), w = sky(a, proof, p.buy, above(S)), past = R && R.n ? `${both ? both[0] : HEAD[v][0]}。${w && (w.g === 'flat' || w.g === 'bad') ? `現在大盤在年線${w.over ? '上' : '下'}面，過去這種時候看不出有用。` : ''}這檔過去 ${R.n} 次，平均 ${P(R.avg)}，隨便買抱一樣久是 ${P(R.any.avg)}` : '';
     if (out) { hot = true; head = `${md(out[0])} 就碰到賣出條件了`; sub = out[1]; }
     else if (lots.length) { head = '持有中，買進後還沒碰到賣出條件'; }
     else if (!wait.length && h[n - 2] === 0) { hot = true; head = late ? `${md(last)} 剛成立` : `${md(last)} 剛成立，下一個交易日開盤買`; sub = past; }

@@ -28,3 +28,5 @@ export const wide = c => /^(ix|sx|vx|twd)/.test(c.k);
  * 試了一百多組條件，總有幾組剛好好看。所以要全部加起來很明顯，而且前半段挑得出來、後半段還成立，才算有用。
  */
 export const grade = v => !v || v[0] == null ? 'none' : v[1] >= 3.5 && v[4] >= 2 && v[5] >= 1.65 ? 'good' : v[1] >= 2 && v[2] > 0 && v[3] > 0 ? 'some' : v[1] <= -2.5 && v[2] < 0 && v[3] < 0 ? 'bad' : 'flat';
+/** 同時看 20 天和 60 天。20 天看不出來、60 天才看得出來，而且差距大過買賣一次的成本（多 1% 以上）的，是 late */
+export const grades = (v20, v60) => { const g = grade(v20), far = grade(v60); return g === 'flat' && (far === 'good' || far === 'some') && v60[0] >= 1 ? 'late' : g; };

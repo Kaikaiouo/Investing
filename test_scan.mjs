@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { merge, scan, series } from './scan.mjs';
-import { GOOD, COMMON, SETS, grade, keyOf, wide } from './sets.js';
+import { GOOD, COMMON, SETS, grade, grades, keyOf, wide } from './sets.js';
 const day = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), num = s => +s.replace(/-/g, '');
 const N = 130, E = { tw: { d: Array.from({ length: N }, (_, i) => num(day(i))), ix: Array(N).fill(100), fx: Array(N).fill(32) }, us: { d: Array.from({ length: N }, (_, i) => num(day(i))), sx: Array(N).fill(1), vx: Array(N).fill(15), sp: Array(N).fill(1) } };
 const flat = i => i < N - 1 ? 100 : 105, daily = Array.from({ length: 40 }, (_, i) => [day(i), { close: { 1101: flat(i), 2330: flat(i) } }]);
@@ -19,4 +19,10 @@ test('現成的買法要和驗證結果一致：比較好的那組都要是「�
   const R = JSON.parse(fs.readFileSync('data/evidence.json')).stock.rules, of = s => { const r = R[keyOf(s[2])]; return grade(s[2].every(wide) ? r.m20 : r.x20); };
   for (const s of GOOD) assert.equal(of(s), 'good', s[1]); for (const s of COMMON) assert.notEqual(of(s), 'good', s[1]);
   assert.equal(new Set(SETS.map(s => s[0])).size, SETS.length); assert.equal(new Set(SETS.map(s => keyOf(s[2]))).size, SETS.length);
+});
+
+test('很多檔一起看的結論：要兩段時間都明顯，集中在少數月份或太小的不算', () => {
+  assert.equal(grade(undefined), 'none'); assert.equal(grade([1.5, 5, 1, 2, 4, 3]), 'good'); assert.equal(grade([1.5, 5, 1, 2, 4, 1]), 'some'); assert.equal(grade([1.5, 3, 1, 2, 2, 2]), 'some');
+  assert.equal(grade([1.5, 5, null, 2, null, 3]), 'flat'); assert.equal(grade([1.5, 5, -.1, 3, -.2, 5]), 'flat'); assert.equal(grade([-.5, -3, -.4, -.6, -2, -2]), 'bad'); assert.equal(grade([.1, 1, .1, .1, 1, 1]), 'flat');
+  assert.equal(grades([.2, .4, .1, .5, .2, .7], [3.9, 2.6, 2.2, 8.8, 1.9, 2.4]), 'late'); assert.equal(grades([.1, 1, .1, .1, 1, 1], [.4, 3.1, .4, .4, 2, 2]), 'flat'); assert.equal(grades([-.5, -3, -.4, -.6, -2, -2], [3, 4, 1, 2, 2, 2]), 'bad');
 });
