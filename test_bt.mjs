@@ -19,7 +19,7 @@ test('均線、創高、連買天數', () => {
   assert.deepEqual([...bt.sma([1, 2, 3, 4], 2)].slice(1), [1.5, 2.5, 3.5]); assert.ok(Number.isNaN(bt.sma([1, 2, 3], 2)[0]));
   assert.deepEqual([...bt.sma([1, NaN, 3, 5], 2)].map(v => Number.isNaN(v) ? null : v), [null, null, null, 4]);
   assert.deepEqual([...bt.edge([3, 1, 2, 5], 3, true)].slice(2), [3, 5]);
-  assert.deepEqual([...bt.streak([5, 3, 0, -1, -2, 4, NaN, 1])].map(v => Number.isNaN(v) ? null : v), [1, 2, 0, -1, -2, 1, null, 1]);
+  assert.deepEqual([...bt.streak([5, 3, 0, -1, -2, 4, NaN, 1])].map(v => Number.isNaN(v) ? null : v), [1, 2, 0, -1, -2, 1, null, null]);
 });
 
 test('除權息還原：配息不算下跌，一股變四股也接得起來', () => {
@@ -75,17 +75,38 @@ test('不偷看未來：後面的資料切掉重算，前面已經結束的買�
   }
 });
 
-test('隨便一天買的平均，等於每一天都買一次的平均；結論不會把運氣說成有效', () => {
+test('比較的對象是「隨便挑一天買、抱一樣久」', () => {
   const S = make(wave(700)), R = bt.run(S, { buy: [{ k: 'above', n: 20 }], sell: [{ k: 'days', n: 10 }] }, NO), all = [];
-  for (let i = R.from; i < 699; i++) all.push(bt.trade(S, i + 1, { days: 10, on: [] }, bt.locks(S), NO).r); near(R.any.avg, all.reduce((a, b) => a + b, 0) / all.length); assert.equal(R.any.n, all.length);
-  assert.ok(R.luck > 0 && R.luck <= 1); assert.equal(bt.verdict({ n: 5 }), 'few'); assert.equal(bt.verdict({ n: 30, avg: .01, any: { avg: .02 } }), 'no');
-  const h = [{ n: 15, avg: .05, any: .01 }, { n: 15, avg: .05, any: .01 }]; assert.equal(bt.verdict({ n: 30, avg: .05, any: { avg: .01 }, luck: .02, half: h }), 'good'); assert.equal(bt.verdict({ n: 30, avg: .05, any: { avg: .01 }, luck: .02, half: [h[0], { n: 15, avg: 0, any: .01 }] }), 'flat'); assert.equal(bt.verdict({ n: 30, avg: .05, any: { avg: .01 }, luck: .15, half: h }), 'maybe');
+  for (let e = R.from + 1; e <= 699 && e + 10 < 700; e++) all.push(S.o[e + 10] / S.o[e] - 1); near(bt.pace(S, NO, R.from, 699)(10).avg, all.reduce((a, b) => a + b, 0) / all.length);
+  const done = R.trades.filter(t => t.why !== 'open'); assert.ok(done.every(t => t.x - t.e === 10)); near(R.any.avg, R.trades.reduce((s, t) => s + bt.pace(S, NO, R.from, 699)(t.x - t.e).avg, 0) / R.trades.length);
+  const up = make(Array.from({ length: 400 }, (_, i) => 100 * 1.001 ** i)), Q = bt.run(up, { buy: [{ k: 'twdup', n: 5, x: 1 }], sell: [{ k: 'days', n: 20 }] }, NO); assert.equal(Q, null);
 });
 
-test('亂數股票上，被判定「過去有效」的比例要很低', () => {
-  let good = 0, all = 0; for (let s = 1; s <= 60; s++) { let p = 100, z = s * 7919; const c = []; for (let i = 0; i < 1500; i++) { z = (z * 1103515245 + 12345) % 2147483648; p *= 1 + (z / 2147483648 - .5) * .06; c.push(p); }
-    for (const k of ['above', 'high', 'under']) { const R = bt.run(make(c), { buy: [{ ...bt.fresh(k), n: 20 }], sell: [{ k: 'days', n: 20 }] }, NO); if (R && R.n >= 10) { all++; good += bt.verdict(R) === 'good'; } } }
-  assert.ok(all > 100); assert.ok(good / all < .06, `${good}/${all}`);
+test('穩定上漲的股票，抱得短的買點不會因為賺得少就被說沒用', () => {
+  const c = Array.from({ length: 900 }, (_, i) => 100 * 1.001 ** i), S = make(c), M = bt.pace(S, NO, 0, 899); near(M(5).avg, 1.001 ** 5 - 1, 1e-9); near(M(50).avg, 1.001 ** 50 - 1, 1e-9); near(M(2000).avg, 1.001 ** 2000 * 1.001 ** (2000 / 899) - 1, .02);
+});
+
+test('還沒賣掉的虧損也要算進平均', () => {
+  const c = [...Array(30).fill(100), 90, 95, 110, 121, 118, 60, 55, 50, ...Array(40).fill(50)], S = make(c), R = bt.run(S, { buy: [{ k: 'above', n: 5 }], sell: [{ k: 'take', x: 60 }] }, { buy: 0, sell: .004 });
+  assert.equal(R.trades.length, 1); assert.equal(R.trades[0].why, 'open'); assert.equal(R.n, 1); near(R.avg, 50 * .996 / R.trades[0].pb - 1); assert.ok(R.avg < -.5); assert.equal(R.win, 0);
+});
+
+test('結論：會賠錢的不能說有效，門檻要嚴', () => {
+  const h = [{ n: 15, avg: .05, any: .01 }, { n: 15, avg: .05, any: .01 }], X = { n: 30, avg: .05, total: 1, any: { avg: .01 }, luck: .005, half: h };
+  assert.equal(bt.verdict({ n: 5 }), 'few'); assert.equal(bt.verdict(X), 'good'); assert.equal(bt.verdict({ ...X, avg: -.01, any: { avg: -.05 } }), 'lose'); assert.equal(bt.verdict({ ...X, total: -.2 }), 'lose');
+  assert.equal(bt.verdict({ ...X, luck: .03 }), 'maybe'); assert.equal(bt.verdict({ ...X, luck: .2 }), 'flat'); assert.equal(bt.verdict({ ...X, half: [h[0], { n: 15, avg: .005, any: .01 }] }), 'flat'); assert.equal(bt.verdict({ ...X, avg: .001, any: { avg: .02 }, luck: .97 }), 'no'); assert.equal(bt.verdict({ ...X, avg: .015, any: { avg: .02 }, luck: .6 }), 'flat');
+});
+
+test('剛好碰到停損價算碰到，剛好等於均線不算站上；連買的起點不知道就先不算', () => {
+  const S = make(Array(40).fill(72)); S.l[12] = 68.4; assert.equal(bt.trade(S, 10, { stop: 5, on: [] }, bt.locks(S), NO).x, 12);
+  const Q = make(Array(80).fill(0).map((_, i) => 10.1)); assert.equal(bt.on(Q, { k: 'above', n: 60 }).filter(v => v === 1).length, 0); assert.equal(bt.on(Q, { k: 'below', n: 60 }).filter(v => v === 1).length, 0);
+  assert.deepEqual([...bt.streak([NaN, 5, 6, -1, -2, 3])].map(v => Number.isNaN(v) ? null : v), [null, null, null, -1, -2, 1]); assert.deepEqual([...bt.streak([5, 6])], [1, 2]);
+});
+
+test('打亂的股價上，被說「有效」和「可能有幫助」的比例要很低', () => {
+  const seen = { good: 0, maybe: 0, all: 0 }; for (let s = 1; s <= 80; s++) { let p = 100, z = s * 7919; const c = [], u = () => { z = z + 0x6D2B79F5 | 0; let q = Math.imul(z ^ z >>> 15, 1 | z); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; }; for (let i = 0; i < 2500; i++) { p *= 1 + .0005 + .02 * Math.sqrt(-2 * Math.log(u() + 1e-9)) * Math.cos(6.2831853 * u()); c.push(p); }
+    const S = make(c); for (const [buy, sell] of [[{ k: 'above', n: 60 }, [{ k: 'stop', x: 8 }, { k: 'below', n: 60 }]], [{ k: 'high', n: 60 }, [{ k: 'take', x: 10 }]], [{ k: 'under', n: 20, x: 5 }, [{ k: 'days', n: 20 }]]]) { const v = bt.verdict(bt.run(S, { buy: [buy], sell }, { buy: .0014, sell: .0044 })); seen.all++; if (v in seen) seen[v]++; } }
+  assert.ok(seen.good / seen.all <= .03, JSON.stringify(seen)); assert.ok(seen.maybe / seen.all <= .05, JSON.stringify(seen));
 });
 
 test('賣出條件要買進後才成立：買的時候本來就在均線下面，不算跌破', () => {

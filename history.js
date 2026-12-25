@@ -15,7 +15,8 @@ async function ask(dataset, code, end) {
   let r; try { r = await fetch(u); } catch (e) { throw new Error('net'); }
   if (r.status === 402 || r.status === 429) throw new Error('busy'); if (!r.ok) throw new Error('net');
   const keep = r.clone(), d = await r.json(); if (!Array.isArray(d.data)) throw new Error('net');
-  if (box && d.data.length) try { for (const k of await box.keys()) if (!k.url.includes(`end_date=${end}`)) await box.delete(k); await box.put(u, keep); } catch (e) {}
+  // 當天的資料還沒出來就不留，下次再問一次
+  if (box && d.data.length && d.data.at(-1).date >= end) try { for (const k of await box.keys()) if (!k.url.includes(`end_date=${end}`)) await box.delete(k); await box.put(u, keep); } catch (e) {}
   return d.data;
 }
 
@@ -25,7 +26,8 @@ export function load(a, end) {
   const key = a.code + end;
   return done[key] = done[key] || (async () => {
     const [E, A, px, fl] = await Promise.all([file('env'), a.us ? {} : file('adjust'), ask(a.us ? 'USStockPrice' : 'TaiwanStockPrice', a.code, end), a.us ? [] : ask('TaiwanStockInstitutionalInvestorsBuySell', a.code, end)]);
-    return make(a, px, fl, E, A[a.code]);
+    const S = make(a, px, fl, E, A[a.code]); if (!S || S.d.at(-1) < end || !a.us && fl.length && fl.at(-1).date < end) delete done[key];
+    return S;
   })().catch(e => { delete done[key]; throw e; });
 }
 

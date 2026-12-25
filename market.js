@@ -31,12 +31,12 @@ function Where({ d, ix }) {
   const deep = d.mk.filter(m => ['sx', 'kr', 'nq', 'sp', 'jp'].includes(m.k)), same = deep.filter(m => m.hi <= ix.hi + 5), less = deep.filter(m => m.hi > ix.hi + 5), say = l => l.map(m => `${m.n} ${n1(m.hi)}%`).join('、');
   return html`<section><h2>台股離一年高點 ${n1(ix.hi)}%</h2><p class="s">${same.length ? `跌得差不多或更深的有${say(same)}。` : ''}${less.length ? `跌得比較少的有${say(less)}。` : ''}</p>
     <div class="rng cap"><span>市場</span><span>一年最低到最高，直線是年線</span><span>離高點</span><span>20 天</span><span>60 天</span></div>
-    ${d.mk.map(m => html`<div class=${'rng' + (m.k === 'ix' ? ' me' : '')}><span class="nm">${m.n}</span><span class="span" role="img" aria-label=${`在一年高低之間的 ${m.pos}%`}><i style=${`width:${m.pos}%`}></i><u style=${`left:${Math.max(0, Math.min(100, m.mapos))}%`}></u></span><b>−${n1(m.hi)}%</b><span class=${tone(m.m1)}>${pct(m.m1)}</span><span class=${tone(m.m3)}>${pct(m.m3)}</span></div>`)}</section>`;
+    ${d.mk.map(m => html`<div class=${'rng' + (m.k === 'ix' ? ' me' : '')}><span class="nm">${m.n}${(Date.parse(d.date) - Date.parse(m.d)) / 864e5 > 7 ? html`<small>停在 ${md(m.d)}</small>` : ''}</span><span class="span" role="img" aria-label=${`在一年高低之間的 ${m.pos}%`}><i style=${`width:${m.pos}%`}></i><u style=${`left:${Math.max(0, Math.min(100, m.mapos))}%`}></u></span><b>−${n1(m.hi)}%</b><span class=${tone(m.m1)}>${pct(m.m1)}</span><span class=${tone(m.m3)}>${pct(m.m3)}</span></div>`)}</section>`;
 }
 
 /** 和最像的市場比，落後還是領先，以前這樣之後補回來了嗎 */
 function Gap({ d }) {
-  const g = d.gap, [w4, z4] = g.g[4], [w13] = g.g[13], behind = w13 < 0, h = behind ? g.lag : g.lead, far = Math.abs(z4) >= 1.5, word = v => `${v < 0 ? '落後' : '領先'} ${n1(v)}%`;
+  const g = d.gap, [w4, z4] = g.g[4], [w13] = g.g[13], behind = w4 < 0, h = behind ? g.lag : g.lead, far = Math.abs(z4) >= 1.5, word = v => `${v < 0 ? '落後' : '領先'} ${n1(v)}%`;
   return html`<section><h2>和最像的市場比，13 週${word(w13)}</h2>
     <p>4 週${word(w4)}，26 週${word(g.g[26][0])}，一年${word(g.g[52][0])}。${far ? `4 週就${behind ? '落後' : '領先'}這麼多，` : `4 週${behind ? '落後' : '領先'}超過平常範圍的情況，`}${g.lag.from.slice(0, 4)} 年以來有 ${h.n} 次：</p>
     <div class="dots" role="img" aria-label=${`${h.n} 次裡有 ${h.half} 次補回一半`}>${Array.from({ length: h.n }, (_, i) => html`<i class=${i < h.half ? 'on' : ''}></i>`)}</div>
@@ -59,10 +59,10 @@ function Drive({ d }) {
   const rows = Object.keys(N).map(k => [k, d.now[k]]).sort((a, b) => Math.abs(b[1].r) - Math.abs(a[1].r)), r = d.rate;
   return html`<section><h2>和台股最一起動的是${N[rows[0][0]][0]}</h2>
     <div class="rng drv cap"><span>項目</span><span>現在</span><span>20 天</span><span>和台股一起動的程度</span></div>
-    ${rows.map(([k, v]) => html`<div class="rng drv"><span class="nm">${N[k][0]}</span><b>${N[k][1](v.v)}</b><span>${N[k][2](v.m1)}</span><span class="two-way" role="img" aria-label=${`相關 ${v.r}`}><i style=${v.r > 0 ? `left:50%;width:${v.r * 50}%` : `right:50%;width:${-v.r * 50}%`}></i></span></div>`)}
-    <p class="s" style="margin-top:8px">長條往右是同方向，往左是反方向，用最近三年每週的漲跌算。台幣貶值（數字變大）和 VIX 上升的時候，台股通常在跌。油價和長天期利率幾乎看不出關係，影響的是個別產業。</p>
+    ${rows.map(([k, v]) => html`<div class="rng drv"><span class="nm">${N[k][0]}${(Date.parse(d.date) - Date.parse(v.d)) / 864e5 > 7 ? html`<small>停在 ${md(v.d)}</small>` : ''}</span><b>${N[k][1](v.v)}</b><span>${N[k][2](v.m1)}</span><span class="two-way" role="img" aria-label=${`相關 ${v.r}`}><i style=${v.r > 0 ? `left:50%;width:${v.r * 50}%` : `right:50%;width:${-v.r * 50}%`}></i></span></div>`)}
+    <p class="s" style="margin-top:8px">長條往右是同方向，往左是反方向，用最近三年每週的漲跌算。台幣貶值（數字變大）和 VIX 上升的那幾週，台股比較容易跌。油價和長天期利率幾乎看不出關係，影響的是個別產業。</p>
     <p><b>匯率能說明今天，猜不到之後。</b>2006 年以來，不管台幣 20 天內升了多少或貶了多少，再過 20 天台股的漲跌都和平常差不多。</p>
-    <p>聯準會利率在 ${r.fed[0].toFixed(2)}% 到 ${r.fed[1].toFixed(2)}%，2 年期利率 ${r.y2.toFixed(2)}%。${r.more >= .5 ? `市場已經先算進大約 ${r.more >= 1 ? Math.round(r.more) : '半'} 次的升息。大家猜得到的部分，通常在公布之前就反映了。` : r.more <= -.5 ? `市場已經先算進大約 ${Math.round(-r.more)} 次的降息。` : '市場沒有預期會再大幅調整。'}</p></section>`;
+    <p>聯準會利率在 ${r.fed[0].toFixed(2)}% 到 ${r.fed[1].toFixed(2)}%，2 年期利率 ${r.y2.toFixed(2)}%。${r.more >= .5 ? '2 年期比較高，代表市場認為接下來兩年的利率平均會比現在高，也就是已經先算進再升息。大家猜得到的部分，通常在公布之前就反映了。' : r.more <= -.5 ? '2 年期比較低，代表市場已經先算進降息。' : '兩個差不多，代表市場沒有預期會大幅調整。'}</p></section>`;
 }
 
 /** 外資、投信、期貨、融資 */
