@@ -234,13 +234,16 @@ export function luck(R, X, from, to, sig) {
   return (good + 1) / (all + 1);
 }
 
-/** 訊號出現後 5、20、60 天，和平常任何一天比。不管賣出規則，單看進場點準不準。 */
-export function after(S, R, days = [5, 20, 60]) {
-  const n = S.d.length; return days.map(h => {
-    const f = i => i + h < n ? S.c[i + h] / S.o[i + 1] - 1 : NaN, s = R.sig.map(f).filter(v => !bad(v)), b = []; for (let i = R.from; i < n - h; i++) b.push(f(i));
-    return { h, n: s.length, avg: mean(s), up: s.length ? s.filter(v => v > 0).length / s.length : null, any: mean(b), anyUp: b.length ? b.filter(v => v > 0).length / b.length : null };
-  });
-}
+/** 幾個日子之後 5、20、60 天的漲跌，和平常任何一天比。at 是 [哪一天, 從什麼價格算起]，usual 是平常那天從什麼價格算起。err 是平均的誤差。 */
+const ahead = (S, from, at, usual, days) => days.map(h => {
+  const n = S.d.length, s = at.filter(([i]) => i + h < n).map(([i, p]) => S.c[i + h] / p - 1), b = []; for (let i = from; i < n - h; i++) b.push(S.c[i + h] / usual(i) - 1);
+  const m = mean(s), up = l => l.length ? l.filter(v => v > 0).length / l.length : null;
+  return { h, n: s.length, avg: m, up: up(s), any: mean(b), anyUp: up(b), err: s.length > 1 ? Math.sqrt(s.reduce((z, v) => z + (v - m) ** 2, 0) / (s.length - 1) / s.length) : null };
+});
+/** 訊號出現後的走勢。不管賣出規則，單看進場點準不準。 */
+export const after = (S, R, days = [5, 20, 60]) => ahead(S, R.from, R.sig.filter(i => i + 1 < S.d.length).map(i => [i, S.o[i + 1]]), i => S.o[i + 1], days);
+/** 賣掉以後的走勢，從賣價算起。看是不是常常賣在低點。 */
+export const gone = (S, R, days = [5, 20, 60]) => ahead(S, R.from, R.trades.filter(t => t.why !== 'open').map(t => [t.x, t.ps]), i => S.c[i], days);
 
 /**
  * 一句話的結論。few 次數太少、lose 照做會賠錢、no 比隨便買還差、flat 看不出差別、maybe 可能有幫助、good 過去有效。

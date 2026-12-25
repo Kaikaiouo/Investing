@@ -4,7 +4,7 @@ export { html, render, useState, useEffect, useRef, useMemo };
 
 export const f0 = n => (Math.round(n) || 0).toLocaleString('en-US').replace('-', '−');
 export const fp = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-export const pct = (n, d = 1) => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(d) + '%';
+export const pct = (n, d = 1) => { const s = Math.abs(n).toFixed(d); return (+s === 0 ? '' : n < 0 ? '−' : '+') + s + '%'; }; // 四捨五入後是 0 就不帶正負號
 export const p0 = n => Math.round(n * 100) + '%';
 export const p1 = n => (n * 100).toFixed(1) + '%';
 export const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + f0(Math.abs(n));

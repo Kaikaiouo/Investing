@@ -3,7 +3,7 @@ import * as core from './core.js';
 import * as fut from './fut.js';
 import { Test, Fits, useProof } from './test.js';
 import { Market, News } from './market.js';
-import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, useKept, Chips, json } from './ui.js';
+import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, Chips, json } from './ui.js';
 
 const KEY = 'invest.v1';
 const TIP = {
@@ -95,7 +95,7 @@ function App() {
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
   const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
-  const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, bad = Object.keys(mkt.errors || {});
+  const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, stop = (/停在 (\d{4}-\d\d-\d\d)/.exec((mkt.errors || {})['美股收盤'] || '') || [])[1], bad = Object.keys(mkt.errors || {}).filter(k => !(stop && k === '美股收盤'));
   return html`<div class="app">
     <div class="rail"><a class="name" href="#today">${NAME}</a>
       <nav aria-label="主選單">${TABS.map(([v, t, subs, icon]) => html`<a href=${'#' + v} aria-current=${t === tab[1] ? 'page' : null}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${icon} /></svg><span>${t}</span>${v === 'hold' && todo > 0 && html`<i class="dot"><span class="sr">有 ${todo} 件事要處理</span></i>`}</a>`)}</nav>
@@ -110,7 +110,7 @@ function App() {
         ${sub && html`<div class="head"><h1>${title}</h1><p>${sub}</p></div>`}
         ${body}
       </main>
-      <footer>${bad.length ? html`<p class="oc">這次沒有更新完整：${bad.join('、')}。</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
+      <footer>${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股目前只有 ${Object.keys(mkt.us).length} 檔有最新價格，其他的免費來源從 ${md(stop)} 起沒有再更新。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
     </div></div>`;
 }
 
@@ -489,10 +489,11 @@ const RuleNote = () => html`<small>規定查證到 ${md(RULES.checked)}：融資
 function CalcBody({ x }) {
   const { a, q, st, put, sum, line } = x, now = x.price(a.code), can = !a.us;
   const [kind, setKind] = useState(''), [rs, setRs] = useState({ m: String(RULES.margin * 100), s: String(RULES.short * 100) });
-  const [px, setPx] = useState(now ? String(now) : ''), [own, setOwn] = useState(''), [k, setK] = useState(q && q.ma20 && q.ma20 < q.close ? 'ma' : 'p10'), [why, setWhy] = useState(''), [msg, setMsg] = useState('');
+  const plan = kept.size && kept.size.code === a.code ? kept.size : null; // 從回測頁的劇本過來，停損和理由先帶入
+  const [px, setPx] = useState(now ? String(now) : ''), [own, setOwn] = useState(''), [k, setK] = useState(plan && plan.stop ? 'plan' : q && q.ma20 && q.ma20 < q.close ? 'ma' : 'p10'), [why, setWhy] = useState(plan ? plan.why : ''), [msg, setMsg] = useState('');
   const P = parseFloat(px) || 0, S = {}, short = kind === 's', last = q && q.h ? q.h.slice(-20) : [];
   if (short) { S.p10 = ['漲 10%', P * 1.1]; S.p20 = ['漲 20%', P * 1.2]; if (q && q.ma20 > P) S.ma = ['漲回月線', q.ma20]; if (last.length && Math.max(...last) > P) S.low = ['漲過近 20 日最高收盤', Math.max(...last)]; }
-  else { S.p10 = ['跌 10%', P * .9]; S.p20 = ['跌 20%', P * .8]; if (q && q.ma20 < P) S.ma = ['跌破月線', q.ma20]; if (last.length && Math.min(...last) < P) S.low = ['跌破近 20 日最低收盤', Math.min(...last)]; }
+  else { if (plan && plan.stop) S.plan = [`劇本的停損，跌 ${plan.stop}%`, P * (1 - plan.stop / 100)]; S.p10 = ['跌 10%', P * .9]; S.p20 = ['跌 20%', P * .8]; if (q && q.ma20 < P) S.ma = ['跌破月線', q.ma20]; if (last.length && Math.min(...last) < P) S.low = ['跌破近 20 日最低收盤', Math.min(...last)]; }
   const key = k === 'own' || S[k] ? k : 'p10', stop = key === 'own' ? parseFloat(own) || 0 : Math.round(S[key][1] * 100) / 100, g = core.groupOf(a), rate = x.rate(a.code), R = kind ? (parseFloat(rs[kind]) || 0) / 100 : undefined;
   const r = core.size({ price: P, stop, risk: st.risk, room: sum.room(g), cash: sum.cash, rate, kind: kind || undefined, r: R, line, low: RULES.short }), mx = Math.max(1, ...r.caps.map(c => c[1]));
   const note = r.bad || (r.n ? `卡在${r.bind}。${r.bind === '題材額度' && sum.sums[g] ? `你已經有不少${g}了。` : ''}` : kind ? `${r.bind}不夠一張。融資融券要整張（1,000 股）才能做，零股只能用現股。` : `${r.bind}不夠買一股，這檔先不要買。`);

@@ -113,3 +113,9 @@ test('賣出條件要買進後才成立：買的時候本來就在均線下面�
   const c = [...Array(30).fill(100), 70, 71, 72, 73, 74, 75, 95, 120, 125, 80, 80, ...Array(30).fill(80)], S = make(c), P = bt.plan(S, [{ k: 'below', n: 20 }]), t = bt.trade(S, 32, P, bt.locks(S), NO);
   assert.equal(bt.on(S, { k: 'below', n: 20 })[33], 1); assert.equal(t.x, 40); assert.equal(c[39], 80); // 37 天才站上，39 天收盤跌破，40 天開盤賣
 });
+
+test('買進後和賣掉後的走勢：從買價和賣價算起，和平常的每一天比', () => {
+  const c = [...Array(30).fill(100), 90, 95, 110, 121, 118, 100, 98, 96, 97, 99, 101, 103, 105, ...Array(60).fill(110)], S = make(c), rule = { buy: [{ k: 'above', n: 5 }], sell: [{ k: 'stop', x: 10 }] }, R = bt.run(S, rule, NO), t = R.trades[0], A = bt.after(S, R, [5]), G = bt.gone(S, R, [5]);
+  assert.equal(t.why, 'stop'); near(A[0].avg, R.sig.filter(i => i + 5 < c.length).map(i => S.c[i + 5] / S.o[i + 1] - 1).reduce((a, v, _, l) => a + v / l.length, 0)); near(G[0].avg, S.c[t.x + 5] / t.ps - 1); assert.equal(G[0].n, 1); assert.equal(G[0].err, null);
+  const all = []; for (let i = R.from; i < c.length - 5; i++) all.push(S.c[i + 5] / S.c[i] - 1); near(G[0].any, all.reduce((a, v) => a + v, 0) / all.length);
+});
