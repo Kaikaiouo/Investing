@@ -1,24 +1,247 @@
 {
-"連結": [
-"/zh-tw/about/company/event/announce.html",
-"/zh-tw/announce/market/holiday.html"
+"2013": {
+"date": "20130101~20181231",
+"tables": [
+{
+"title": "",
+"totalCount": 0,
+"fields": [
+"恢復買賣日期",
+"證券代號",
+"證券名稱",
+"最後交易日之收盤價格",
+"恢復買賣開始參考價",
+"漲停價格",
+"跌停價格",
+"開始交易基準價",
+"詳細資料"
 ],
-"連結數": 28,
-"try pvChgRslt": "{\"date\":\"20220101~20221231\",\"tables\":[{\"title\":\"\",\"totalCount\":4,\"fields\":[\"恢復買賣日期\",\"證券代號\",\"證券名稱\",\"最後交易日之收盤價格\",\"恢復買賣開始參考價\",\"漲停價格\",\"跌停價格\",\"開始交易基準價\",\"詳細資料\"],\"data",
-"try pvChg": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try parValueChg": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try parvaluechg": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try parChg": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try pvChange": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try revivtPv": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try rslt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try parValue": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try stkSplit": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try split": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try chgPar": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try parvalue": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try denomination": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try pvchg": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale",
-"try pvChgRsm": "ERR <HTTPError 404: 'Not Found'>",
-"try pvrivt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale"
+"data": [],
+"summary": []
+}
+],
+"stat": "ok"
+},
+"2019": {
+"date": "20190101~20221231",
+"tables": [
+{
+"title": "",
+"totalCount": 5,
+"fields": [
+"恢復買賣日期",
+"證券代號",
+"證券名稱",
+"最後交易日之收盤價格",
+"恢復買賣開始參考價",
+"漲停價格",
+"跌停價格",
+"開始交易基準價",
+"詳細資料"
+],
+"data": [
+[
+"1080909",
+"6548",
+"長科*           ",
+"312.00",
+"31.20",
+"34.30",
+"28.10",
+"31.20",
+"<table><tr><th>證券代號/證券名稱:</th><td>6548&nbsp/&nbsp長科*</td></tr><tr><th>停止買賣日期:</th><td>108/08/29</td></tr><tr><th>恢復買賣日期:</th><td>108/09/09</td></tr><tr><th>變更股票面額換股率:</th><td>10.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>1.00</td></tr></table>"
+],
+[
+"1110829",
+"6613",
+"朋億*           ",
+"169.00",
+"84.50",
+"92.90",
+"76.10",
+"84.50",
+"<table><tr><th>證券代號/證券名稱:</th><td>6613&nbsp/&nbsp朋億*</td></tr><tr><th>停止買賣日期:</th><td>111/08/18</td></tr><tr><th>恢復買賣日期:</th><td>111/08/29</td></tr><tr><th>變更股票面額換股率:</th><td>2.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>5.00</td></tr></table>"
+],
+[
+"1110905",
+"6548",
+"長科*           ",
+"90.60",
+"36.24",
+"39.85",
+"32.65",
+"36.25",
+"<table><tr><th>證券代號/證券名稱:</th><td>6548&nbsp/&nbsp長科*</td></tr><tr><th>停止買賣日期:</th><td>111/08/25</td></tr><tr><th>恢復買賣日期:</th><td>111/09/05</td></tr><tr><th>變更股票面額換股率:</th><td>2.50000000</td></tr><tr><th>變更前股票面額:</th><td>1.00</td></tr><tr><th>變更後股票面額:</th><td>0.40</td></tr></table>"
+],
+[
+"1110919",
+"5536",
+"聖暉*           ",
+"206.00",
+"103.00",
+"113.00",
+"92.70",
+"103.00",
+"<table><tr><th>證券代號/證券名稱:</th><td>5536&nbsp/&nbsp聖暉*</td></tr><tr><th>停止買賣日期:</th><td>111/09/07</td></tr><tr><th>恢復買賣日期:</th><td>111/09/19</td></tr><tr><th>變更股票面額換股率:</th><td>2.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>5.00</td></tr></table>"
+],
+[
+"1111212",
+"3093",
+"港建*           ",
+"109.50",
+"27.38",
+"30.10",
+"24.65",
+"27.40",
+"<table><tr><th>證券代號/證券名稱:</th><td>3093&nbsp/&nbsp港建*</td></tr><tr><th>停止買賣日期:</th><td>111/12/01</td></tr><tr><th>恢復買賣日期:</th><td>111/12/12</td></tr><tr><th>變更股票面額換股率:</th><td>4.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>2.50</td></tr></table>"
+]
+],
+"summary": []
+}
+],
+"stat": "ok"
+},
+"2023": {
+"date": "20230101~20261231",
+"tables": [
+{
+"title": "",
+"totalCount": 10,
+"fields": [
+"恢復買賣日期",
+"證券代號",
+"證券名稱",
+"最後交易日之收盤價格",
+"恢復買賣開始參考價",
+"漲停價格",
+"跌停價格",
+"開始交易基準價",
+"詳細資料"
+],
+"data": [
+[
+"1130909",
+"6763",
+"綠界科技*       ",
+"491.00",
+"49.10",
+"54.00",
+"44.20",
+"49.10",
+"<table><tr><th>證券代號/證券名稱:</th><td>6763&nbsp/&nbsp綠界科技*</td></tr><tr><th>停止買賣日期:</th><td>113/08/29</td></tr><tr><th>恢復買賣日期:</th><td>113/09/09</td></tr><tr><th>變更股票面額換股率:</th><td>10.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>1.00</td></tr></table>"
+],
+[
+"1130909",
+"8932",
+"智通*           ",
+"169.50",
+"84.75",
+"93.20",
+"76.30",
+"84.80",
+"<table><tr><th>證券代號/證券名稱:</th><td>8932&nbsp/&nbsp智通*</td></tr><tr><th>停止買賣日期:</th><td>113/08/29</td></tr><tr><th>恢復買賣日期:</th><td>113/09/09</td></tr><tr><th>變更股票面額換股率:</th><td>2.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>5.00</td></tr></table>"
+],
+[
+"1131209",
+"5278",
+"尚凡*           ",
+"319.50",
+"31.95",
+"35.10",
+"28.80",
+"31.95",
+"<table><tr><th>證券代號/證券名稱:</th><td>5278&nbsp/&nbsp尚凡*</td></tr><tr><th>停止買賣日期:</th><td>113/11/28</td></tr><tr><th>恢復買賣日期:</th><td>113/12/09</td></tr><tr><th>變更股票面額換股率:</th><td>10.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>1.00</td></tr></table>"
+],
+[
+"1140331",
+"5314",
+"世紀*           ",
+"1390.00",
+"69.50",
+"76.40",
+"62.60",
+"69.50",
+"<table><tr><th>證券代號/證券名稱:</th><td>5314&nbsp/&nbsp世紀*</td></tr><tr><th>停止買賣日期:</th><td>114/03/20</td></tr><tr><th>恢復買賣日期:</th><td>114/03/31</td></tr><tr><th>變更股票面額換股率:</th><td>20.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>0.50</td></tr></table>"
+],
+[
+"1150309",
+"8932",
+"智通*           ",
+"199.50",
+"99.75",
+"109.50",
+"89.80",
+"99.80",
+"<table><tr><th>證券代號/證券名稱:</th><td>8932&nbsp/&nbsp智通*</td></tr><tr><th>停止買賣日期:</th><td>115/02/25</td></tr><tr><th>恢復買賣日期:</th><td>115/03/09</td></tr><tr><th>變更股票面額換股率:</th><td>2.00000000</td></tr><tr><th>變更前股票面額:</th><td>5.00</td></tr><tr><th>變更後股票面額:</th><td>2.50</td></tr></table>"
+],
+[
+"1150413",
+"8937",
+"合騏*           ",
+"145.50",
+"36.38",
+"40.00",
+"32.75",
+"36.40",
+"<table><tr><th>證券代號/證券名稱:</th><td>8937&nbsp/&nbsp合騏*</td></tr><tr><th>停止買賣日期:</th><td>115/04/01</td></tr><tr><th>恢復買賣日期:</th><td>115/04/13</td></tr><tr><th>變更股票面額換股率:</th><td>4.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>2.50</td></tr></table>"
+],
+[
+"1150420",
+"3086",
+"華義*           ",
+"325.00",
+"32.50",
+"35.75",
+"29.25",
+"32.50",
+"<table><tr><th>證券代號/證券名稱:</th><td>3086&nbsp/&nbsp華義*</td></tr><tr><th>停止買賣日期:</th><td>115/04/09</td></tr><tr><th>恢復買賣日期:</th><td>115/04/20</td></tr><tr><th>變更股票面額換股率:</th><td>10.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>1.00</td></tr></table>"
+],
+[
+"1150810",
+"5904",
+"寶雅*           ",
+"720.00",
+"72.00",
+"79.20",
+"64.80",
+"72.00",
+"<table><tr><th>證券代號/證券名稱:</th><td>5904&nbsp/&nbsp寶雅*</td></tr><tr><th>停止買賣日期:</th><td>115/07/30</td></tr><tr><th>恢復買賣日期:</th><td>115/08/10</td></tr><tr><th>變更股票面額換股率:</th><td>10.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>1.00</td></tr></table>"
+],
+[
+"1150831",
+"4747",
+"強生*           ",
+"56.50",
+"28.25",
+"31.05",
+"25.45",
+"28.25",
+"<table><tr><th>證券代號/證券名稱:</th><td>4747&nbsp/&nbsp強生*</td></tr><tr><th>停止買賣日期:</th><td>115/08/20</td></tr><tr><th>恢復買賣日期:</th><td>115/08/31</td></tr><tr><th>變更股票面額換股率:</th><td>2.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>5.00</td></tr></table>"
+],
+[
+"1151228",
+"6870",
+"騰雲            ",
+"531.00",
+"132.75",
+"146.00",
+"119.50",
+"133.00",
+"<table><tr><th>證券代號/證券名稱:</th><td>6870&nbsp/&nbsp騰雲</td></tr><tr><th>停止買賣日期:</th><td>115/12/17</td></tr><tr><th>恢復買賣日期:</th><td>115/12/28</td></tr><tr><th>變更股票面額換股率:</th><td>4.00000000</td></tr><tr><th>變更前股票面額:</th><td>10.00</td></tr><tr><th>變更後股票面額:</th><td>2.50</td></tr></table>"
+]
+],
+"summary": []
+}
+],
+"stat": "ok"
+},
+"try etfSplitRslt": "{\"date\":\"20220101~20261231\",\"tables\":[{\"title\":\"\",\"totalCount\":0,\"fields\":[\"恢復買賣日期\",\"證券代號\",\"證券名稱\",\"最後交易日之收盤價格\",\"恢復買賣開始參考價\",\"漲停價格\",\"跌停價格\",\"開始交易基準價\",\"詳細資料\"],\"data\":[],\"summary\":[]}],\"stat\":\"ok\"}",
+"try etfRvsRslt": "{\"date\":\"20220101~20261231\",\"tables\":[{\"title\":\"\",\"startDate\":\"111/01/01\",\"endDate\":\"115/12/31\",\"totalCount\":0,\"fields\":[\"恢復買賣日期\",\"證券代號\",\"證券名稱\",\"最後交易日之收盤價格\",\"恢復買賣開始參考價\",\"漲停價格\",\"跌停價格\",\"開始交易基準價\",\"詳細資料\"],\"data\":[],\"summary\":[]}],\"stat\":\"ok\"}",
+"try etfSplit": "{\"tables\":[{\"title\":\"\",\"subtitle\":\"115年12月24日 ETF分割預告表\",\"totalCount\":0,\"fields\":[\"證券代號\",\"證券名稱\",\"停止買賣日期\",\"ETF分割率\",\"分割前ETF淨值\",\"分割後ETF淨值\",\"恢復買賣日期\",\"恢復買賣參考價\"],\"data\":[]}],\"stat\":\"ok\"}",
+"try etfRslt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no\"><meta name=\"author\" content=\"\"><meta name=\"description\" content=\"櫃買中心是國內第一個彙整國內外重要綠色相關標章，並揭示上市櫃公司取得",
+"try splitRslt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no\"><meta name=\"author\" content=\"\"><meta name=\"description\" content=\"櫃買中心是國內第一個彙整國內外重要綠色相關標章，並揭示上市櫃公司取得",
+"try etfSplRslt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no\"><meta name=\"author\" content=\"\"><meta name=\"description\" content=\"櫃買中心是國內第一個彙整國內外重要綠色相關標章，並揭示上市櫃公司取得",
+"try etfRvsSplitRslt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no\"><meta name=\"author\" content=\"\"><meta name=\"description\" content=\"櫃買中心是國內第一個彙整國內外重要綠色相關標章，並揭示上市櫃公司取得",
+"try beneficiarySplit": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no\"><meta name=\"author\" content=\"\"><meta name=\"description\" content=\"櫃買中心是國內第一個彙整國內外重要綠色相關標章，並揭示上市櫃公司取得",
+"try etfspltRslt": "<!DOCTYPE html><html lang=\"zh-Hant-tw\"><head><title>404 - 證券櫃檯買賣中心</title><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no\"><meta name=\"author\" content=\"\"><meta name=\"description\" content=\"櫃買中心是國內第一個彙整國內外重要綠色相關標章，並揭示上市櫃公司取得"
 }
