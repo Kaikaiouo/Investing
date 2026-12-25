@@ -113,7 +113,7 @@ function Proof({ a, rule }) {
   const D = a.etf ? d.etf : d.stock, whole = D.rules[keyOf(rule.buy)], list = whole ? [[rule.buy, whole]] : rule.buy.map(c => [[c], D.rules[keyOf([c])]]).filter(r => r[1]);
   if (!list.length) return html`<div class="proof"><h2>放到 ${D.n} 檔一起看</h2><p>這個數字的組合沒有事先算過。換成常用的天數或百分比，就看得到。</p></div>`;
   return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole ? `：${G[grade(pick(a, rule.buy, whole))]}` : ''}</h2>
-    ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grade(v), vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（前半段 ${pct(v[2])}，後半段 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : ''}</p>`; })}
+    ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grade(v), vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : ''}</p>`; })}
     ${!whole && list.length > 1 ? html`<p class="s">這幾個條件合在一起的，沒有事先算過，所以分開列。</p>` : ''}<p class="s">${a.etf ? '台股 ETF，不含槓桿、反向和債券。' : D.part ? '資料還在補，目前先算成交最熱的這些，其他和已經下市的還沒算進來，數字會再變。' : '每年只看年初成交最熱的 150 檔，包含後來下市的。'}單一檔的次數少，容易剛好好看或難看，這裡比較可靠。</p></div>`;
 }
 /** ETF 和大盤類的條件和平常比，個股的條件和同一天的別檔比 */
@@ -182,10 +182,10 @@ function Gone({ S, R }) {
 /** 停損設多少：很多檔股票一起看，抱 60 天 */
 function Stops({ a }) {
   const d = useProof(); if (!d || a.us || a.etf || !d.exits) return '';
-  const A = d.exits['創一年新高'], B = d.exits['比月線低15%']; if (!A || !B) return '';
+  const A = d.exits['創一年新高'], B = d.exits['比月線低20%']; if (!A || !B) return '';
   const rows = [['不設停損', '抱60天'], ['20%', '停損20%抱60天'], ['15%', '停損15%抱60天'], ['10%', '停損10%抱60天'], ['8%', '停損8%抱60天'], ['5%', '停損5%抱60天']], c = r => html`<td class=${tone(r.avg)}><b>${pct(r.avg)}</b></td><td>${pct(r.day)}</td><td>${pct(r.bad, 0)}</td>`, k = X => X['停損8%抱60天'].day / X['抱60天'].day, up = k(A), dn = k(B);
   return html`<h2 style="margin-top:34px">停損設多少比較好</h2><p>停損不會讓你賺更多，它買到的是「最慘的時候沒那麼慘」。${up > .85 ? '順勢買的（創新高），停損緊一點，每一次賺得比較少，是因為比較早出場；換算成抱一樣久，其實差不多，所以值得設。' : '停損越緊，平均賺得越少。'}${dn < .8 ? '跌深才買的就不一樣，停損太緊常常剛好賣在低點，換算成抱一樣久也少賺很多。' : ''}</p>
-    <div class="tbl"><table><thead><tr class="over"><th></th><th scope="colgroup" colspan="3">創一年新高買</th><th scope="colgroup" colspan="3">比月線低 15% 買</th></tr><tr><th scope="col">停損</th>${[1, 2].map(() => html`<th scope="col">每次</th><th scope="col">每 20 天</th><th scope="col">最差</th>`)}</tr></thead><tbody>${rows.map(([t, k]) => html`<tr><th scope="row">${t}</th>${c(A[k])}${c(B[k])}</tr>`)}</tbody></table></div>
+    <div class="tbl"><table><thead><tr class="over"><th></th><th scope="colgroup" colspan="3">創一年新高買</th><th scope="colgroup" colspan="3">比月線低 20% 買</th></tr><tr><th scope="col">停損</th>${[1, 2].map(() => html`<th scope="col">每次</th><th scope="col">每 20 天</th><th scope="col">最差</th>`)}</tr></thead><tbody>${rows.map(([t, k]) => html`<tr><th scope="row">${t}</th>${c(A[k])}${c(B[k])}</tr>`)}</tbody></table></div>
     <p class="s" style="margin-top:8px">${d.stock.n} 檔熱門股，${d.from} 年以來，最多抱 60 個交易日。「每次」是平均一次賺多少，已經扣掉手續費和稅。「每 20 天」是換算成抱一樣久，還沒扣。「最差」是 100 次裡大約有 5 次比這個還慘。</p>`;
 }
 

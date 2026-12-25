@@ -30,7 +30,7 @@ const out=[];
 for(const rule of GRID){ const A=H.map(()=>[]), B=H.map(()=>[]), W=H.map(()=>[0,0]); let sig=0;
   for(const {S,ok,F,base} of S_){ const {a}=bt.ready(S,rule); for(let i=1;i<a.length;i++) if(a[i]===1&&a[i-1]===0&&ok[i]){ sig++; H.forEach((h,k)=>{ const r=F[k][i]; if(r!==r) return; const q=S.d[i].slice(0,7), g=h>=60?S.d[i].slice(0,4)+Math.floor((+S.d[i].slice(5,7)-1)/3):q, da=dayAvg[k].get(S.d[i]); A[k].push([g,r-base[k],S.d[i]]); if(da[1]>20) B[k].push([g,r-da[0]/da[1],S.d[i]]); W[k][0]+=r>0; W[k][1]++; }); } }
   const half=(X,a,b)=>stat(X.filter(x=>x[2]>=a&&x[2]<b)); const o={rule,say:rule.map(bt.sayOf).join('，而且'),sig};
-  H.forEach((h,k)=>{ o['h'+h]={...stat(A[k]),a:half(A[k],'2012','2020').m,b:half(A[k],'2020','2099').m,up:+(W[k][0]/W[k][1]*100).toFixed(0),x:stat(B[k]).m,xt:stat(B[k]).t,xa:half(B[k],'2012','2020').m,xb:half(B[k],'2020','2099').m,xta:half(B[k],'2012','2020').t,xtb:half(B[k],'2020','2099').t}; }); out.push(o); }
+  H.forEach((h,k)=>{ o['h'+h]={...stat(A[k]),a:half(A[k],'2012','2020').m,b:half(A[k],'2020','2099').m,ta:half(A[k],'2012','2020').t,tb:half(A[k],'2020','2099').t,up:+(W[k][0]/W[k][1]*100).toFixed(0),x:stat(B[k]).m,xt:stat(B[k]).t,xa:half(B[k],'2012','2020').m,xb:half(B[k],'2020','2099').m,xta:half(B[k],'2012','2020').t,xtb:half(B[k],'2020','2099').t}; }); out.push(o); }
 const all=H.map((h,k)=>{ let s=0,n=0,u=0; for(const {F} of S_) for(const r of F[k]) if(r===r){s+=r;n++;u+=r>0;} return {h,n,avg:+(s/n*100).toFixed(2),up:+(u/n*100).toFixed(0)}; });
 fs.writeFileSync(R+`evidence-${only}.json`,JSON.stringify({stocks:S_.length,all,out}));
 console.log(S_.length,'檔',JSON.stringify(all)); const p=v=>(v==null?'':String(v)).padStart(6);
