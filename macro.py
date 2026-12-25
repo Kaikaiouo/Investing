@@ -285,7 +285,7 @@ def build(h, val, happen, today):
 
     tail = lambda k, n: round(sum(x[1] for x in h[k][-n:])) if h.get(k) else None
     mg = [x[1] for x in h.get("mg", [])]
-    flow = {"d": iso(h["f"][-1][0]), "f": [tail("f", n) for n in (1, 5, 20)], "t": [tail("t", n) for n in (1, 5, 20)], "mg": mg and [round(mg[-1]), round((mg[-1] / mg[-min(len(mg), 21)] - 1) * 100, 1)],
+    flow = h.get("f") and h.get("t") and {"d": iso(h["f"][-1][0]), "f": [tail("f", n) for n in (1, 5, 20)], "t": [tail("t", n) for n in (1, 5, 20)], "mg": mg and [round(mg[-1]), round((mg[-1] / mg[-min(len(mg), 21)] - 1) * 100, 1)],
             "oi": h.get("oi") and [h["oi"][-1][1], h["oi"][-1][1] - h["oi"][-min(len(h["oi"]), 6)][1], min(len(h["oi"]), 6) - 1]}
     fed = h["fed"][-1][1]  # 上限
     rate = {"fed": [round(fed - .25, 2), fed], "y2": h["y2"][-1][1], "more": round((h["y2"][-1][1] - (fed - .125)) / .25, 1)}

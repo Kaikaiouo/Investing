@@ -21,7 +21,7 @@ export function Market(x) {
   return [title, '', html`<h1>${title}</h1>
     <p style="max-width:46em;margin:12px 0 30px">最近 20 天的波動是平常的 <b>${v.x.toFixed(1)} 倍</b>。以前這種時候，隔天跌 3% 以上的機會是 <b>${now.dn}%</b>，平常是 ${v.all.dn}%；但 20 天後上漲的機會是 ${now.w20}%，和平常的 ${v.all.w20}% 差不多。${big ? `所以看不出漲跌，但看得出起伏會多大。想讓每天的起伏和平常一樣，部位大約要縮到${size >= 10 ? '原來的大小' : `${'零一二三四五六七八九'[size]}成`}。` : ''}</p>
     <div class="cols mine-first"><div class="main">
-      <${Where} d=${d} ix=${ix} /><${Gap} d=${d} /><${Cost} d=${d} /><${Drive} d=${d} /><${Money} d=${d} /></div>
+      <${Where} d=${d} ix=${ix} /><${Gap} d=${d} /><${Cost} d=${d} /><${Drive} d=${d} />${d.flow && html`<${Money} d=${d} />`}</div>
       <aside class="side"><h2>你的劇本</h2><${Plays} x=${x} />${x.mine}</aside></div>
     <p class="s" style="margin-top:26px">資料到台股 ${md(d.date)}、美股 ${md(d.mk[3].d)}。機會是用 ${d.vol.from.slice(0, 4)} 年以來每一天統計的，不保證以後也一樣。韓國、日本、中國和歐洲用美國掛牌的 ETF 代表，已經換成美元。${Object.keys(d.errors || {}).length ? html`<b>這次有 ${Object.keys(d.errors).length} 項資料沒有更新，用的是上一次的。</b>` : ''}</p>`];
 }
