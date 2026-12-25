@@ -143,7 +143,7 @@ class Run(unittest.TestCase):
         self.assertEqual(d["tw"]["2330"]["ma20"], 2105)  # 前 19 天是補回來的 2,100
         self.assertEqual((d["tw"]["2049"]["w"]["a"], d["tw"]["2049"]["w"]["k"], d["tw"]["2049"]["w"]["off"]), (2, 1, 1))
         self.assertEqual({k: d["tw"]["8272"]["p"][k] for k in ("t", "m", "full", "again")}, {"t": "2026-12-28", "m": 2, "full": True, "again": True})
-        self.assertNotIn("w", d["tw"]["8272"])
+        self.assertEqual((d["tw"]["8272"]["w"]["d"], d["tw"]["8272"]["flag"]), (0, "處置"))  # 第十一款不列入累計
         self.assertEqual(d["tw"]["2049"]["ma20"], 311.5)
         self.assertEqual((d["tw"]["2049"]["flag"], d["tw"]["8272"]["flag"]), ("注意", "處置"))
         self.assertEqual((d["us"]["NVDA"]["close"], d["us"]["NVDA"]["d1"]), (119.13, -3.632))
