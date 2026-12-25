@@ -68,3 +68,43 @@ test('新股票會自動進分類，沒有行情的不列出', () => {
   assert.equal(c.groupOf(all['009999']), '新上市 ETF'); assert.equal(c.groupOf(all['00499A']), null);
   assert.deepEqual(cat.tw.ind.水泥, [[['1101', '台泥']], []]); assert.ok(all['9999']);
 });
+
+const m = { id: 'm', code: '2049', n: 1000, cost: 100, stop: 90, fx: 1, kind: 'm', r: 0.6, date: '2026-01-01' };
+const s = { id: 's', code: '2049', n: 1000, cost: 100, stop: 110, fx: 1, kind: 's', r: 1.5, date: '2026-01-01' };
+const near = (a, b, d = 1e-6) => assert.ok(Math.abs(a - b) < d, `${a} 不是 ${b}`);
+test('融資：維持率和追繳價', () => {
+  near(c.ratioOf(m, 100000), 1.6667, 1e-3); near(c.callPrice(m, 1.2), 72); near(c.callPrice(m, 1.3), 78);
+  assert.equal(c.own(m), 40000); near(c.worth(m, 72000), 12000); // 跌 28%，自備款剩三成
+  near(c.interest(m, 0.065, '2027-01-01'), 3900);
+});
+test('融券：漲了會虧，漲到追繳價', () => {
+  const back = c.held(s); near(back, 100000 * (1 - .001425 - .003 - .0008));
+  assert.equal(c.own(s), 150000); near(c.worth(s, 110000), 150000 + back - 110000);
+  near(c.callPrice(s, 1.2), (back + 150000) / 1000 / 1.2); assert.ok(c.realized(s, 1000, 90, 1, all['2049']) > 9000);
+  assert.ok(c.realized(s, 1000, 110, 1, all['2049']) < -10000);
+});
+test('整戶維持率：融資融券合併算', () => {
+  const v = l => l.n * l.cost;
+  assert.equal(c.account([{ ...m, kind: undefined }], v, 1.2), null);
+  near(c.account([m, s], v, 1.2).ratio, (100000 + c.held(s) + 150000) / (60000 + 100000));
+  const one = c.account([m], v, 1.2); near(one.drop, 0.28); assert.equal(one.called, false); assert.equal(c.account([m, s], v, 1.2).drop, null);
+  const bad = c.account([m], () => 70000, 1.2); assert.ok(bad.called); near(bad.need, 30000);
+});
+test('總覽：總資產扣掉借款，題材上限用整筆市值', () => {
+  const x = c.summary({ ...c.EMPTY, logs: [m] }, () => 110, () => 1, g);
+  assert.equal(x.cash, 260000); assert.equal(x.total, 310000); assert.equal(x.sums.機器人, 110000);
+  const y = c.summary({ ...c.EMPTY, logs: [s] }, () => 110, () => 1, g);
+  near(y.total, 300000 - 10000 - 522.5); assert.equal(y.net.機器人, -110000);
+});
+test('融資融券的部位以張為單位', () => {
+  const base = { price: 100, stop: 90, risk: 25000, room: Infinity, cash: 90000, rate: 1, kind: 'm', r: 0.6 };
+  const a = c.size(base); assert.deepEqual([a.n, a.cost, a.whole, a.early], [2000, 80000, 200000, false]);
+  assert.equal(c.size({ ...base, stop: 70, risk: 99999 }).early, true);
+  assert.equal(c.size({ ...base, room: 90000 }).n, 0);
+  assert.ok(c.size({ ...base, kind: 's', r: 1.5 }).bad); assert.equal(c.size({ ...base, kind: 's', r: 1.5, stop: 110, cash: 160000 }).n, 1000);
+});
+test('了結：融資利息按股數攤', () => near(c.realized(m, 500, 100, 1, all['2049'], 0.065, '2027-01-01'), -(100000 * .001425 + 50000 * .003 + 1950)));
+test('備份：看不懂的部位種類要擋', () => {
+  assert.equal(c.restore({ logs: [m, s] }).logs.length, 2);
+  assert.throws(() => c.restore({ logs: [{ ...m, r: undefined }] })); assert.throws(() => c.restore({ logs: [{ ...m, kind: 'x' }] }));
+});

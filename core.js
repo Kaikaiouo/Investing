@@ -48,38 +48,82 @@ export function groupOf(a) {
   return a.themes.length && !BROAD.includes(a.code) ? a.themes[0] : a.g;
 }
 
-/** 資產總覽。price(code) 回傳現價，沒有就給 0，會改用成本估。 */
-export function summary(st, price, rate, group) {
+// 部位種類：沒寫是現股，'m' 融資，'s' 融券。r 是融資成數（借多少）或融券保證金成數（押多少）。
+const FEE = 0.001425, TAX = 0.003, LEND = 0.0008; // 手續費、證交稅、融券手續費，都是估計
+export const KIND = { m: '融資', s: '融券' };
+export const paid = l => l.n * l.cost * l.fx;
+/** 你自己拿出來的錢：現股全額、融資是自備款、融券是保證金 */
+export const own = l => paid(l) * (l.kind === 'm' ? 1 - l.r : l.kind === 's' ? l.r : 1);
+export const loan = l => l.kind === 'm' ? paid(l) * l.r : 0;
+/** 融券賣出、扣掉費用後，押在券商的價款 */
+export const held = l => l.kind === 's' ? paid(l) * (1 - FEE - TAX - LEND) : 0;
+export const interest = (l, rate, day) => l.kind === 'm' && l.date && day ? loan(l) * rate * Math.max(0, Math.round((Date.parse(day) - Date.parse(l.date)) / 864e5)) / 365 : 0;
+
+/** 現在了結大約拿得回多少。融券股價漲太多會變成負的。 */
+export function worth(l, now, rate = 0, day = null) {
+  if (l.kind === 's') return own(l) + held(l) - now;
+  return now - loan(l) - interest(l, rate, day);
+}
+
+/** 這一筆自己的維持率 */
+export const ratioOf = (l, now) => l.kind === 'm' ? now / loan(l) : l.kind === 's' ? (held(l) + own(l)) / now : null;
+/** 單看這一筆，股價到多少會碰到追繳線。融資是跌到，融券是漲到。 */
+export const callPrice = (l, line) => l.kind === 'm' ? l.cost * l.r * line : l.kind === 's' ? (held(l) + own(l)) / l.fx / l.n / line : null;
+
+/** 整戶維持率 =（融資市值＋融券價款＋融券保證金）÷（融資借款＋融券市值）。沒有信用部位就回傳 null。 */
+export function account(open, val, line) {
+  const c = open.filter(l => l.kind);
+  if (!c.length) return null;
+  const sum = f => c.reduce((t, l) => t + f(l), 0);
+  const long = sum(l => l.kind === 'm' ? val(l) : 0), short = sum(l => l.kind === 's' ? val(l) : 0);
+  const put = sum(l => l.kind === 's' ? held(l) + own(l) : 0), debt = sum(loan);
+  const ratio = (long + put) / (debt + short);
+  // 只有融資時，算得出一起跌多少會碰線；有融券就不給這個數字，因為方向相反
+  const drop = !short && long ? Math.max(0, 1 - debt * line / long) : null;
+  // 補到 166% 才會取消追繳紀錄
+  return { ratio, debt, drop, called: ratio < line, need: ratio < line ? Math.max(0, debt * 5 / 3 - long) + Math.max(0, short * 5 / 3 - put) : 0 };
+}
+
+/** 資產總覽。price(code) 回傳現價，沒有就給 0，會改用成本估。
+ *  val 是整筆市值，w 是扣掉借款後的淨值。題材上限用整筆市值，避免靠融資超過自己設的上限。 */
+export function summary(st, price, rate, group, mrate = 0, day = null) {
   const open = st.logs.filter(l => !l.exit);
   const val = l => l.n * (price(l.code) || l.cost) * (price(l.code) ? rate(l.code) : l.fx);
-  const value = open.reduce((s, l) => s + val(l), 0);
-  const paid = open.reduce((s, l) => s + l.n * l.cost * l.fx, 0);
+  const w = l => worth(l, val(l), mrate, day);
+  const value = open.reduce((s, l) => s + w(l), 0);
   const real = st.logs.reduce((s, l) => s + (l.exit ? l.exit.res : 0), 0);
-  const cash = st.capital + real - paid, total = value + cash, sums = {};
-  open.forEach(l => { const g = group(l.code); if (g) sums[g] = (sums[g] || 0) + val(l); });
+  const cash = st.capital + real - open.reduce((s, l) => s + own(l), 0), total = value + cash, sums = {}, net = {};
+  open.forEach(l => { const g = group(l.code); if (g) { sums[g] = (sums[g] || 0) + val(l); net[g] = (net[g] || 0) + (l.kind === 's' ? -val(l) : val(l)); } });
   const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0] || null;
   const cap = total * st.limit / 100;
-  return { open, val, value, cash, total, sums, top, cap, room: g => g ? Math.max(0, cap - (sums[g] || 0)) : Infinity };
+  return { open, val, w, value, cash, total, sums, net, top, cap, room: g => g ? Math.max(0, cap - (sums[g] || 0)) : Infinity };
 }
 
-/** 最多買幾股：風險、題材、現金三個限制取最小的 */
-export function size({ price, stop, risk, room, cash, rate }) {
-  if (!(price > 0)) return { n: 0, bad: '先輸入價格。', caps: [] };
-  if (!(stop > 0)) return { n: 0, bad: '先決定跌到哪裡就賣。', caps: [] };
-  if (stop >= price) return { n: 0, bad: '賣出價要比買進價低。', caps: [] };
-  const f = v => Math.max(0, Math.floor(v + 1e-9));
-  const caps = [['風險額度', f(risk / ((price - stop) * rate))]];
+/** 最多買幾股：風險、題材、現金三個限制取最小的。融資融券以張為單位，現金只看自備款或保證金。 */
+export function size({ price, stop, risk, room, cash, rate, kind, r, line = 1.2 }) {
+  const no = bad => ({ n: 0, bad, caps: [] });
+  if (!(price > 0)) return no('先輸入價格。');
+  if (!(stop > 0)) return no(kind === 's' ? '先決定漲到哪裡就回補。' : '先決定跌到哪裡就賣。');
+  if (kind === 's' ? stop <= price : stop >= price) return no(kind === 's' ? '回補價要比賣出價高。' : '賣出價要比買進價低。');
+  if (kind === 'm' && !(r > 0 && r <= 0.6)) return no('融資成數要在 0 到 60% 之間。');
+  if (kind === 's' && !(r >= 0.9 && r <= 3)) return no('融券保證金成數最少 90%。');
+  const lot = kind ? 1000 : 1, f = v => Math.max(0, Math.floor(v / lot + 1e-9) * lot);
+  const mine = price * rate * (kind === 'm' ? 1 - r : kind === 's' ? r : 1);
+  const caps = [['風險額度', f(risk / (Math.abs(price - stop) * rate))]];
   if (room !== Infinity) caps.push(['題材額度', f(room / (price * rate))]);
-  caps.push(['手上現金', f(cash / (price * rate))]);
-  const n = Math.min(...caps.map(c => c[1]));
-  return { n, bad: '', caps, bind: caps.find(c => c[1] === n)[0], cost: n * price * rate, loss: n * (price - stop) * rate };
+  caps.push(['手上現金', f(cash / mine)]);
+  const n = Math.min(...caps.map(c => c[1])), one = { n: 1000, cost: price, fx: rate, kind, r };
+  const call = kind ? callPrice(one, line) : null;
+  return { n, bad: '', caps, bind: caps.find(c => c[1] === n)[0], cost: n * mine, whole: n * price * rate, loss: n * Math.abs(price - stop) * rate,
+    call, early: kind === 'm' ? stop <= call : kind === 's' ? stop >= call : false, lot };
 }
 
-/** 賣出後的淨損益，已扣估計的手續費和稅 */
-export function realized(l, n, price, fx, a) {
-  const inn = n * l.cost * l.fx, out = n * price * fx;
-  const fee = a && a.us ? (inn + out) * 0.002 : (inn + out) * 0.001425 + out * (a && a.etf ? 0.001 : 0.003);
-  return out - inn - fee;
+/** 了結後的淨損益，已扣估計的手續費、稅、融資利息和融券手續費 */
+export function realized(l, n, price, fx, a, rate = 0, day = null) {
+  const inn = n * l.cost * l.fx, out = n * price * fx, tax = a && a.etf ? 0.001 : TAX;
+  if (a && a.us) return out - inn - (inn + out) * 0.002;
+  if (l.kind === 's') return inn - out - (inn + out) * FEE - inn * (tax + LEND);
+  return out - inn - (inn + out) * FEE - out * tax - interest(l, rate, day) * n / l.n;
 }
 
 /** 賣掉 n 股。賣一部分就拆成兩筆，剩下的留著。 */
@@ -91,11 +135,11 @@ export function sell(logs, id, n, exit) {
   });
 }
 
-/** 結束的交易加起來，和同一段時間買 0050 比。沒有對照價的不算。 */
+/** 結束的交易加起來，和同一段時間拿同樣的自有資金買 0050 比。沒有對照價的不算。 */
 export function versus(logs) {
   const d = logs.filter(l => l.exit && l.bench && l.exit.bench);
   const mine = d.reduce((s, l) => s + l.exit.res, 0);
-  const base = d.reduce((s, l) => s + l.n * l.cost * l.fx * (l.exit.bench / l.bench - 1), 0);
+  const base = d.reduce((s, l) => s + own(l) * (l.exit.bench / l.bench - 1), 0);
   return { n: d.length, mine, base };
 }
 
@@ -123,13 +167,13 @@ export function search(all, q, max = 8) {
   return out.sort((x, y) => x[0] - y[0]).slice(0, max).map(x => x[1]);
 }
 
-export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null };
+export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null };
 
 /** 讀備份或瀏覽器裡的紀錄。格式不對就丟錯，不要默默吃掉。 */
 export function restore(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.logs)) throw new Error('這不是備份檔');
   const ok = v => typeof v === 'number' && isFinite(v);
-  for (const l of o.logs) if (typeof l.code !== 'string' || !(l.n > 0) || !(l.cost > 0) || !ok(l.fx) || !ok(l.stop) || (l.exit && !ok(l.exit.res))) throw new Error('備份檔裡有看不懂的紀錄');
+  for (const l of o.logs) if (typeof l.code !== 'string' || !(l.n > 0) || !(l.cost > 0) || !ok(l.fx) || !ok(l.stop) || (l.exit && !ok(l.exit.res)) || (l.kind && !(KIND[l.kind] && l.r > 0 && l.r <= (l.kind === 'm' ? 1 : 3)))) throw new Error('備份檔裡有看不懂的紀錄');
   const s = { ...EMPTY, ...o };
   for (const k of ['capital', 'limit', 'risk']) if (!ok(s[k])) s[k] = EMPTY[k];
   if (!Array.isArray(s.stars)) s.stars = [];
