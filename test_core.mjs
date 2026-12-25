@@ -108,3 +108,9 @@ test('備份：看不懂的部位種類要擋', () => {
   assert.equal(c.restore({ logs: [m, s] }).logs.length, 2);
   assert.throws(() => c.restore({ logs: [{ ...m, r: undefined }] })); assert.throws(() => c.restore({ logs: [{ ...m, kind: 'x' }] }));
 });
+
+test('備份：期貨紀錄要看得懂，舊備份沒有期貨也能還原', () => {
+  const f = { id: '1', k: 'TMF', m: '202701', d: -1, n: 1, e: 38000, stop: 38500 };
+  assert.deepEqual(c.restore({ logs: [] }).futs, []); assert.equal(c.restore({ logs: [], futs: [f], futCash: 5e4 }).futCash, 5e4);
+  assert.throws(() => c.restore({ logs: [], futs: [{ ...f, d: 0 }] })); assert.throws(() => c.restore({ logs: [], futs: [{ ...f, m: '2027' }] }));
+});

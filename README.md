@@ -21,7 +21,7 @@
 
 FinMind 沒有金鑰時每小時約 300 次。清單要再加長的話，到 FinMind 申請免費金鑰，存成 repo 的 secret `FINMIND_TOKEN`。
 
-測試：`python -m unittest` 和 `node --test test_core.mjs`
+測試：`python -m unittest` 和 `node --test test_core.mjs test_fut.mjs`
 
 ## 處置怎麼算
 
@@ -35,7 +35,11 @@ FinMind 沒有金鑰時每小時約 300 次。清單要再加長的話，到 Fin
 
 ## 畫面
 
-黃色只代表基準：月線、刻度，以及你選的位置。紅漲綠跌，橘色是警告。標題中文用 WDXL Lubrifont TC，數字用 B612，都從 Google Fonts 讀取。
+藍色是動作和月線，萊姆色是你選的項目，紅漲綠跌，橘色是警告。顏色都在 `style.css` 最上面，淺色和深色各一組。字體是 Rubik 和 Noto Sans TC，從 Google Fonts 讀取。
+
+## 期貨
+
+`fut.js` 是計算，`data/futures.json` 是期交所每天公布的保證金和結算價，不用手動改。規則：權益數低於維持保證金就要補到原始保證金；風險指標（權益數 ÷ 原始保證金）低於 25%，日盤全部強制平倉；漲跌幅 10%；結算日是每月第三個星期三，遇到休市往後順延。
 
 ## 注意
 

@@ -167,7 +167,7 @@ export function search(all, q, max = 8) {
   return out.sort((x, y) => x[0] - y[0]).slice(0, max).map(x => x[1]);
 }
 
-export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null };
+export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null };
 
 /** 讀備份或瀏覽器裡的紀錄。格式不對就丟錯，不要默默吃掉。 */
 export function restore(o) {
@@ -176,6 +176,9 @@ export function restore(o) {
   for (const l of o.logs) if (typeof l.code !== 'string' || !(l.n > 0) || !(l.cost > 0) || !ok(l.fx) || !ok(l.stop) || (l.exit && !ok(l.exit.res)) || (l.kind && !(KIND[l.kind] && l.r > 0 && l.r <= (l.kind === 'm' ? 1 : 3)))) throw new Error('備份檔裡有看不懂的紀錄');
   const s = { ...EMPTY, ...o };
   for (const k of ['capital', 'limit', 'risk']) if (!ok(s[k])) s[k] = EMPTY[k];
+  if (!Array.isArray(s.futs)) s.futs = [];
+  for (const f of s.futs) if (typeof f.k !== 'string' || !/^\d{6}$/.test(f.m) || ![1, -1].includes(f.d) || !(f.n > 0) || !(f.e > 0) || !ok(f.stop) || (f.exit && !ok(f.exit.res))) throw new Error('備份檔裡有看不懂的期貨紀錄');
+  if (!ok(s.futCash)) s.futCash = null;
   if (!Array.isArray(s.stars)) s.stars = [];
   if (!s.px || typeof s.px !== 'object') s.px = {};
   return s;
