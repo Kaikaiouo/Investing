@@ -102,6 +102,12 @@ class Calc(unittest.TestCase):
         self.assertEqual(m.rank([9, 9, 1, 2], 3.5, 2), 100)
 
 
+class Heads(unittest.TestCase):
+    def test_headlines(self):
+        x = '<item><title><![CDATA[台股收漲　外資買超]]></title><link>https://a/1</link><pubDate>Fri, 25 Dec 2026 16:42:30 +0800</pubDate></item><item><title>大樂透開獎 台股</title><link>https://a/2</link><pubDate>Fri, 25 Dec 2026 16:42:30 +0800</pubDate></item><item><title>天氣</title><link>https://a/3</link><pubDate>x</pubDate></item><item><title>FOMC statement &amp; vote</title><link>https://a/4</link><pubDate>Wed, 09 Dec 2026 19:00:00 GMT</pubDate></item>'
+        self.assertEqual(m.headlines(x, "甲"), [["2026-12-25 16:42", "台股收漲 外資買超", "https://a/1", "甲"], ["2026-12-10 03:00", "FOMC statement & vote", "https://a/4", "甲"]])
+
+
 class Files(unittest.TestCase):
     def test_happen(self):
         """事件清單每一則都要有日期、方向和來源"""

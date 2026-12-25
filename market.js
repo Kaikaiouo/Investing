@@ -61,6 +61,7 @@ function Drive({ d }) {
     <div class="rng drv cap"><span>項目</span><span>現在</span><span>20 天</span><span>和台股一起動的程度</span></div>
     ${rows.map(([k, v]) => html`<div class="rng drv"><span class="nm">${N[k][0]}</span><b>${N[k][1](v.v)}</b><span>${N[k][2](v.m1)}</span><span class="two-way" role="img" aria-label=${`相關 ${v.r}`}><i style=${v.r > 0 ? `left:50%;width:${v.r * 50}%` : `right:50%;width:${-v.r * 50}%`}></i></span></div>`)}
     <p class="s" style="margin-top:8px">長條往右是同方向，往左是反方向，用最近三年每週的漲跌算。台幣貶值（數字變大）和 VIX 上升的時候，台股通常在跌。油價和長天期利率幾乎看不出關係，影響的是個別產業。</p>
+    <p><b>匯率能說明今天，猜不到之後。</b>2006 年以來，不管台幣 20 天內升了多少或貶了多少，再過 20 天台股的漲跌都和平常差不多。</p>
     <p>聯準會利率在 ${r.fed[0].toFixed(2)}% 到 ${r.fed[1].toFixed(2)}%，2 年期利率 ${r.y2.toFixed(2)}%。${r.more >= .5 ? `市場已經先算進大約 ${r.more >= 1 ? Math.round(r.more) : '半'} 次的升息。大家猜得到的部分，通常在公布之前就反映了。` : r.more <= -.5 ? `市場已經先算進大約 ${Math.round(-r.more)} 次的降息。` : '市場沒有預期會再大幅調整。'}</p></section>`;
 }
 
@@ -80,8 +81,9 @@ export function News(x) {
   const h = d.facts && d.facts.hike, left = t => Math.round((Date.parse(t) - Date.parse(today())) / 864e5);
   return ['消息反應了沒', '看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。', html`<div class="cols"><div class="main">
     ${d.news.map(e => html`<${Item} e=${e} />`)}
-    <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。</p></div>
+    <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。這些大事是人工挑的，整理到 ${md(d.checked)}。</p></div>
     <aside class="side"><h2>接下來要注意的日子</h2><div class="edge">${d.soon.map(s => html`<div class="row"><b>${md(s.d)}</b> <small>${left(s.d) <= 0 ? '今天' : `${left(s.d)} 天後`}</small><br />${s.t}${s.s ? html`<br /><small>${s.s}</small>` : ''}</div>`)}</div>
+      ${d.heads && d.heads.length > 0 && html`<h2 style="margin-top:34px">最近三天的標題</h2><div class="edge">${d.heads.map(([t, s, u, n]) => html`<a class="row" href=${u} target="_blank" rel="noopener">${s}<br /><small>${n} ${md(t)} ${t.slice(11)}</small></a>`)}</div><p class="s" style="margin-top:8px">每天自動抓的，只有標題，沒有判斷利多利空。</p>`}
       ${h && html`<div class="wash" style="margin-top:26px"><h2>升息之後，會「利空出盡」嗎</h2><p>${h.from} 年以來聯準會升息 ${h.n} 次。之後 5 天台股上漲的比例是 <b>${h.up5}%</b>，平常是 ${h.all5}%。之後 20 天是 <b>${h.up20}%</b>，平常是 ${h.all20}%。</p><p style="margin-top:8px">就算已經提早反應，也不代表接下來會漲。</p></div>`}
       ${x.said}</aside></div>`];
 }

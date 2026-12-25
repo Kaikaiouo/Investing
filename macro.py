@@ -112,6 +112,38 @@ def valuation(v, today, errors):
     return v
 
 
+FEEDS = (("中央社", "https://feeds.feedburner.com/rsscna/finance"), ("台灣央行", "https://www.cbc.gov.tw/tw/rss-302-1.xml"), ("聯準會", "https://www.federalreserve.gov/feeds/press_monetary.xml"))
+WANT = re.compile("升息|降息|利率|央行|理監事|聯準會|關稅|管制|貿易|通膨|物價|CPI|就業|國安基金|金管會|台股|美股|費半|輝達|台積電|匯率|匯市|新台幣|油價|原油|停火|制裁|外資|融資|FOMC|federal funds|monetary policy", re.I)
+SKIP = re.compile("樂透|今彩|威力彩|頭獎|紀念|人事|標售|開標|餘額統計|定期存單|discount rate meetings", re.I)
+
+
+def headlines(text, source):
+    """RSS 裡和大盤有關的標題：[[台灣時間, 標題, 連結, 來源], ...]，只留標題和連結"""
+    import email.utils
+    import html
+    out = []
+    for x in re.findall(r"<item.*?</item>", text, re.S):
+        g = lambda t: html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", (re.search(rf"<{t}[^>]*>(.*?)</{t}>", x, re.S) or ["", ""])[1])).strip()
+        title, link = re.sub(r"\s+", " ", g("title")), g("link")
+        if WANT.search(title) and not SKIP.search(title) and link.startswith("http"):
+            t = email.utils.parsedate_to_datetime(g("pubDate")).astimezone(dt.timezone(dt.timedelta(hours=8)))
+            out.append([f"{t:%Y-%m-%d %H:%M}", title[:80], link, source])
+    return out
+
+
+def heads(old, errors):
+    """最近三天的標題，最多 14 則。某一家抓不到就沿用上次的。"""
+    got = {x[2]: x for x in old or []}
+    for name, url in FEEDS:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "invest-daily-update"})
+            got.update({x[2]: x for x in headlines(urllib.request.urlopen(req, timeout=40).read().decode("utf8", "replace"), name)})
+        except Exception as e:
+            errors["標題 " + name] = f"{type(e).__name__}: {e}"[:150]
+    rows, last = sorted(got.values(), reverse=True), (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8, days=-3)).strftime("%Y-%m-%d %H:%M")
+    return [x for x in rows if x[0] >= last][:14]
+
+
 # ── 計算 ──────────────────────────────────────────────
 
 def stats(s):
@@ -298,7 +330,7 @@ def build(h, val, happen, today):
     soon = [c for c in happen.get("calendar", []) if c["d"] >= today.isoformat()][:12]
     return {"date": iso(days[-1]), "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "mk": mk,
             "gap": {"w": [round(float(x), 2) for x in b], "g": gap, "lag": lagging, "lead": {k: leading[k] for k in ("n", "half", "back")}},
-            "vol": shake(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {})}
+            "vol": shake(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {}), "checked": happen.get("checked")}
 
 
 def env(h, start=20050101):
@@ -323,6 +355,7 @@ def main():
         u.save(HIST, h)
         u.save(VALUE, val)
     out = build(h, val, read(HAPPEN, {}), today)
+    out["heads"] = heads(read(OUT, {}).get("heads"), errors) if "--no-fetch" not in sys.argv else []
     out["errors"] = errors
     u.save(OUT, out)
     u.save(ENV, env(h))
