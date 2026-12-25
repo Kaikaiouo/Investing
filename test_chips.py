@@ -1,0 +1,83 @@
+import json
+import pathlib
+import tempfile
+import unittest
+
+import chips as c
+
+
+def day(date, rows, ok=(1, 1)):
+    return {"date": date, "ok": {"上市": ok[0], "上櫃": ok[1]}, "rows": rows}
+
+
+class Cost(unittest.TestCase):
+    def test_average_sell_and_restart(self):
+        got = c.costs([100, 100, -50, -150, 40], [10, 20, 30, 30, 50])
+        self.assertEqual(got, [(10, 100), (15, 200), (15, 150), (None, 0), (50, 40)])
+
+    def test_selling_old_shares_does_not_make_a_cost(self):
+        self.assertEqual(c.costs([-100, 10, 0, 5], [10, 20, 99, None]), [(None, 0), (20, 10), (20, 10), (20, 10)])
+
+    def test_streak(self):
+        self.assertEqual([c.streak(x) for x in ([1, -1, 2, 3], [5, -1, -2], [3, 0], [])], [2, -2, 0, 0])
+
+
+class Build(unittest.TestCase):
+    def test_summary_and_detail(self):
+        days = [day(f"2026-12-{d}", {"2330": [p, p, 10, f, 0, 100 + f]}) for d, p, f in ((21, 100, 5), (22, 110, 5), (23, 105, -4), (24, 108, 0))]
+        w = [{"date": "2026-12-21", "rows": {"2330": [500, 300, 1000]}}, {"date": "2026-12-24", "rows": {"2330": [520, 300, 1000]}}]
+        s, d = c.build(days, w)
+        v = s["tw"]["2330"]
+        self.assertEqual(v["f"], [105, 6, .6, 0, 0, 6, 6, .6])
+        self.assertEqual(v["t"][:4], [None, 0, 0, 0])
+        self.assertEqual(v["b"], [400, 52.0, 2.0, None, 107.67, 20, 2.0, 2, 1])
+        self.assertEqual(d["2330"]["fc"], [100, 105, 105, 105])
+        self.assertEqual(d["2330"]["b"], [["2026-12-21", 50.0, None], ["2026-12-24", 52.0, 107.67]])
+
+    def test_split_starts_over(self):
+        days = [day("2026-12-23", {"2330": [1000, 1000, 1, 5, 5, 1]}), day("2026-12-24", {"2330": [100, 100, 1, 5, 0, 1]})]
+        s, d = c.build(days, [])
+        self.assertEqual((s["tw"]["2330"]["f"][:3], s["tw"]["2330"]["t"][0], d["2330"]["c"]), ([100, 5, None], None, [100]))
+        self.assertNotIn("b", s["tw"]["2330"])
+
+    def test_missing_week_cuts_history(self):
+        days = [day(f"2026-12-{n:02}", {"2330": [40, 40, 1, 0, 0, 1]}) for n in (4, 11, 18, 24)]
+        w = [{"date": f"2026-12-{n:02}", "rows": r} for n, r in ((4, {"2330": [9, 1, 10]}), (11, {}), (18, {"2330": [9, 2, 10]}), (24, {"2330": [9, 3, 10]}))]
+        v = c.build(days, w)[0]["tw"]["2330"]["b"]
+        self.assertEqual((v[0], v[1], v[7]), (1000, 30.0, 2))  # 50 元以下看 1000 張
+
+
+class Parse(unittest.TestCase):
+    def row(self, *x):
+        return "<tr>" + "".join(f"<td>{v}</td>" for v in x) + "</tr>"
+
+    def test_tdcc_page(self):
+        body = "資料日期：115年12月18日" + "".join(self.row(i, "1-999", "3", "1,000,000", "1") for i in range(1, 16)) + self.row(16, "合　計", "45", "15,000,000", "100")
+        self.assertEqual(c.parse_week(body, "20261218"), [4000, 1000, 15000])
+        with self.assertRaises(ValueError):
+            c.parse_week(body, "20261211")
+        self.assertIsNone(c.parse_week("查無此資料", "20261211"))
+
+    def test_wrong_day_or_moved_column_is_refused(self):
+        import datetime as dt
+        j = {"date": "20261224", "fields": ["代號", "資餘額"], "data": [["2330", "1"], ["030001", "1"]]}
+        self.assertEqual(len(c.rows_of(j, dt.date(2026, 12, 24), {0: "代號", 1: "資餘額"})), 1)
+        for d, need in ((23, {0: "代號"}), (24, {1: "代號"})):
+            with self.assertRaises(ValueError):
+                c.rows_of(j, dt.date(2026, 12, d), need)
+
+
+class Fill(unittest.TestCase):
+    def test_margin_late_is_filled_next_time(self):
+        with tempfile.TemporaryDirectory() as t:
+            c.RAW, c.u.PAUSE, asked, full = pathlib.Path(t), 0, [], [False]
+            c.day_of = lambda mk, d: (asked.append((mk, str(d))) or {"2330": [1, 1, 1, 1, 1, 9 if full[0] else None]}, full[0])
+            for ready in (False, True, True):
+                full[0] = ready
+                c.fill_days("上市", ["2026-12-24"], 9e18, {})
+            self.assertEqual(len(asked), 2)
+            self.assertEqual(json.loads((c.RAW / "2026-12-24.json").read_text())["rows"]["2330"][5], 9)
+
+
+if __name__ == "__main__":
+    unittest.main()
