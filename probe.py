@@ -1,35 +1,37 @@
-import json, urllib.request, time, datetime as dt
-T=dt.date.today(); S=T-dt.timedelta(days=50)
-a,b=S.strftime('%Y%m%d'),T.strftime('%Y%m%d'); c,d=S.strftime('%Y/%m/%d'),T.strftime('%Y/%m/%d')
-O='https://openapi.twse.com.tw/v1'; P='https://www.tpex.org.tw/openapi/v1'
-F='https://openapi.taifex.com.tw/v1'
-U={'exempt':F+'/productsExemptedAH','margin':F+'/IndexFuturesAndOptionsMargining','smargin':F+'/SingleStockFuturesMargining','adj':F+'/SSFAdjustedInfo','daily':F+'/DailyMarketReportFut',
- 'swagger_g':'https://openapi.taifex.com.tw/swagger.json','holiday':'https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&queryYear=2026'}
+import json,re,time,urllib.request,urllib.parse,http.cookiejar
 out={}
-for k,u in U.items():
-    try:
-        r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'invest-daily-update','Accept':'application/json'}),timeout=60)
-        t=r.read().decode('utf-8-sig','replace')
-        try: j=json.loads(t)
-        except Exception: out[k]={'text':t[:200000] if 'web' in k else t[:600]}; continue
-        if 'swagger' in k and 'paths' in j: out[k]={p:list(v.values())[0].get('summary') for p,v in j['paths'].items()}
-        elif isinstance(j,list): out[k]={'n':len(j),'rows':j if 1 else j[:4]}
-        else: out[k]=j
-    except Exception as e: out[k]={'err':repr(e)}
-    time.sleep(1)
-
-if 'rows' in out['daily']:
-    d=out['daily']['rows']; from collections import Counter
-    out['codes']={'c':dict(Counter(r['Contract'] for r in d))}
-    out['tx']={'rows2':[json.dumps(r) for r in d if r['Contract'] in('TX','MTX','TMF','CDF','QFF')]}
-    out['small']={'t':' '.join(r['Contract']+'='+r['UnderlyingSecurityCode']+r['ContractName']+r['InitialMarginRate'] for r in out['smargin']['rows'])}
-    out['all']={'t':json.dumps(out['swagger_g'],ensure_ascii=False)}
-    out['m']={'t':json.dumps(out['margin']['rows'],ensure_ascii=False)}
-    out['h']={'t':json.dumps(out['holiday'].get('data'),ensure_ascii=False)}
-    out['tx']['t']='\\n'.join(out['tx'].pop('rows2'))
-def cut(v):
-    if isinstance(v,list): return [cut(x) for x in (v[:12]+[f'...{len(v)}'] if len(v)>12 and isinstance(v[0],(list,dict)) else v)]
-    if isinstance(v,dict): return {k:cut(x) for k,x in v.items()}
-    return v
-out=cut(out)
-json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=0)
+UA={"User-Agent":"Mozilla/5.0 (invest-daily-update)","Accept":"*/*"}
+def g(u,data=None,op=urllib.request.build_opener(),h={}):
+    r=op.open(urllib.request.Request(u,data=data,headers={**UA,**h}),timeout=60); return r.read().decode("utf-8-sig","replace")
+def t(name,fn):
+    try: out[name]=fn()
+    except Exception as e: out[name]="ERR "+repr(e)[:300]
+    time.sleep(3)
+def tab(j):
+    j=json.loads(j); ts=j.get("tables") or [j]
+    return [{"title":x.get("title"),"fields":x.get("fields"),"n":len(x.get("data") or []),"rows":(x.get("data") or [])[:2],"hit":[r for r in (x.get("data") or []) if any(str(c).strip() in("2330","8069","7765","8272") for c in r[:2])]} for x in ts if x]+[{k:v for k,v in j.items() if k in("stat","date","selectType")}]
+W="https://www.twse.com.tw/rwd/zh"; P="https://www.tpex.org.tw/www/zh-tw"
+t("t86",lambda:tab(g(W+"/fund/T86?date=20261224&selectType=ALLBUT0999&response=json")))
+t("t86old",lambda:tab(g(W+"/fund/T86?date=20260701&selectType=ALLBUT0999&response=json"))[0]["n"])
+t("mi",lambda:tab(g(W+"/afterTrading/MI_INDEX?date=20261224&type=ALLBUT0999&response=json"))[-3:])
+t("pinst",lambda:tab(g(P+"/insti/dailyTrade?type=Daily&sect=EW&date=2026/12/24&response=json")))
+t("pinstold",lambda:tab(g(P+"/insti/dailyTrade?type=Daily&sect=EW&date=2026/07/01&response=json")))
+t("potc",lambda:tab(g(P+"/afterTrading/otc?date=2026/12/24&type=EW&response=json")))
+t("qfiis",lambda:tab(g(W+"/fund/MI_QFIIS?date=20261224&selectType=ALLBUT0999&response=json")))
+t("margn",lambda:tab(g(W+"/marginTrading/MI_MARGN?date=20261224&selectType=ALL&response=json")))
+t("pmarg",lambda:tab(g(P+"/margin/balance?date=2026/12/24&response=json")))
+t("pqfii",lambda:tab(g(P+"/insti/qfii?date=2026/12/24&response=json")))
+def td():
+    s=g("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"); L=s.splitlines(); return [len(L),L[:3],[l for l in L if ",2330  ," in l or re.search(r",2330\s*,",l)]]
+t("tdcc",td)
+def q():
+    op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    u="https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"; s=g(u,op=op)
+    form=dict(re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"',s)); dates=re.findall(r'<option value="(\d{8})"',s)
+    d={**form,"method":"submit","firDate":dates[0],"scaDate":dates[10],"sqlMethod":"StockNo","stockNo":"7765","stockName":""}
+    t0=time.time(); r=g(u,urllib.parse.urlencode(d).encode(),op,{"Referer":u,"Content-Type":"application/x-www-form-urlencoded"})
+    i=r.find("持股/單位數分級"); return {"form":form,"n":len(dates),"dates":dates[:3]+dates[-1:],"sec":time.time()-t0,"body":re.sub(r"\s+"," ",re.sub(r"<[^>]+>"," ",r[i:i+9000]))[:1500]}
+t("tdq",q)
+for ds in ("TaiwanStockHoldingSharesPer","TaiwanStockInstitutionalInvestorsBuySell","TaiwanStockShareholding"):
+    t("fm_"+ds,lambda:json.loads(g("https://api.finmindtrade.com/api/v4/data?"+urllib.parse.urlencode({"dataset":ds,"data_id":"7765","start_date":"2026-10-01"})))["data"][-3:])
+json.dump(out,open("probe.json","w"),ensure_ascii=False,indent=1)
