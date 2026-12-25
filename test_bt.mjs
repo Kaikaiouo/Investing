@@ -87,3 +87,8 @@ test('亂數股票上，被判定「過去有效」的比例要很低', () => {
     for (const k of ['above', 'high', 'under']) { const R = bt.run(make(c), { buy: [{ ...bt.fresh(k), n: 20 }], sell: [{ k: 'days', n: 20 }] }, NO); if (R && R.n >= 10) { all++; good += bt.verdict(R) === 'good'; } } }
   assert.ok(all > 100); assert.ok(good / all < .06, `${good}/${all}`);
 });
+
+test('賣出條件要買進後才成立：買的時候本來就在均線下面，不算跌破', () => {
+  const c = [...Array(30).fill(100), 70, 71, 72, 73, 74, 75, 95, 120, 125, 80, 80, ...Array(30).fill(80)], S = make(c), P = bt.plan(S, [{ k: 'below', n: 20 }]), t = bt.trade(S, 32, P, bt.locks(S), NO);
+  assert.equal(bt.on(S, { k: 'below', n: 20 })[33], 1); assert.equal(t.x, 40); assert.equal(c[39], 80); // 37 天才站上，39 天收盤跌破，40 天開盤賣
+});

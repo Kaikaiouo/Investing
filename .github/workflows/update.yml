@@ -8,7 +8,7 @@ on:
   workflow_dispatch: # 也可以手動執行
   push: # 改了程式或追蹤清單就重跑一次
     branches: [main]
-    paths: [update.py, test_update.py, chips.py, test_chips.py, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
+    paths: [update.py, test_update.py, chips.py, test_chips.py, macro.py, test_macro.py, data/happen.json, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
 permissions:
   contents: write
 concurrency: update
@@ -21,8 +21,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m unittest
-      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs
+      - run: python -m unittest test_update test_chips
+      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs
       - run: python update.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -33,6 +33,31 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data
           git diff --cached --quiet || (git commit -m "行情更新 $(date -u +%F)" && for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1)
+
+  # 大盤位階、國際比較、利率匯率、消息反應，還有回測要用的大盤歷史
+  macro:
+    needs: update
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy xlrd
+      - run: python -m unittest test_macro
+      - run: python macro.py
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+      - name: 存檔
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/macro.json data/macro-hist.json data/env.json data/valuation.json
+          git diff --cached --quiet || (git commit -m "大盤更新 $(date -u +%F)" && for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1)
 
   # 籌碼另外跑，壞掉也不影響行情。平常幾分鐘；改了程式那次會一路往回補歷史
   chips:

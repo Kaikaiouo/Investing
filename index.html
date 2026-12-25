@@ -18,7 +18,7 @@
 <script>
 // GitHub Pages 會讓瀏覽器把檔案留十分鐘。每次打開先問有沒有新版，改版後才不會看到舊畫面。
 (async () => {
-  const files = ['style.css', 'config.js', 'core.js', 'fut.js', 'vendor/preact-htm.js', 'ui.js', 'app.js'];
+  const files = ['style.css', 'config.js', 'core.js', 'fut.js', 'vendor/preact-htm.js', 'ui.js', 'bt.js', 'history.js', 'test.js', 'market.js', 'app.js'];
   const wait = new Promise(r => setTimeout(r, 4000));
   await Promise.race([wait, Promise.all(files.map(f => fetch(f, { cache: 'no-cache' }).then(r => r.arrayBuffer()).catch(() => {})))]);
   const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'style.css' });

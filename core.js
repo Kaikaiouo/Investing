@@ -197,7 +197,7 @@ export function search(all, q, max = 8) {
   return out.sort((x, y) => x[0] - y[0]).slice(0, max).map(x => x[1]);
 }
 
-export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null };
+export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null, plays: [] };
 
 /** 讀備份或瀏覽器裡的紀錄。格式不對就丟錯，不要默默吃掉。 */
 export function restore(o) {
@@ -209,6 +209,7 @@ export function restore(o) {
   if (!Array.isArray(s.futs)) s.futs = [];
   for (const f of s.futs) if (typeof f.k !== 'string' || !/^\d{6}$/.test(f.m) || ![1, -1].includes(f.d) || !(f.n > 0) || !(f.e > 0) || !ok(f.stop) || (f.exit && !ok(f.exit.res))) throw new Error('備份檔裡有看不懂的期貨紀錄');
   if (!ok(s.futCash)) s.futCash = null;
+  s.plays = Array.isArray(s.plays) ? s.plays.filter(p => p && typeof p.code === 'string' && [p.buy, p.sell].every(l => Array.isArray(l) && l.every(v => v && typeof v.k === 'string')) && p.stat) : [];
   if (!Array.isArray(s.stars)) s.stars = [];
   if (!s.px || typeof s.px !== 'object') s.px = {};
   return s;

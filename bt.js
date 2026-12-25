@@ -46,47 +46,56 @@ export function kd(S) {
 const back = (a, n) => a.map((v, i) => i >= n ? v / a[i - n] - 1 : NaN); // 和 n 天前比
 
 const f2 = v => v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 100 ? v.toFixed(1) : v.toFixed(2);
-const pc = (v, d = 1) => (Math.abs(v) * 100).toFixed(d) + '%';
-const cmp = (v, w, up) => `收盤 ${f2(v)}，要${up ? '高於' : '低於'} ${f2(w)}`;
-const LN = Object.keys(LINES).map(Number), PCT = [5, 10, 15, 20, 30, 40, 50];
+const pc = v => (Math.abs(v) * 100).toFixed(1) + '%', side = v => `${v > 0 ? '高' : '低'} ${pc(v)}`;
+const LN = Object.keys(LINES).map(Number), PCT = [5, 10, 15, 20, 30, 40, 50], DAYS = [1, 2, 3, 5, 8, 10];
+const over = (a, n) => { const m = sma(a, n); return a.map((v, i) => v / m[i] - 1); };
+const against = (a, b) => a.map((v, i) => v / b[i] - 1);
+const line = (S, p) => `收盤 ${f2(S.c.at(-1))}，${LINES[p.n]} ${f2(sma(S.c, p.n).at(-1))}`;
+const KD = S => { const [K, D] = kd(S); return `K ${K.at(-1).toFixed(0)}，D ${D.at(-1).toFixed(0)}`; };
+const runs = v => !v ? '現在沒有連續買賣' : `現在連${v > 0 ? '買' : '賣'} ${Math.abs(v)} 天`;
+const part = v => v < 0 ? '現在是賣超' : `現在 ${pc(v)}`;
+const won = (v, p) => `這 ${p.n} 天${v > 0 ? '貶值' : '升值'} ${pc(v)}`;
 
-// 每個條件：g 分類、t 名稱、p 可調的數字 [名稱, 選項, 預設, 單位]、val 每天的數值、ok 怎樣算成立、now 今天差多少
+// 每個條件：g 分類、t 名稱、p 可調的數字 [代號, 選項, 預設]、w 造句（代號會換成數字）、val 每天的數值、ok 怎樣算成立、now 今天的狀況
 export const COND = {
-  above: { g: '線', t: '收盤站上均線', p: [['n', LN, 60]], say: p => `收盤站上${LINES[p.n]}`, val: (S, p) => { const m = sma(S.c, p.n); return S.c.map((v, i) => v / m[i] - 1); }, ok: v => v > 0, now: (v, p, S) => cmp(S.c.at(-1), sma(S.c, p.n).at(-1), 1) },
-  below: { g: '線', t: '收盤跌破均線', p: [['n', LN, 60]], say: p => `收盤跌破${LINES[p.n]}`, val: (S, p) => { const m = sma(S.c, p.n); return S.c.map((v, i) => v / m[i] - 1); }, ok: v => v < 0, now: (v, p, S) => cmp(S.c.at(-1), sma(S.c, p.n).at(-1), 0) },
-  cross: { g: '線', t: '短均線在長均線上面', p: [['a', [5, 10, 20, 60], 20], ['b', [20, 60, 120, 240], 60]], say: p => `${LINES[p.a]}升到${LINES[p.b]}上面`, val: (S, p) => { const a = sma(S.c, p.a), b = sma(S.c, p.b); return a.map((v, i) => v / b[i] - 1); }, ok: v => v > 0, now: v => `現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  dead: { g: '線', t: '短均線在長均線下面', p: [['a', [5, 10, 20, 60], 20], ['b', [20, 60, 120, 240], 60]], say: p => `${LINES[p.a]}掉到${LINES[p.b]}下面`, val: (S, p) => { const a = sma(S.c, p.a), b = sma(S.c, p.b); return a.map((v, i) => v / b[i] - 1); }, ok: v => v < 0, now: v => `現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  high: { g: '線', t: '收盤創新高', p: [['n', [20, 60, 120, 240], 60, '天']], say: p => `收盤創 ${p.n} 天新高`, val: (S, p) => { const m = edge(S.c, p.n, true); return S.c.map((v, i) => v / m[i] - 1); }, ok: v => v >= 0, now: (v, p, S) => cmp(S.c.at(-1), edge(S.c, p.n, true).at(-1), 1) },
-  low: { g: '線', t: '收盤創新低', p: [['n', [20, 60, 120, 240], 20, '天']], say: p => `收盤創 ${p.n} 天新低`, val: (S, p) => { const m = edge(S.c, p.n, false); return S.c.map((v, i) => v / m[i] - 1); }, ok: v => v <= 0, now: (v, p, S) => cmp(S.c.at(-1), edge(S.c, p.n, false).at(-1), 0) },
-  drop: { g: '線', t: '從一年高點跌下來', p: [['x', PCT, 20, '%']], say: p => `從一年高點跌了 ${p.x}% 以上`, val: S => { const m = edge(S.c, 240, true); return S.c.map((v, i) => v / m[i] - 1); }, ok: (v, p) => v <= -p.x / 100, now: v => `現在離高點 ${pc(v)}` },
-  over: { g: '線', t: '比均線高太多', p: [['n', LN, 20], ['x', PCT, 15, '%']], say: p => `收盤比${LINES[p.n]}高 ${p.x}% 以上`, val: (S, p) => { const m = sma(S.c, p.n); return S.c.map((v, i) => v / m[i] - 1); }, ok: (v, p) => v >= p.x / 100, now: v => `現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  under: { g: '線', t: '比均線低很多', p: [['n', LN, 20], ['x', PCT, 10, '%']], say: p => `收盤比${LINES[p.n]}低 ${p.x}% 以上`, val: (S, p) => { const m = sma(S.c, p.n); return S.c.map((v, i) => v / m[i] - 1); }, ok: (v, p) => v <= -p.x / 100, now: v => `現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  kdup: { g: '線', t: 'KD 低檔交叉向上', p: [['x', [20, 30, 50], 30]], say: p => `KD 在 ${p.x} 以下交叉向上`, val: (S, p) => { const [K, D] = kd(S); return K.map((k, i) => bad(k) ? NaN : D[i] <= p.x ? k - D[i] : -99); }, ok: v => v > 0, now: (v, p, S) => { const [K, D] = kd(S); return `K ${K.at(-1).toFixed(0)}，D ${D.at(-1).toFixed(0)}`; } },
-  kddn: { g: '線', t: 'KD 高檔交叉向下', p: [['x', [50, 70, 80], 70]], say: p => `KD 在 ${p.x} 以上交叉向下`, val: (S, p) => { const [K, D] = kd(S); return K.map((k, i) => bad(k) ? NaN : D[i] >= p.x ? k - D[i] : 99); }, ok: v => v < 0, now: (v, p, S) => { const [K, D] = kd(S); return `K ${K.at(-1).toFixed(0)}，D ${D.at(-1).toFixed(0)}`; } },
-  fbuy: { g: '籌碼', t: '外資連續買超', p: [['n', [1, 2, 3, 5, 8, 10], 3, '天']], say: p => `外資連買 ${p.n} 天`, val: S => streak(S.f), ok: (v, p) => v >= p.n, now: v => run_(v) },
-  fsell: { g: '籌碼', t: '外資連續賣超', p: [['n', [1, 2, 3, 5, 8, 10], 3, '天']], say: p => `外資連賣 ${p.n} 天`, val: S => streak(S.f), ok: (v, p) => v <= -p.n, now: v => run_(v) },
-  tbuy: { g: '籌碼', t: '投信連續買超', p: [['n', [1, 2, 3, 5, 8, 10], 3, '天']], say: p => `投信連買 ${p.n} 天`, val: S => streak(S.t), ok: (v, p) => v >= p.n, now: v => run_(v) },
-  tsell: { g: '籌碼', t: '投信連續賣超', p: [['n', [1, 2, 3, 5, 8, 10], 3, '天']], say: p => `投信連賣 ${p.n} 天`, val: S => streak(S.t), ok: (v, p) => v <= -p.n, now: v => run_(v) },
-  fbig: { g: '籌碼', t: '外資大買', p: [['x', [5, 10, 15, 20], 10, '%']], say: p => `外資 5 天買超佔成交量 ${p.x}% 以上`, val: S => share(S.f, S.v), ok: (v, p) => v >= p.x / 100, now: v => `現在${v < 0 ? '是賣超，佔' : '佔'} ${pc(v)}` },
-  tbig: { g: '籌碼', t: '投信大買', p: [['x', [1, 2, 3, 5, 10], 3, '%']], say: p => `投信 5 天買超佔成交量 ${p.x}% 以上`, val: S => share(S.t, S.v), ok: (v, p) => v >= p.x / 100, now: v => `現在${v < 0 ? '是賣超，佔' : '佔'} ${pc(v)}` },
-  twdup: { g: '匯率和大盤', t: '台幣升值', p: [['n', [5, 20, 60], 20, '天'], ['x', [0, 1, 2, 3], 1, '%']], say: p => `台幣比 ${p.n} 天前升值${p.x ? ` ${p.x}% 以上` : ''}`, val: (S, p) => back(S.fx, p.n), ok: (v, p) => p.x ? v <= -p.x / 100 : v < 0, now: (v, p) => `這 ${p.n} 天${v > 0 ? '貶' : '升'} ${pc(v)}` },
-  twddn: { g: '匯率和大盤', t: '台幣貶值', p: [['n', [5, 20, 60], 20, '天'], ['x', [0, 1, 2, 3], 1, '%']], say: p => `台幣比 ${p.n} 天前貶值${p.x ? ` ${p.x}% 以上` : ''}`, val: (S, p) => back(S.fx, p.n), ok: (v, p) => p.x ? v >= p.x / 100 : v > 0, now: (v, p) => `這 ${p.n} 天${v > 0 ? '貶' : '升'} ${pc(v)}` },
-  ixup: { g: '匯率和大盤', t: '大盤在均線上面', p: [['n', LN, 60]], say: p => `大盤在${LINES[p.n]}上面`, val: (S, p) => { const m = sma(S.ix, p.n); return S.ix.map((v, i) => v / m[i] - 1); }, ok: v => v > 0, now: v => `大盤現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  ixdn: { g: '匯率和大盤', t: '大盤在均線下面', p: [['n', LN, 60]], say: p => `大盤在${LINES[p.n]}下面`, val: (S, p) => { const m = sma(S.ix, p.n); return S.ix.map((v, i) => v / m[i] - 1); }, ok: v => v < 0, now: v => `大盤現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  vxup: { g: '匯率和大盤', t: 'VIX 恐慌指數偏高', p: [['x', [20, 25, 30, 40], 25]], say: p => `VIX 在 ${p.x} 以上`, val: S => S.vx, ok: (v, p) => v >= p.x, now: v => `現在 ${v.toFixed(1)}` },
-  vxdn: { g: '匯率和大盤', t: 'VIX 恐慌指數偏低', p: [['x', [15, 20, 25, 30], 20]], say: p => `VIX 在 ${p.x} 以下`, val: S => S.vx, ok: (v, p) => v <= p.x, now: v => `現在 ${v.toFixed(1)}` },
-  sxup: { g: '匯率和大盤', t: '費半在均線上面', p: [['n', LN, 60]], say: p => `費半在${LINES[p.n]}上面`, val: (S, p) => { const m = sma(S.sx, p.n); return S.sx.map((v, i) => v / m[i] - 1); }, ok: v => v > 0, now: v => `費半現在${v > 0 ? '高' : '低'} ${pc(v)}` },
-  sxdn: { g: '匯率和大盤', t: '費半在均線下面', p: [['n', LN, 60]], say: p => `費半在${LINES[p.n]}下面`, val: (S, p) => { const m = sma(S.sx, p.n); return S.sx.map((v, i) => v / m[i] - 1); }, ok: v => v < 0, now: v => `費半現在${v > 0 ? '高' : '低'} ${pc(v)}` }
+  above: { g: '線', t: '收盤站上均線', p: [['n', LN, 60]], w: ['收盤站上', 'n'], val: (S, p) => over(S.c, p.n), ok: v => v > 0, now: (v, p, S) => line(S, p) },
+  below: { g: '線', t: '收盤跌破均線', p: [['n', LN, 60]], w: ['收盤跌破', 'n'], val: (S, p) => over(S.c, p.n), ok: v => v < 0, now: (v, p, S) => line(S, p) },
+  cross: { g: '線', t: '短均線在長均線上面', p: [['a', [5, 10, 20, 60], 20], ['b', [20, 60, 120, 240], 60]], w: ['a', '在', 'b', '上面'], val: (S, p) => against(sma(S.c, p.a), sma(S.c, p.b)), ok: v => v > 0, now: v => `現在${side(v)}` },
+  dead: { g: '線', t: '短均線在長均線下面', p: [['a', [5, 10, 20, 60], 20], ['b', [20, 60, 120, 240], 60]], w: ['a', '在', 'b', '下面'], val: (S, p) => against(sma(S.c, p.a), sma(S.c, p.b)), ok: v => v < 0, now: v => `現在${side(v)}` },
+  high: { g: '線', t: '收盤創新高', p: [['n', [20, 60, 120, 240], 60]], w: ['收盤創', 'n', '天新高'], val: (S, p) => against(S.c, edge(S.c, p.n, true)), ok: v => v >= 0, now: v => v >= 0 ? '現在就是最高' : `離最高還差 ${pc(v)}` },
+  low: { g: '線', t: '收盤創新低', p: [['n', [20, 60, 120, 240], 20]], w: ['收盤創', 'n', '天新低'], val: (S, p) => against(S.c, edge(S.c, p.n, false)), ok: v => v <= 0, now: v => v <= 0 ? '現在就是最低' : `比最低高 ${pc(v)}` },
+  drop: { g: '線', t: '從一年高點跌下來', p: [['x', PCT, 20]], w: ['從一年高點跌了', 'x', '% 以上'], val: S => against(S.c, edge(S.c, 240, true)), ok: (v, p) => v <= -p.x / 100, now: v => `現在離高點 ${pc(v)}` },
+  over: { g: '線', t: '比均線高太多', p: [['n', LN, 20], ['x', PCT, 15]], w: ['收盤比', 'n', '高', 'x', '% 以上'], val: (S, p) => over(S.c, p.n), ok: (v, p) => v >= p.x / 100, now: v => `現在${side(v)}` },
+  under: { g: '線', t: '比均線低很多', p: [['n', LN, 20], ['x', PCT, 10]], w: ['收盤比', 'n', '低', 'x', '% 以上'], val: (S, p) => over(S.c, p.n), ok: (v, p) => v <= -p.x / 100, now: v => `現在${side(v)}` },
+  kdup: { g: '線', t: 'KD 低檔交叉向上', p: [['x', [20, 30, 50], 30]], w: ['KD 在', 'x', '以下交叉向上'], val: (S, p) => { const [K, D] = kd(S); return K.map((k, i) => bad(k) ? NaN : D[i] <= p.x ? k - D[i] : -99); }, ok: v => v > 0, now: (v, p, S) => KD(S) },
+  kddn: { g: '線', t: 'KD 高檔交叉向下', p: [['x', [50, 70, 80], 70]], w: ['KD 在', 'x', '以上交叉向下'], val: (S, p) => { const [K, D] = kd(S); return K.map((k, i) => bad(k) ? NaN : D[i] >= p.x ? k - D[i] : 99); }, ok: v => v < 0, now: (v, p, S) => KD(S) },
+  fbuy: { g: '籌碼', t: '外資連續買超', p: [['n', DAYS, 3]], w: ['外資連買', 'n', '天'], val: S => streak(S.f), ok: (v, p) => v >= p.n, now: runs },
+  fsell: { g: '籌碼', t: '外資連續賣超', p: [['n', DAYS, 3]], w: ['外資連賣', 'n', '天'], val: S => streak(S.f), ok: (v, p) => v <= -p.n, now: runs },
+  tbuy: { g: '籌碼', t: '投信連續買超', p: [['n', DAYS, 3]], w: ['投信連買', 'n', '天'], val: S => streak(S.t), ok: (v, p) => v >= p.n, now: runs },
+  tsell: { g: '籌碼', t: '投信連續賣超', p: [['n', DAYS, 3]], w: ['投信連賣', 'n', '天'], val: S => streak(S.t), ok: (v, p) => v <= -p.n, now: runs },
+  fbig: { g: '籌碼', t: '外資大買', p: [['x', [5, 10, 15, 20], 10]], w: ['外資 5 天買超佔成交量', 'x', '% 以上'], val: S => share(S.f, S.v), ok: (v, p) => v >= p.x / 100, now: part },
+  tbig: { g: '籌碼', t: '投信大買', p: [['x', [1, 2, 3, 5, 10], 3]], w: ['投信 5 天買超佔成交量', 'x', '% 以上'], val: S => share(S.t, S.v), ok: (v, p) => v >= p.x / 100, now: part },
+  twdup: { g: '匯率和大盤', t: '台幣升值', p: [['n', [5, 20, 60], 20], ['x', [.5, 1, 2, 3], 1]], w: ['台幣比', 'n', '天前升值', 'x', '% 以上'], val: (S, p) => back(S.fx, p.n), ok: (v, p) => v <= -p.x / 100, now: won },
+  twddn: { g: '匯率和大盤', t: '台幣貶值', p: [['n', [5, 20, 60], 20], ['x', [.5, 1, 2, 3], 1]], w: ['台幣比', 'n', '天前貶值', 'x', '% 以上'], val: (S, p) => back(S.fx, p.n), ok: (v, p) => v >= p.x / 100, now: won },
+  ixup: { g: '匯率和大盤', t: '大盤在均線上面', p: [['n', LN, 60]], w: ['大盤在', 'n', '上面'], val: (S, p) => over(S.ix, p.n), ok: v => v > 0, now: v => `大盤現在${side(v)}` },
+  ixdn: { g: '匯率和大盤', t: '大盤在均線下面', p: [['n', LN, 60]], w: ['大盤在', 'n', '下面'], val: (S, p) => over(S.ix, p.n), ok: v => v < 0, now: v => `大盤現在${side(v)}` },
+  vxup: { g: '匯率和大盤', t: 'VIX 恐慌指數偏高', p: [['x', [20, 25, 30, 40], 25]], w: ['VIX 在', 'x', '以上'], val: S => S.vx, ok: (v, p) => v >= p.x, now: v => `現在 ${v.toFixed(1)}` },
+  vxdn: { g: '匯率和大盤', t: 'VIX 恐慌指數偏低', p: [['x', [15, 20, 25, 30], 20]], w: ['VIX 在', 'x', '以下'], val: S => S.vx, ok: (v, p) => v <= p.x, now: v => `現在 ${v.toFixed(1)}` },
+  sxup: { g: '匯率和大盤', t: '費半在均線上面', p: [['n', LN, 60]], w: ['費半在', 'n', '上面'], val: (S, p) => over(S.sx, p.n), ok: v => v > 0, now: v => `費半現在${side(v)}` },
+  sxdn: { g: '匯率和大盤', t: '費半在均線下面', p: [['n', LN, 60]], w: ['費半在', 'n', '下面'], val: (S, p) => over(S.sx, p.n), ok: v => v < 0, now: v => `費半現在${side(v)}` }
 };
-const run_ = v => bad(v) ? '今天的還沒公布' : !v ? '現在沒有連續買賣' : `現在連${v > 0 ? '買' : '賣'} ${Math.abs(v)} 天`;
 // 只有賣出才有的規則
 export const EXIT = {
-  stop: { t: '停損', p: [['x', [3, 5, 7, 8, 10, 12, 15, 20], 8, '%']], say: p => `比買價跌 ${p.x}%，盤中碰到就賣` },
-  take: { t: '停利', p: [['x', [5, 10, 15, 20, 30, 50, 100], 20, '%']], say: p => `比買價漲 ${p.x}%，盤中碰到就賣` },
-  trail: { t: '移動停利', p: [['x', [5, 8, 10, 15, 20, 25], 10, '%']], say: p => `從買進後最高的收盤價回落 ${p.x}%` },
-  days: { t: '抱滿天數', p: [['n', [5, 10, 20, 40, 60, 120, 240], 60, '天']], say: p => `抱滿 ${p.n} 個交易日` }
+  stop: { t: '停損', p: [['x', [3, 5, 7, 8, 10, 12, 15, 20], 8]], w: ['比買價跌', 'x', '% 就停損'] },
+  take: { t: '停利', p: [['x', [5, 10, 15, 20, 30, 50, 100], 20]], w: ['比買價漲', 'x', '% 就停利'] },
+  trail: { t: '移動停利', p: [['x', [5, 8, 10, 15, 20, 25], 10]], w: ['從買進後最高的收盤價回落', 'x', '%'] },
+  days: { t: '抱滿天數', p: [['n', [5, 10, 20, 40, 60, 120, 240], 60]], w: ['抱滿', 'n', '個交易日'] }
 };
-export const sayOf = c => (COND[c.k] || EXIT[c.k]).say(c);
+/** 選項顯示的字：均線用名稱，其他是數字 */
+export const label = (c, k) => /above|below|cross|dead|over|under|ix|sx/.test(c.k) && k !== 'x' ? LINES[c[k]] : String(c[k]);
+export const words = c => { const { w, p } = COND[c.k] || EXIT[c.k], ks = p.map(x => x[0]); return w.map(t => ks.includes(t) ? { k: t } : t); };
+/** 整句話。數字和中文之間空一格。 */
+export const sayOf = c => words(c).map(t => t.k ? label(c, t.k) : t).reduce((a, t) => a + (/[0-9A-Z]$/.test(a) && /^[^0-9A-Z%（]/.test(t) || /[^0-9A-Z）]$/.test(a) && /^[0-9]/.test(t) ? ' ' : '') + t, '');
 export const fresh = k => Object.fromEntries([['k', k], ...(COND[k] || EXIT[k]).p.map(([n, , v]) => [n, v])]);
 
 /** 每天成立沒有：1 成立、0 沒有、-1 還不知道（資料不夠或還沒公布） */
@@ -129,7 +138,7 @@ export function trade(S, e, P, lock, cost) {
     if (wait) continue;
     if (P.trail && S.c[k] <= top * (1 - P.trail / 100)) wait = 'trail';
     else if (P.days && k - e + 1 >= P.days) wait = 'days';
-    else for (let j = 0; j < P.on.length; j++) if (P.on[j][k] === 1) { wait = 'c' + j; break; }
+    else for (let j = 0; j < P.on.length; j++) if (P.on[j][k] === 1 && P.on[j][k - 1] === 0) { wait = 'c' + j; break; } // 買進後才成立的才算。買的時候本來就在季線下面，不算「跌破」
   }
   if (x < 0) { x = n - 1; ps = S.c[x]; why = 'open'; }
   if (ps < low) low = ps;
@@ -153,6 +162,7 @@ export function ready(S, buy) {
 /**
  * 跑一次回測。rule {buy: [條件，全部成立], sell: [條件，任一成立]}，cost {buy, sell} 是買賣各要付的比例，since 只算這天以後。
  * 進場是「全部條件成立的第一天」的隔天開盤；手上有這檔時不重複買。
+ * 賣出條件要在買進以後才從不成立變成成立。
  */
 export function run(S, rule, cost, since = '') {
   const n = S.d.length, { a, from: f0 } = ready(S, rule.buy); let from = f0;

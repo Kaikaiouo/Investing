@@ -1,6 +1,8 @@
 import { NAME, DATA_URL, CHIP_URL, RULES } from './config.js';
 import * as core from './core.js';
 import * as fut from './fut.js';
+import { Test } from './test.js';
+import { Market, News } from './market.js';
 import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, useKept, Chips, json } from './ui.js';
 
 const KEY = 'invest.v1';
@@ -47,9 +49,9 @@ function load() {
 }
 // 下方四個分頁，每個裡面再分子分頁。網址沿用原本的，舊的書籤還能用。
 const TABS = [
-  ['today', '今日', [['today', '']], 'M4 20V11M9 20V6M14 20v-6M19 20V9'],
+  ['today', '今日', [['today', '大盤'], ['news', '消息'], ['map', '個股分布']], 'M4 20V11M9 20V6M14 20v-6M19 20V9'],
   ['cat', '選股', [['cat', ''], ['stock', '']], 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L20.5 20.5'],
-  ['calc', '試算', [['calc', '股票'], ['fut', '期貨']], 'M6 3.5h12v17H6zM9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
+  ['test', '試算', [['test', '回測'], ['calc', '股票'], ['fut', '期貨']], 'M6 3.5h12v17H6zM9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
   ['hold', '我的', [['hold', '股票'], ['myfut', '期貨'], ['log', '紀錄與備份']], 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6']
 ];
 const VIEWS = TABS.flatMap(t => t[2].map(v => v[0]));
@@ -87,10 +89,11 @@ function App() {
   const logs = st.logs.map(l => core.adjust(l, evs[l.code], newest.tw)), sum = core.summary({ ...st, logs }, price, rate, c => core.groupOf(all[c]), mrate, today());
   const acct = core.account(sum.open, sum.val, line);
   const code = r.code || last.current;
-  const x = { dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
+  const x = { all, go, newest, dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
+  x.mine = html`<${Mine} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
   const tab = TABS.find(t => t[2].some(v => v[0] === r.v)), fc = futAcct(st);
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
-  const [title, sub, body] = { today: Today, cat: Cat, stock: Stock, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
+  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
   const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, bad = Object.keys(mkt.errors || {});
   return html`<div class="app">
@@ -123,6 +126,10 @@ function Sources() {
     ['期貨保證金、結算價', '期交所', md(futs.date), '官方最低標準，期貨商可能收更多'],
     ['美股收盤', 'FinMind', Object.entries(us).sort().slice(-2).map(([d, n]) => `${md(d)} ${f0(n)} 檔`).join('，'), '第三方整理，不是交易所直接提供'],
     ['美元匯率', 'FinMind', md(mkt.fx && mkt.fx.date), '第三方整理的銀行牌價，換匯以你的銀行為準'],
+    ['回測的歷史股價和籌碼', 'FinMind，除權息用交易所公布的', '每次現查', '第三方整理。抽查過，和交易所的收盤一致。籌碼從 2012 年 5 月開始'],
+    ['大盤估值', '證交所每月公布', '每月', '官方。月中是照指數漲跌推算的'],
+    ['國外指數、利率、油價', 'FinMind', '每天', '第三方整理。外國市場用美國掛牌的 ETF 代表'],
+    ['消息和行事曆', '各國央行、中央社等', '', '人工挑選，附原始連結。有沒有反應是公式算的'],
     ['題材分類', '人工整理', '', '不是官方資料，可能有錯'],
     ['融資融券規定', '金管會、證交所公告', md(RULES.checked) + ' 查證', '暫時措施隨時可能改']];
   return html`<details><summary>資料從哪裡來，準不準</summary><div class="tbl"><table class="src"><thead><tr><th scope="col">資料</th><th scope="col">來源</th><th scope="col">到哪一天</th><th scope="col">說明</th></tr></thead><tbody>${rows.map(r => html`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(v => html`<td>${v}</td>`)}</tr>`)}</tbody></table></div></details>`;
@@ -130,7 +137,7 @@ function Sources() {
 
 function Find({ view }) {
   const [q, setQ] = useState(''), hits = core.search(all, q);
-  const open = a => { setQ(''); go(view === 'calc' ? 'calc' : 'stock', a.code); };
+  const open = a => { setQ(''); go(view === 'calc' || view === 'test' ? view : 'stock', a.code); };
   return html`<div class="find" onKeyDown=${e => e.key === 'Escape' && setQ('')}>
     <input id="find" type="search" aria-label="找股票或 ETF" placeholder="找台股、美股或 ETF" autocomplete="off" value=${q} onInput=${e => setQ(e.target.value)} onKeyDown=${e => e.key === 'Enter' && hits[0] && open(hits[0])} />
     ${q.trim() && html`<div class="hits">${hits.map(a => html`<button type="button" onClick=${() => open(a)}><span><b>${a.code}</b> ${a.name}</span><small>${a.us ? '美股 ' : ''}${a.g}</small></button>`)}
@@ -169,7 +176,7 @@ const ym = v => +v.slice(5) + ' 月';
 const mark = q => { const t = !q ? '' : q.p ? '處置' : q.w && q.w.k === 1 ? '快處置' : q.flag || ''; return t ? html` <span class="oc">${t}</span>` : ''; };
 const FROM = -30, TO = 70;
 
-function Today(x) { return ['今日', '', html`<${Board} x=${x} />`]; }
+function Today(x) { return ['個股分布', '', html`<${Board} x=${x} />`]; }
 /** 當天全市場漲跌家數 */
 function Breadth({ list, day }) {
   const d = list.map(a => quote(a.code).d1).filter(v => v != null), up = d.filter(v => v > 0).length, dn = d.filter(v => v < 0).length, flat = d.length - up - dn;
@@ -193,7 +200,7 @@ function Board({ x }) {
     <${Breadth} list=${field} day=${md(us ? newest.us : mkt.date)} />
     <div class="board"><${Field} list=${field} lit=${inPool(f)} jaw=${jaw} setJaw=${setJaw} dark=${x.dark} key=${us} /></div>
     <${Chips} big label="篩選" on=${f} pick=${setF} items=${items} />
-    <div class="cols" style="margin-top:34px"><${Rulers} x=${x} pool=${pool} f=${f} label=${label} jaw=${jaw} m=${m} key=${f} /><${Aside} x=${x} /></div>`;
+    <div class="cols" style="margin-top:34px"><${Rulers} x=${x} pool=${pool} f=${f} label=${label} jaw=${jaw} m=${m} key=${f} /></div>`;
 }
 
 /** 全市場量尺：一點是一檔，橫軸是離月線多遠。貼著尺的大點是你選的類別，當天漲是紅、跌是綠。 */
@@ -261,18 +268,23 @@ function Rulers({ x, pool, f, label, jaw, m }) {
     <p class="s" style="margin-top:14px">${f === 'jail' ? '這裡是處置中，以及再被列一次注意就可能處置的股票。' : f === 'thin' ? '這裡是離月線超過兩成，或 20 天漲超過三成，但最近一個月營收比去年同月少的股票。單月營收常有起伏，請到個股頁看今年累計。' : '顏色最重的長條，是已經超過游標的股票。離月線越遠，回檔時跌得可能越深。'}</p></section>`;
 }
 
-function Aside({ x }) {
+/** 今日頁右邊：持股的提醒，和還能再買多少 */
+function Mine({ x }) {
   const ch = useChip(x.sum.open.length ? 'chips.json' : null);
-  const top = x.sum.top, mine = new Set([...x.sum.open.map(l => l.code), ...x.st.stars]);
-  const said = Object.entries(news.items || {}).filter(([c]) => all[c] && (mine.has(c) || all[c].themes.length)).flatMap(([c, v]) => v.map(n => [c, ...n])).sort((a, b) => mine.has(b[0]) - mine.has(a[0]) || (b[1] + b[2]).localeCompare(a[1] + a[2])).slice(0, 6);
-  return html`<aside class="side"><h2>跟你持股有關的事</h2><div class="edge">
+  const top = x.sum.top;
+  return html`<div style="margin-top:34px"><h2>跟你持股有關的事</h2><div class="edge">
     ${x.acct && x.acct.called && html`<a class="row" href="#hold"><b class="oc">整戶維持率 ${p0(x.acct.ratio)}，低於追繳線 ${p0(x.line)}</b><br />請馬上和券商確認要補多少。</a>`}
     ${x.sum.open.map(l => { const p = x.price(l.code) || l.cost, q = quote(l.code), a = all[l.code], hit = hitStop(l, p), out = l.kind === 's' ? '回補價' : '賣出價'; return html`<button type="button" class="row" onClick=${() => go('stock', l.code)}><b>${a ? a.name : l.code}</b>${l.kind ? html` <small>${core.KIND[l.kind]}</small>` : ''} ${q && q.d1 != null && html`<${Pill} v=${q.d1} />`}<br />${hit ? html`<span class="oc">已經${l.kind === 's' ? '漲' : '跌'}到你設的${out} ${money(a, l.stop)}。</span>` : `離你設的${out}還有 ${p1(Math.abs(1 - l.stop / p))}。`}${warnOf(l, q)}${ch && ['f', 't'].map(k => { const c = chipOf(ch.tw[l.code], k); return c && Math.abs(c.run) >= 3 ? `${WHO[k]}${runOf(c)}。` : ''; })}</button>`; })}
     <${FutNote} x=${x} />
     ${!x.sum.open.length && html`<p style="padding:14px 0">還沒有持股。先到「試算」看可以買幾股，或在「我的」加入你已經有的。</p>`}</div>
     <div class="wash" style="margin-top:26px;padding:20px 22px"><div>${top ? top[0] + '還能再買' : '單一題材最多買'}</div><div style="font-size:36px;line-height:1.3"><b>${f0(Math.max(0, Math.min(top ? x.sum.room(top[0]) : x.sum.cap, x.sum.cash)))}</b> 元</div><div class="s">${top ? `目前佔總資產 ${p1(top[1] / x.sum.total)}，` : ''}你設的上限是 ${x.st.limit}%${x.sum.cash < (top ? x.sum.room(top[0]) : x.sum.cap) ? `，但現金只剩 ${f0(Math.max(0, x.sum.cash))} 元` : ''}</div></div>
-    ${said.length > 0 && html`<h2 style="margin-top:34px">公司自己的公告</h2><div class="edge">${said.map(([c, d, t, s, why]) => html`<button type="button" class="row" onClick=${() => go('stock', c)}><b>${all[c].name}</b> <small>${md(d)} ${t}</small>${why != null && html` <span class="tag">回應媒體</span>`}<br />${s}</button>`)}</div><p class="s" style="margin-top:10px">持有和關注的排前面，其他是題材股。</p>`}
-  </aside>`;
+  </div>`;
+}
+/** 持有、關注和題材股的重大訊息 */
+function Notices({ x }) {
+  const mine = new Set([...x.sum.open.map(l => l.code), ...x.st.stars]);
+  const said = Object.entries(news.items || {}).filter(([c]) => all[c] && (mine.has(c) || all[c].themes.length)).flatMap(([c, v]) => v.map(n => [c, ...n])).sort((a, b) => mine.has(b[0]) - mine.has(a[0]) || (b[1] + b[2]).localeCompare(a[1] + a[2])).slice(0, 10);
+  return said.length > 0 && html`<h2 style="margin-top:34px">公司自己的公告</h2><div class="edge">${said.map(([c, d, t, s, why]) => html`<button type="button" class="row" onClick=${() => go('stock', c)}><b>${all[c].name}</b> <small>${md(d)} ${t}</small>${why != null && html` <span class="tag">回應媒體</span>`}<br />${s}</button>`)}</div><p class="s" style="margin-top:10px">持有和關注的排前面，其他是題材股。</p>`;
 }
 const hitStop = (l, p) => l.kind === 's' ? p >= l.stop : p <= l.stop;
 /** 持股旁邊的提醒：處置、快處置、停止融券 */

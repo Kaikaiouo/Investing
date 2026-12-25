@@ -1,6 +1,6 @@
 // 每一頁共用的格式和小元件
-import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.js';
-export { html, render, useState, useEffect, useRef };
+import { html, render, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
+export { html, render, useState, useEffect, useRef, useMemo };
 
 export const f0 = n => (Math.round(n) || 0).toLocaleString('en-US').replace('-', '−');
 export const fp = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });

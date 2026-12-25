@@ -576,7 +576,7 @@ def unbroken(code, closes):
 
 
 def finmind(dataset, code, start):
-    q = {"dataset": dataset, "data_id": code, "start_date": start}
+    q = {"dataset": dataset, "start_date": start, **({"data_id": code} if code else {})}
     if os.environ.get("FINMIND_TOKEN"):
         q["token"] = os.environ["FINMIND_TOKEN"]
     r = get(f"{FINMIND}?{urllib.parse.urlencode(q)}")

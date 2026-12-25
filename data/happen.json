@@ -1,0 +1,181 @@
+{
+ "checked": "2026-12-26",
+ "events": [
+  {
+   "d": "2026-12-24",
+   "tw": "2026-12-28",
+   "us": "2026-12-24",
+   "side": 1,
+   "t": "美中同意把貿易休戰再延長 6 個月",
+   "s": "美股 12/24 已經反應。台股 12/25 休市，12/28 開盤才輪到台股。",
+   "src": [
+    [
+     "中央社",
+     "https://www.cna.com.tw/news/afe/202612250165.aspx"
+    ]
+   ]
+  },
+  {
+   "d": "2026-12-21",
+   "tw": "2026-12-22",
+   "us": "2026-12-22",
+   "w": 2,
+   "side": -1,
+   "t": "美國國會通過加嚴晶片出口管制的法案",
+   "s": "眾議院 331 比 0 通過，還要等總統簽署。輝達同時被調降信用評等，兩件事混在一起，分不出各佔多少。",
+   "src": [
+    [
+     "中央社",
+     "https://www.cna.com.tw/news/afe/202612230156.aspx"
+    ],
+    [
+     "EBC",
+     "https://www.ebc.com/zh/jinrong/323649.html"
+    ]
+   ]
+  },
+  {
+   "d": "2026-12-17",
+   "tw": "2026-12-18",
+   "us": "2026-12-17",
+   "side": -1,
+   "t": "台灣、日本、歐洲央行接連升息",
+   "s": "台灣央行升 0.125 個百分點，重貼現率變成 2.125%。日本央行升到 1.5% 左右，歐洲央行升 0.25 個百分點。",
+   "src": [
+    [
+     "台灣央行",
+     "https://www.cbc.gov.tw/tw/cp-302-197347-b0c83-1.html"
+    ],
+    [
+     "日本央行",
+     "https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf"
+    ],
+    [
+     "歐洲央行",
+     "https://www.ecb.europa.eu//press/pr/date/2026/html/ecb.mp261217~97b834c192.en.html"
+    ]
+   ]
+  },
+  {
+   "d": "2026-12-09",
+   "tw": "2026-12-10",
+   "us": "2026-12-09",
+   "side": -1,
+   "kind": "hike",
+   "t": "美國聯準會升息到 4% 到 4.25%",
+   "s": "升息本身早就在預期裡。新的消息是官員預估 2027 年還要再升兩次。",
+   "src": [
+    [
+     "聯準會",
+     "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+    ],
+    [
+     "CNBC",
+     "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html"
+    ]
+   ]
+  },
+  {
+   "d": "2026-11-23",
+   "tw": "2026-11-24",
+   "us": "2026-11-24",
+   "side": 1,
+   "t": "穩定股市的措施加碼：融資追繳線降到 120%",
+   "s": "同一週國安基金也喊話加碼護盤，11/24 大漲 9% 不能只算在這一件事上。",
+   "src": [
+    [
+     "中央社",
+     "https://www.cna.com.tw/news/afe/202611230142.aspx"
+    ],
+    [
+     "聯合報",
+     "https://udn.com/news/story/7238/9897346"
+    ]
+   ]
+  },
+  {
+   "d": "2026-11-06",
+   "tw": "2026-11-09",
+   "us": "2026-11-06",
+   "side": 1,
+   "t": "國安基金宣布第 10 次進場護盤",
+   "s": "週五收盤後宣布，下週一開盤反應。金管會同一時間也限制放空。",
+   "src": [
+    [
+     "中央社",
+     "https://www.cna.com.tw/news/afe/202611090034.aspx"
+    ]
+   ]
+  },
+  {
+   "d": "2026-09-16",
+   "tw": "2026-09-17",
+   "us": "2026-09-16",
+   "side": -1,
+   "kind": "hike",
+   "t": "美國聯準會今年第一次升息",
+   "s": "升到 3.75% 到 4%。",
+   "src": [
+    [
+     "聯準會",
+     "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm"
+    ]
+   ]
+  }
+ ],
+ "calendar": [
+  {
+   "d": "2027-01-10",
+   "t": "上市櫃公司公布 12 月營收的最後一天"
+  },
+  {
+   "d": "2027-01-14",
+   "t": "台積電法人說明會",
+   "src": "https://mops.twse.com.tw"
+  },
+  {
+   "d": "2027-01-20",
+   "t": "台指期 1 月合約結算"
+  },
+  {
+   "d": "2027-01-22",
+   "t": "日本央行利率決議",
+   "src": "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+  },
+  {
+   "d": "2027-01-27",
+   "t": "美國聯準會利率決議",
+   "s": "台灣時間 1/28 凌晨 3 點公布",
+   "src": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "d": "2027-02-04",
+   "t": "歐洲央行利率決議",
+   "src": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+  },
+  {
+   "d": "2027-03-17",
+   "t": "美國聯準會利率決議",
+   "s": "台灣時間 3/18 凌晨公布，會附上新的利率預估",
+   "src": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "d": "2027-03-18",
+   "t": "台灣央行理監事會議",
+   "s": "日本央行和歐洲央行也在同一天",
+   "src": "https://www.cbc.gov.tw/tw/cp-302-197354-6795d-1.html"
+  }
+ ],
+ "facts": {
+  "hike": {
+   "n": 39,
+   "from": "2004",
+   "to": "2026-12",
+   "up5": 33,
+   "all5": 57,
+   "up20": 45,
+   "all20": 60,
+   "avg20": -0.7
+  }
+ }
+}

@@ -1,0 +1,330 @@
+"""大盤位階、和國外比、匯率利率油價、消息有沒有反應。每天收盤後算一次。
+
+輸出
+  data/macro.json       今日頁用的結果
+  data/env.json         大盤、台幣、VIX、費半、標普的歷史，回測用
+  data/macro-hist.json  原始歷史，每天接著往後加
+
+時間對齊：台股當天收盤時，美股當天還沒開盤，所以和美股有關的一律用「前一天以前」的收盤。
+只算得出「現在在哪裡」和「以前這種時候後來怎樣」，不猜漲跌。
+"""
+import bisect
+import datetime as dt
+import io
+import json
+import math
+import pathlib
+import re
+import sys
+import time
+import urllib.request
+import zipfile
+
+import numpy as np
+
+import update as u
+
+HIST, ENV, OUT, VALUE, HAPPEN = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json"))
+US = {"sx": "^SOX", "nq": "^IXIC", "sp": "^GSPC", "vx": "^VIX", "kr": "EWY", "jp": "EWJ", "cn": "MCHI", "eu": "VGK"}
+FUND = {"kr", "jp", "cn", "eu"}  # 用美國掛牌的 ETF 代表，還原配息
+PEER = ["sx", "kr", "jp", "sp"]   # 和台股最像的組合：費半、韓國、日本、標普
+WIN = 156                          # 權重用過去三年的週資料
+day_no = lambda s: int(str(s)[:10].replace("-", ""))
+iso = lambda n: f"{n // 10000}-{n // 100 % 100:02}-{n % 100:02}"
+
+
+# ── 資料 ──────────────────────────────────────────────
+
+def join(old, new, chain=False):
+    """接在歷史後面。chain：新抓的價格重新還原過配息，要先對齊重疊的那一天。"""
+    new = {d: v for d, v in new if v is not None and v == v}
+    if not old:
+        return sorted([d, v] for d, v in new.items())
+    if not chain:
+        return sorted([d, v] for d, v in {**dict(map(tuple, old)), **new}.items())
+    d0, v0 = old[-1]
+    if d0 not in new:
+        raise ValueError(f"新舊資料沒有重疊（{d0}），不能接")
+    return old + [[d, round(v * v0 / new[d0], 4)] for d, v in sorted(new.items()) if d > d0]
+
+
+def fetch(h, today, errors):
+    """每個來源各自更新，壞一個不影響其他的"""
+    a = (today - dt.timedelta(days=45)).isoformat()
+
+    def put(k, fn, chain=False):
+        try:
+            got = fn()
+            if not got:
+                raise ValueError("沒有資料")
+            h[k] = join(h.get(k), got, chain)
+        except Exception as e:
+            errors[k] = f"{type(e).__name__}: {e}"[:150]
+        time.sleep(1)
+    ok = lambda v: v if v and v > 0 else None
+    put("ix", lambda: [(day_no(r["date"]), ok(r["close"])) for r in u.finmind("TaiwanStockPrice", "TAIEX", a)])
+    put("otc", lambda: [(day_no(r["date"]), ok(r["close"])) for r in u.finmind("TaiwanStockPrice", "TPEx", a)])
+    put("tr", lambda: [(day_no(r["date"]), ok(r["price"])) for r in u.finmind("TaiwanStockTotalReturnIndex", "TAIEX", a)])
+    put("fx", lambda: [(day_no(r["date"]), round((r["spot_buy"] + r["spot_sell"]) / 2, 4)) for r in u.finmind("TaiwanExchangeRate", "USD", a) if r["spot_buy"] > 0])
+    for k, c in US.items():
+        put(k, lambda: [(day_no(r["date"]), ok(r["Adj_Close" if k in FUND else "Close"])) for r in u.finmind("USStockPrice", c, a)], k in FUND)
+    for k, c in (("y2", "United States 2-Year"), ("y10", "United States 10-Year")):
+        put(k, lambda: [(day_no(r["date"]), ok(r["value"])) for r in u.finmind("GovernmentBondsYield", c, a)])
+    put("oil", lambda: [(day_no(r["date"]), ok(r["price"])) for r in u.finmind("CrudeOilPrices", "WTI", a)])
+    put("fed", lambda: [(day_no(r["date"]), ok(r["interest_rate"])) for r in u.finmind("InterestRate", "FED", "2026-01-01")])
+
+    def flows(name):
+        return lambda: [(day_no(r["date"]), round((r["buy"] - r["sell"]) / 1e8, 1)) for r in u.finmind("TaiwanStockTotalInstitutionalInvestors", None, a) if r["name"] == name]
+    put("f", flows("Foreign_Investor"))
+    put("t", flows("Investment_Trust"))
+    put("mg", lambda: [(day_no(r["date"]), round(r["TodayBalance"] / 1e8, 1)) for r in u.finmind("TaiwanStockTotalMarginPurchaseShortSale", None, a) if r["name"] == "MarginPurchaseMoney"])
+
+    def futures():
+        rows = u.get(f"{u.TAIFEX}/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate")
+        x = [r for r in rows if r["ContractCode"] == "臺股期貨" and r["Item"].startswith("外資")]
+        return [(day_no(x[0]["Date"]), int(str(x[0]["OpenInterest(Net)"]).replace(",", "")))]
+    put("oi", futures)
+
+
+def valuation(v, today, errors):
+    """證交所每月公布的大盤本益比、殖利率、股價淨值比。上個月的還沒有才去拿。"""
+    last = today.replace(day=1) - dt.timedelta(days=1)
+    k = f"{last:%Y%m}"
+    if k in v:
+        return v
+    try:
+        import xlrd
+        req = urllib.request.Request(f"https://www.twse.com.tw/staticFiles/inspection/inspection/04/001/{k}_C04001.zip", headers={"User-Agent": "invest-daily-update"})
+        z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(req, timeout=60).read()))
+        s = xlrd.open_workbook(file_contents=z.read(z.namelist()[0])).sheets()[0]
+        for r in range(s.nrows):
+            x = [str(c).strip() for c in s.row_values(r) if str(c).strip()]
+            if x and re.sub(r"\s", "", x[0]) == "大盤":
+                v[k] = [float(c.replace(",", "")) for c in x[1:4]]
+        if k not in v:
+            raise ValueError("月報裡找不到大盤")
+    except Exception as e:
+        if today.day > 12:  # 月初還沒出來是正常的
+            errors["大盤估值"] = f"{type(e).__name__}: {e}"[:150]
+    return v
+
+
+# ── 計算 ──────────────────────────────────────────────
+
+def stats(s):
+    """現在、1 天、20 天、60 天、250 天漲跌%、離一年高點%、在一年高低之間的位置%、比年線%"""
+    v = np.array([x[1] for x in s], float)
+    y = v[-250:]
+    ch = lambda n: round(float(v[-1] / v[-1 - n] - 1) * 100, 1) if len(v) > n else None
+    return {"d": iso(s[-1][0]), "v": round(float(v[-1]), 2), "d1": ch(1), "m1": ch(20), "m3": ch(60), "y1": ch(250),
+            "hi": round(float(v[-1] / y.max() - 1) * 100, 1), "pos": round(float((v[-1] - y.min()) / (y.max() - y.min())) * 100),
+            "ma": round(float(v[-1] / v[-240:].mean() - 1) * 100, 1), "mapos": round(float((v[-240:].mean() - y.min()) / (y.max() - y.min())) * 100)}
+
+
+def before(days, s):
+    """每個台股交易日，當天開盤前最後一個數字（嚴格早於當天）"""
+    d, v = [x[0] for x in s], [x[1] for x in s]
+    return np.array([v[i - 1] if (i := bisect.bisect_left(d, n)) else np.nan for n in days], float)
+
+
+def asof(days, s):
+    """每個台股交易日，當天或以前最後一個數字"""
+    d, v = [x[0] for x in s], [x[1] for x in s]
+    return np.array([v[i - 1] if (i := bisect.bisect_right(d, n)) else np.nan for n in days], float)
+
+
+def weeks(days):
+    """每一天屬於第幾週；回傳 (週次, 每週最後一天)"""
+    key = [dt.date.fromisoformat(iso(d)).isocalendar()[:2] for d in days]
+    no, last = [], []
+    for i, k in enumerate(key):
+        if not i or k != key[i - 1]:
+            last.append(days[i])
+        last[-1] = days[i]
+        no.append(len(last) - 1)
+    return np.array(no), last
+
+
+def weekly(days, cols):
+    """每天的對數變動加成每週。有缺的週不要。cols: {名稱: 每天的數值, ...}，利率用差，其他用對數報酬"""
+    no, last = weeks(days)
+    out = {}
+    for k, v in cols.items():
+        r = np.diff(v if k in ("y2", "y10") else np.log(v), prepend=np.nan)
+        r[0] = 0 if v[0] == v[0] else np.nan
+        out[k] = np.bincount(no, np.nan_to_num(r)) * np.where(np.bincount(no, np.isnan(r)) > 0, np.nan, 1)
+    good = ~np.any([np.isnan(x) for x in out.values()], axis=0)
+    return {k: x[good] for k, x in out.items()}, [d for d, g in zip(last, good) if g]
+
+
+def lag(W):
+    """台股每週比「最像的組合」多漲或少漲多少。權重只用那之前三年的資料，不偷看未來。"""
+    X, y = np.column_stack([W[k] for k in PEER]), W["ix"]
+    e, b = np.full(len(y), np.nan), None
+    for i in range(WIN, len(y)):
+        b = np.linalg.lstsq(np.c_[np.ones(WIN), X[i - WIN:i]], y[i - WIN:i], rcond=None)[0][1:]
+        e[i] = y[i] - X[i] @ b
+    return e, b
+
+
+def spread(e, L):
+    """最近 L 週合計差多少，和相當於幾個標準差"""
+    out = np.full((len(e), 2), np.nan)
+    for i in range(WIN + 52, len(e)):
+        a = e[max(WIN, i - 155):i + 1]
+        out[i] = e[i - L + 1:i + 1].sum(), e[i - L + 1:i + 1].sum() / (a.std(ddof=1) * math.sqrt(L))
+    return out
+
+
+def episodes(e, y, days, L, cut, H=13):
+    """以前落後（或領先）超過 cut 個標準差的每一段。同一段 13 週內不重複算，之後 H 週怎樣。"""
+    s, last, rows = spread(e, L), -99, []
+    for i in range(len(e)):
+        if s[i, 1] == s[i, 1] and (s[i, 1] <= cut if cut < 0 else s[i, 1] >= cut) and i - last > 13:
+            last = i
+            if i + H < len(e):
+                rows.append([iso(days[i]), *(round(float(x) * 100, 1) for x in (s[i, 0], e[i + 1:i + 1 + H].sum(), y[i + 1:i + 1 + H].sum()))])
+    side = -1 if cut < 0 else 1  # 落後要往上補才算
+    half = int(sum(r[2] * -side >= abs(r[1]) / 2 for r in rows))
+    return {"n": len(rows), "half": half, "back": int(sum(r[2] * -side > 0 for r in rows)), "rows": rows}
+
+
+BUCKET = (0, .8, 1.2, 1.6, 2.2, 99)
+
+
+def shake(s):
+    """波動是平常的幾倍，以及以前這種時候隔天、20 天後怎樣"""
+    d, v = [x[0] for x in s], np.array([x[1] for x in s], float)
+    r = np.r_[np.nan, v[1:] / v[:-1] - 1]
+    vol = np.array([r[i - 19:i + 1].std(ddof=1) if i >= 20 else np.nan for i in range(len(v))]) * math.sqrt(250) * 100
+    usual = np.array([np.median(vol[max(20, i - 749):i + 1]) if i >= 270 else np.nan for i in range(len(v))])
+    x, n = vol / usual, len(v)
+    nxt = np.r_[r[1:], np.nan] * 100
+    f20 = np.array([(v[i + 20] / v[i] - 1) * 100 if i + 20 < n else np.nan for i in range(n)])
+
+    def row(m):
+        a, b = nxt[m & ~np.isnan(nxt)], f20[m & ~np.isnan(f20)]
+        return {"n": int(len(a)), "dn": round(float((a <= -3).mean() * 100), 1), "up": round(float((a >= 3).mean() * 100), 1), "w20": round(float((b > 0).mean() * 100)), "a20": round(float(b.mean()), 1), "bad": round(float(np.percentile(b, 5)), 1)}
+    ok = ~np.isnan(x)
+    rows = [{"a": a, "b": b, **row(ok & (x > a) & (x <= b))} for a, b in zip(BUCKET, BUCKET[1:])]
+    ma = np.array([v[i - 239:i + 1].mean() if i >= 239 else np.nan for i in range(n)])
+    return {"v": round(float(vol[-1]), 1), "usual": round(float(usual[-1]), 1), "x": round(float(x[-1]), 2), "from": iso(d[int(np.argmax(ok))]), "all": row(ok), "rows": rows,
+            "above": row(~np.isnan(ma) & (v > ma)), "below": row(~np.isnan(ma) & (v <= ma)), "over": bool(v[-1] > ma[-1])}
+
+
+def rank(v, x, n=None):
+    """x 比過去多少 % 的月份高"""
+    a = np.array(v[-n:] if n else v)
+    return round(float((a < x).mean() * 100))
+
+
+def react(ev, ix, more):
+    """一則消息前後台股怎麼走。ev: {tw: 台股第一個能反應的日子, side: 1 利多 -1 利空, w: 反應看幾天，預設 1}
+
+    前 20 天就往那個方向走超過一個標準差，算「提早反應」；反應那天超過 1.5 個標準差，算「當天反應」；都沒有就是「看不出反應」。
+    之後再看有沒有繼續走，或是走回來。標準差用消息之前 250 天的，和消息無關。
+    """
+    d, v = [x[0] for x in ix], np.array([x[1] for x in ix], float)
+    k = bisect.bisect_left(d, day_no(ev["tw"]))
+    if k >= len(d) or k < 260:
+        return None
+    r = v[1:] / v[:-1] - 1
+    w = ev.get("w", 1)
+    z = min(k + w - 1, len(v) - 1)  # 反應的最後一天
+    sd = r[k - 251:k - 1].std(ddof=1)
+    b, t, s, n = v[k - 1] / v[k - 21] - 1, v[z] / v[k - 1] - 1, v[-1] / v[z] - 1, len(v) - 1 - z
+    side, zb, zt, zs = ev["side"], b / (sd * math.sqrt(20)), t / (sd * math.sqrt(w)), s / (sd * math.sqrt(n)) if n else 0
+    first = "early" if side * zb >= 1 else "day" if side * zt >= 1.5 else "none"
+    then = "new" if n < 3 else "go" if side * zs >= 1 else "back" if side * zs <= -1 else "flat"
+    pc = lambda x: round(float(x) * 100, 1)
+    out = {"b": pc(b), "t": pc(t), "s": pc(s), "n": n, "sd": pc(sd), "first": first, "then": then}
+    for name, (s2, own) in more.items():  # 其他市場：own 為真代表用那個市場自己的日期
+        dd, vv = [x[0] for x in s2], [x[1] for x in s2]
+        j = bisect.bisect_left(dd, day_no(ev["us"] if own and ev.get("us") else ev["tw"]))
+        if 21 <= j < len(dd):
+            f = (lambda p, q: round(float(q - p) * 100)) if name == "y2" else (lambda p, q: round((q / p - 1) * 100, 1))
+            m = min(j + (w - 1 if not own else 0), len(vv) - 1)
+            out[name] = [f(vv[j - 21], vv[j - 1]), f(vv[j - 1], vv[m]), f(vv[m], vv[-1])]
+    return out
+
+
+def build(h, val, happen, today):
+    ix = h["ix"]
+    days = [x[0] for x in ix]
+    usd = [[d, x[1] / f] for (d, _), x, f in zip(h["tr"], h["tr"], asof([x[0] for x in h["tr"]], h["fx"])) if f == f]
+    mk = [{"k": "ix", "n": "台股加權", **stats(ix)}, {"k": "otc", "n": "櫃買", **stats(h["otc"])}, {"k": "usd", "n": "台股換成美元", **stats(usd)}]
+    mk += [{"k": k, "n": n, **stats(h[k])} for k, n in (("sx", "費半"), ("nq", "那斯達克"), ("sp", "標普 500"), ("kr", "韓國"), ("jp", "日本"), ("cn", "中國"), ("eu", "歐洲")) if h.get(k)]
+
+    a = max(bisect.bisect_left(days, h[k][0][0]) for k in PEER) + 1
+    cols = {"ix": np.array([x[1] for x in ix], float)[a:], **{k: before(days[a:], h[k]) for k in PEER}}
+    W, last = weekly(days[a:], cols)
+    e, b = lag(W)
+    gap = {str(L): [round(float(x) * 100, 1), round(float(z), 1)] for L in (4, 13, 26, 52) for x, z in [spread(e, L)[-1]]}
+    lagging = {**{k: v for k, v in episodes(e, W["ix"], last, 4, -1.5).items()}, "from": iso(last[WIN + 52])}
+    leading = episodes(e, W["ix"], last, 4, 1.5)
+
+    # 什麼和台股一起動：最近三年每週的相關程度
+    cols = {"ix": np.array([x[1] for x in ix], float), "fx": asof(days, h["fx"]), **{k: before(days, h[k]) for k in ("sx", "nq", "sp", "vx", "kr", "jp", "y2", "y10", "oil")}}
+    W3, _ = weekly(days[-800:], {k: v[-800:] for k, v in cols.items()})
+    corr = {k: round(float(np.corrcoef(W3["ix"][-WIN:], v[-WIN:])[0, 1]), 2) for k, v in W3.items() if k != "ix"}
+    now = {}
+    for k in ("fx", "sx", "vx", "y2", "y10", "oil"):
+        s = [x[1] for x in h[k]]
+        diff = k in ("y2", "y10", "vx")  # 利率和 VIX 看差多少點，其他看 %
+        ch = lambda n: round((s[-1] - s[-1 - n]) * (100 if k != "vx" else 1), 1) if diff else round((s[-1] / s[-1 - n] - 1) * 100, 2)
+        now[k] = {"d": iso(h[k][-1][0]), "v": round(s[-1], 3), "d1": ch(1), "m1": ch(20), "r": corr[k]}
+
+    mo = sorted(val)
+    m, base = mo[-1], [x for x in ix if x[0] // 100 <= int(mo[-1])][-1][1]
+    k = ix[-1][1] / base
+    pe, dy, pb = val[m]
+    est = [round(pe * k, 1), round(dy / k, 2), round(pb * k, 2)]
+    col = lambda i: [val[x][i] for x in mo]
+    value = {"month": m, "from": mo[0], "raw": val[m], "est": est, "pct": [rank(col(i), est[i]) for i in range(3)], "pct10": [rank(col(i), est[i], 120) for i in range(3)],
+             "mid": [round(float(np.median(col(i))), 2) for i in range(3)], "lo": [min(col(i)) for i in range(3)], "hi": [max(col(i)[24 if i == 0 else 0:]) for i in range(3)]}
+
+    tail = lambda k, n: round(sum(x[1] for x in h[k][-n:])) if h.get(k) else None
+    mg = [x[1] for x in h.get("mg", [])]
+    flow = {"d": iso(h["f"][-1][0]), "f": [tail("f", n) for n in (1, 5, 20)], "t": [tail("t", n) for n in (1, 5, 20)], "mg": mg and [round(mg[-1]), round((mg[-1] / mg[-min(len(mg), 21)] - 1) * 100, 1)],
+            "oi": h.get("oi") and [h["oi"][-1][1], h["oi"][-1][1] - h["oi"][-min(len(h["oi"]), 6)][1], min(len(h["oi"]), 6) - 1]}
+    fed = h["fed"][-1][1]  # 上限
+    rate = {"fed": [round(fed - .25, 2), fed], "y2": h["y2"][-1][1], "more": round((h["y2"][-1][1] - (fed - .125)) / .25, 1)}
+
+    more = {"sx": (h["sx"], True), "sp": (h["sp"], True), "fx": (h["fx"], False), "y2": (h["y2"], True)}
+    news = [{**ev, "r": react(ev, ix, more)} for ev in happen.get("events", [])]
+    soon = [c for c in happen.get("calendar", []) if c["d"] >= today.isoformat()][:12]
+    return {"date": iso(days[-1]), "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "mk": mk,
+            "gap": {"w": [round(float(x), 2) for x in b], "g": gap, "lag": lagging, "lead": {k: leading[k] for k in ("n", "half", "back")}},
+            "vol": shake(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {})}
+
+
+def env(h, start=20050101):
+    """回測用的歷史，兩個市場各自的日期"""
+    ix = [x for x in h["ix"] if x[0] >= start]
+    d = [x[0] for x in ix]
+    clean = lambda a: [None if v != v else round(float(v), 4) for v in a]
+    us = [x[0] for x in h["sp"] if x[0] >= start]
+    at = {k: dict(map(tuple, h[k])) for k in ("sx", "vx", "sp")}
+    return {"tw": {"d": d, "ix": [x[1] for x in ix], "fx": clean(asof(d, h["fx"]))}, "us": {"d": us, **{k: [at[k].get(n) for n in us] for k in at}}}
+
+
+def main():
+    today, errors = u.taipei(), {}
+    read = lambda p, x: json.loads(p.read_text()) if p.exists() else x
+    h, val = read(HIST, {}), read(VALUE, {})
+    if not h:
+        sys.exit("沒有歷史資料")
+    if "--no-fetch" not in sys.argv:
+        fetch(h, today, errors)
+        val = valuation(val, today, errors)
+        u.save(HIST, h)
+        u.save(VALUE, val)
+    out = build(h, val, read(HAPPEN, {}), today)
+    out["errors"] = errors
+    u.save(OUT, out)
+    u.save(ENV, env(h))
+    print(f"大盤 {out['date']}，波動 {out['vol']['x']} 倍，四週落差 {out['gap']['g']['4']}，問題 {errors or '無'}")
+
+
+if __name__ == "__main__":
+    main()

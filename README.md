@@ -4,7 +4,19 @@
 
 ## 分頁
 
-下方四個分頁：今日、選股（含個股頁）、試算（股票、期貨）、我的（股票、期貨、紀錄與備份）。定義在 `app.js` 的 `TABS`。
+下方四個分頁：今日（大盤、消息、個股分布）、選股（含個股頁）、試算（回測、股票、期貨）、我的（股票、期貨、紀錄與備份）。定義在 `app.js` 的 `TABS`。
+
+## 回測
+
+`bt.js` 是計算，`history.js` 讀歷史，`test.js` 是畫面。股價和法人買賣超由使用者的瀏覽器直接向 FinMind 讀（不用金鑰，每小時約 300 次，當天讀過的會留在瀏覽器），除權息用 `data/adjust.json`（交易所公布的參考價，2004 年起），大盤、台幣、VIX、費半用 `data/env.json`。
+
+守住的規矩：訊號只用收盤後知道的資料，下一個交易日開盤才買賣；美股的收盤要到隔天才能用在台股；價格還原除權息；扣手續費和稅；開盤鎖漲停買不到、鎖跌停賣不掉；結果一律和「隨便一天買、同樣方法賣」相比，前後兩段時間分開看。`test_bt.mjs` 有一項是把後面的資料切掉重算，前面的買賣必須一模一樣。
+
+存下來的做法叫「劇本」，放在使用者自己的瀏覽器，今日頁會檢查今天有沒有成立。
+
+## 大盤和消息
+
+`macro.py` 每天算大盤位階、和國外比、估值、波動、什麼和台股一起動，輸出 `data/macro.json`。消息在 `data/happen.json`，人工挑選，每一則要有日期、方向（1 利多、-1 利空）和來源，有沒有反應由程式用價格算，不是人工判斷。
 
 ## 籌碼
 
@@ -25,13 +37,15 @@
 - `watchlist.txt`、`watchlist-us.txt`：這些股票會多抓 60 天走勢，台股還有法人買賣超。直接在 GitHub 上加代號就會重跑
 - `data/latest.json`：最新資料。`data/daily/` 是每天的台股收盤價，保留 70 個交易日
 - `data/news.json`：公司自己發的重大訊息，累積 14 天
+- `data/adjust.json`、`data/events.json`、`data/exright.json`：除權息、減資、分割。分別給回測、持股換算、每天的漲跌用
+- `data/macro-hist.json`、`data/valuation.json`：大盤和國外指數的歷史、證交所每月公布的大盤本益比
 - `data/catalog.json`：產業、題材和 ETF 分類，整理到 2026-03-30。之後上市的股票會自動放進「新上市櫃」
 
 台股每週一到週五下午開始排三次更新，GitHub 有時會晚幾個小時才跑。缺漏的台股收盤價會自動補最近 26 個交易日，所以全部台股都有月線。抓不到的來源會記在 `latest.json` 的 `errors`，也會寫在網頁最下面。
 
 FinMind 沒有金鑰時每小時約 300 次。清單要再加長的話，到 FinMind 申請免費金鑰，存成 repo 的 secret `FINMIND_TOKEN`。
 
-測試：`python -m unittest` 和 `node --test test_core.mjs test_fut.mjs`
+測試：`python -m unittest`（`test_macro` 要先裝 numpy）和 `node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs`
 
 ## 處置怎麼算
 
