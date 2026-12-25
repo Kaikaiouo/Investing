@@ -38,7 +38,7 @@ export function scan(days, E, adj, sets = GOOD, hot = HOT) {
   return { date: last.day, days: days.length, n, sets: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.sort((a, b) => a[1] - b[1])])) };
 }
 
-if (process.argv[1] && process.argv[1].endsWith('scan.mjs')) {
+if (process.argv[1] && /(^|\/)scan\.mjs$/.test(process.argv[1])) {
   const r = scan(merge(each('data/daily'), each('data/chips')), read('data/env.json'), read('data/adjust.json'));
   fs.writeFileSync(process.argv[2] || 'scan.json', JSON.stringify(r));
   console.log(`${r.date}，用 ${r.days} 天，看了 ${r.n} 檔：${Object.entries(r.sets).map(([k, v]) => `${k} ${v.length}（今天剛成立 ${v.filter(x => x[1] === 1).length}）`).join('，')}`);
