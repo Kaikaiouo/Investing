@@ -41,10 +41,10 @@ function Rule({ a, rule, set }) {
   const groups = ['線', '籌碼', '匯率和大盤'].map(g => [g, usable(a, Object.keys(bt.COND).filter(k => bt.COND[k].g === g).map(k => ({ k }))).map(c => c.k)]).filter(g => g[1].length);
   const presets = html`${group('驗證過比較好的', GOOD)}${group('很多人用，但驗證起來沒有比較好', COMMON)}`, tune = html`<h2 style="margin-top:26px">什麼時候買</h2>${part('buy', '當', '而且', groups)}<p class="s">全部成立的那天收盤確認，下一個交易日開盤買。</p>
     <h2 style="margin-top:26px">什麼時候賣</h2>${part('sell', '只要', '或是', [['賣出專用', Object.keys(bt.EXIT)], ...groups])}<p class="s">碰到任何一個就賣。停損和停利是盤中碰到就賣，其他的看收盤，下一個交易日開盤賣。</p>`;
-  // 手機上先看到結論，條件收成一行，點開才改
+  // 上下疊的時候先看到結論，條件收成一行，點開才改
   return SMALL ? html`${presets}<details class="tune" open=${!rule.buy.length}><summary><b>自己改條件</b></summary>${tune}</details><p class="s">買：${rule.buy.map(bt.sayOf).join('，而且') || '還沒選'}。賣：${rule.sell.map(bt.sayOf).join('，或是') || '一直抱著'}。</p>` : html`${presets}${tune}`;
 }
-const SMALL = typeof matchMedia === 'function' && matchMedia('(max-width:760px)').matches;
+const SMALL = typeof matchMedia === 'function' && matchMedia('(max-width:1199px)').matches; // 這個寬度以下，條件和結果會上下疊
 
 const HEAD = { few: ['次數太少，不能當根據', R => `只發生 ${R.n} 次。至少要有 10 次以上，才看得出是不是碰巧。`],
   lose: ['照做會賠錢', R => R.avg <= 0 ? '扣掉費用以後，平均每次是賠的。' : '平均每次雖然是賺的，但大賠的幾次把賺的都吃掉了，最後錢變少。'],

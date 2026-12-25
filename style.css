@@ -214,6 +214,7 @@ td small,th small{display:block}
 .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:520px}.tri small{display:block;margin-bottom:4px}.tri .pill{font-size:19px;padding:5px 12px}
 /* 回測 */
 .rulebox{flex:1 1 330px;max-width:460px}
+@media(max-width:1199px){.rulebox{max-width:none;flex-basis:100%}.rulebox .chips.sets{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 .chips.sets{display:grid;grid-template-columns:1fr 1fr}.sets>button:not(.btn){min-height:56px!important;padding:8px 14px!important;text-align:left;line-height:1.35}
 .gh{margin:0 0 8px;font-size:15px;font-weight:500;color:var(--mute)}.sets+.gh{margin-top:18px}
 .sets small{display:block;color:inherit}.sets.many{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
