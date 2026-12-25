@@ -1,16 +1,28 @@
-import urllib.request,time,json,os
-UA={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36"}
-os.makedirs("in",exist_ok=True); log=[]
-def dl(u,f):
-    try:
-        with urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=30) as r:
-            b=r.read()
-            if "html" in (r.headers.get("Content-Type") or ""): log.append([f,"html",r.geturl()]); return
-        open("in/"+f,"wb").write(b); log.append([f,len(b)])
-    except Exception as e: log.append([f,repr(e)[:80]])
-    time.sleep(1.5)
-B="https://www.twse.com.tw/staticFiles/inspection/inspection/04/"
-for sub,code in (("001","C04001"),("002","C04002"),("003","C04003"),("004","C04004"),("005","C04005"),("006","C04006")): dl(f"{B}{sub}/202611_{code}.zip",f"202611_{code}.zip")
-for ym in ("200501","201001","201501","202001","202412"): dl(f"{B}001/{ym}_C04001.zip",f"{ym}_C04001.zip"); dl(f"{B}003/{ym}_C04003.zip",f"{ym}_C04003.zip")
-for y in ("02","03","05"): dl(f"https://www.twse.com.tw/staticFiles/inspection/inspection/{y}/001/202611_C{y}001.zip",f"202611_C{y}001.zip")
-json.dump(log,open("probe.json","w"))
+# 一次性：證交所月報裡的「大盤」本益比、殖利率、股價淨值比，2005/01 起每個月
+import urllib.request,time,json,io,zipfile,datetime as dt
+import xlrd
+UA={"User-Agent":"invest-daily-update"}; out={}; bad=[]
+y,m=2005,1
+def num(v):
+    try: return float(str(v).replace(",","").strip())
+    except ValueError: return None
+while (y,m)<=(2026,11):
+    ym=f"{y}{m:02}"
+    for n in range(3):
+        try:
+            b=urllib.request.urlopen(urllib.request.Request(f"https://www.twse.com.tw/staticFiles/inspection/inspection/04/001/{ym}_C04001.zip",headers=UA),timeout=30).read()
+            z=zipfile.ZipFile(io.BytesIO(b)); s=xlrd.open_workbook(file_contents=z.read(z.namelist()[0]))
+            got=None
+            for sh in s.sheets():
+                for r in range(sh.nrows):
+                    v=[str(x).strip() for x in sh.row_values(r)]
+                    if v and v[0].replace(" ","").replace("\u3000","") in("大盤","大盤指數","發行量加權股價指數","合計","總計"):
+                        got=[x for x in v if x]; break
+                if got: break
+            out[ym]=got; break
+        except Exception as e:
+            if n==2: bad.append([ym,repr(e)[:80]])
+            time.sleep(3)
+    time.sleep(1.2); m+=1
+    if m>12: y,m=y+1,1
+json.dump({"v":out,"bad":bad},open("probe.json","w"),ensure_ascii=False,indent=0)
