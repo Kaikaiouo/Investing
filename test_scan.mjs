@@ -26,3 +26,9 @@ test('很多檔一起看的結論：要兩段時間都明顯，集中在少數�
   assert.equal(grade([1.5, 5, null, 2, null, 3]), 'flat'); assert.equal(grade([1.5, 5, -.1, 3, -.2, 5]), 'flat'); assert.equal(grade([-.5, -3, -.4, -.6, -2, -2]), 'bad'); assert.equal(grade([.1, 1, .1, .1, 1, 1]), 'flat');
   assert.equal(grades([.2, .4, .1, .5, .2, .7], [3.9, 2.6, 2.2, 8.8, 1.9, 2.4]), 'late'); assert.equal(grades([.1, 1, .1, .1, 1, 1], [.4, 3.1, .4, .4, 2, 2]), 'flat'); assert.equal(grades([-.5, -3, -.4, -.6, -2, -2], [3, 4, 1, 2, 2, 2]), 'bad');
 });
+
+test('掃描結果帶上大盤在年線上面還是下面；資料不到一年就不說', () => {
+  const sets = [['up', '', [{ k: 'above', n: 60 }]]], M = merge(daily, chips); assert.equal(scan(M, E, {}, sets).over, null);
+  const long = (a, b) => ({ ...E, tw: { d: Array.from({ length: 300 }, (_, i) => num(new Date(Date.UTC(2026, 0, N - 299 + i)).toISOString().slice(0, 10))), ix: [...Array(299).fill(a), b], fx: Array(300).fill(32) } });
+  assert.equal(scan(M, long(100, 90), {}, sets).over, false); assert.equal(scan(M, long(100, 110), {}, sets).over, true);
+});

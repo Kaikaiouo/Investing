@@ -35,7 +35,9 @@ export function scan(days, E, adj, sets = GOOD, hot = HOT) {
     const S = series(code, days, E, adj[code]); if (!S || S.d.at(-1) !== last.day) continue; n++;
     for (const [key, , buy] of sets) { const { a } = bt.ready(S, buy); let k = 0; while (k < a.length && a[a.length - 1 - k] === 1) k++; if (k) out[key].push([code, k]); }
   }
-  return { date: last.day, days: days.length, n, sets: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.sort((a, b) => a[1] - b[1])])) };
+  // 大盤在年線上面還是下面。資料不到一年就是 null，網頁不會提
+  const ix = E.tw.ix.filter((v, i) => v > 0 && String(E.tw.d[i]).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') <= last.day), over = ix.length < 240 ? null : ix.at(-1) > ix.slice(-240).reduce((s, v) => s + v, 0) / 240;
+  return { date: last.day, days: days.length, n, over, sets: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.sort((a, b) => a[1] - b[1])])) };
 }
 
 if (process.argv[1] && /(^|\/)scan\.mjs$/.test(process.argv[1])) {
