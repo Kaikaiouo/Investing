@@ -170,7 +170,7 @@ def warned(today):
                 day = iso(pick(r, "日期", "公告日期"))
                 days.add(day)
                 if stock(c):
-                    text = re.sub(r"<br\s*/?>", "；", r["注意交易資訊"]).strip()
+                    text = re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", "；", r["注意交易資訊"])).strip()
                     old = hits.setdefault(c, {}).get(day, (set(), ""))
                     hits[c][day] = (old[0] | clauses(text), "；".join(x for x in (old[1], text) if x))
             if not days:
@@ -230,26 +230,28 @@ def moves(closes):
     return [(y / x - 1) * 100 for x, y in zip(closes, closes[1:])]
 
 
-def triggers(series, group):
+def triggers(series, group, market=None, pe=None):
     """估明天收盤到多少，會碰到第一款：六天漲跌幅相加超過 35%，而且比全體和同類平均都多 30 個百分點。
 
-    series: {代號: 收盤由舊到新}，group: {代號: 產業}。明天大盤和同類的漲跌不知道，先當成 0。
-    回傳 {代號: [往上的價格或 None, 往下的價格或 None]}，漲跌停碰不到就是 None。
+    series: {代號: 收盤由舊到新}，group: {代號: 產業}，market: {代號: 上市或上櫃}，pe: {代號: 本益比}。
+    全體和同類都只算同一個市場。本益比是負的（沒有本益比）或 60 倍以上、同類不到五檔，就不必和同類比。
+    明天大盤和同類的漲跌不知道，先當成 0。回傳 {代號: [往上的價格或 None, 往下的價格或 None]}，漲跌停碰不到就是 None。
+    條文：證交所「公布或通知注意交易資訊暨處置作業要點第四條異常標準之詳細數據及除外情形」第 2 條（2026-12-17）
     """
-    five = {c: sum(moves(s[-6:])) for c, s in series.items() if len(s) >= 6}
+    market, five = market or {}, {c: sum(moves(s[-6:])) for c, s in series.items() if len(s) >= 6}
     plain = {c: v for c, v in five.items() if len(c) == 4}
-    if not plain:
-        return {}
-    mean = lambda v: sum(v) / len(v)
-    whole, kin = mean(plain.values()), {}
+    mean, whole, kin = lambda v: sum(v) / len(v), {}, {}
     for c, v in plain.items():
-        kin.setdefault(group.get(c), []).append(v)
+        whole.setdefault(market.get(c), []).append(v)
+        kin.setdefault((market.get(c), group.get(c)), []).append(v)
+    whole, size, kin = {k: mean(v) for k, v in whole.items()}, {k: len(v) for k, v in kin.items()}, {k: mean(v) for k, v in kin.items()}
     out = {}
     for c, v in plain.items():
-        p, peer = series[c][-1], kin[group.get(c)]
+        p, k = series[c][-1], (market.get(c), group.get(c))
         if p < 5:
             continue
-        avg = [whole] + ([mean(peer)] if group.get(c) and len(peer) >= 5 else [])
+        free = pe is not None and not (pe.get(c) and 0 < pe[c] < 60)
+        avg = [whole[k[0]]] + ([kin[k]] if group.get(c) and size[k] >= 5 and not free else [])
         up, dn = max([35] + [30 + x for x in avg]) - v, min([-35] + [x - 30 for x in avg]) - v
         both = [round(p * (1 + max(up, -10) / 100), 2) if up <= 10 else None,
                 round(p * (1 + min(dn, 10) / 100), 2) if dn >= -10 else None]
@@ -440,10 +442,16 @@ EX_SOURCES = (  # 名稱, 網址, 代號欄, 之前的收盤, 參考價
 
 
 def exright(today, errors):
-    """除權息、減資、分割的調整比例。抓不到的就沿用之前存的。"""
-    f = DATA / "exright.json"
-    out, why = json.loads(f.read_text()) if f.exists() else {}, []
-    span = {"a": today - dt.timedelta(days=200 if not out else 45), "b": today}
+    """除權息、減資、分割的調整比例。抓不到的就沿用之前存的。
+
+    exright.json {代號: {日期: 參考價÷前一天收盤}}        最近 420 天，算漲跌和成本用
+    events.json  {代號: [[日期, 比例, 種類, 每股現金]]}     最近 800 天，持股換算用。c 只配現金、s 分割或減資、r 有配股或增資
+    adjust.json  {代號: [[日期, 比例]]}                    2004 年起全部，回測用
+    """
+    f, g, h = DATA / "exright.json", DATA / "events.json", DATA / "adjust.json"
+    read = lambda p: json.loads(p.read_text()) if p.exists() else {}
+    out, more, whole, why = read(f), read(g), read(h), []
+    span = {"a": today - dt.timedelta(days=200 if not out else 45 if more else 800), "b": today}
     for name, url, code, was, ref in EX_SOURCES:
         try:
             j = get(url.format(**span))
@@ -453,17 +461,31 @@ def exright(today, errors):
             for r in table(j):
                 x, y = num(r[was]), num(r[ref])
                 if x and y and x != y:
-                    day = iso(pick(r, "資料日期", "除權息日期", "恢復買賣日期"))
-                    out.setdefault(str(r[code]).strip(), {})[day] = round(y / x, 6)
+                    day, c = iso(pick(r, "資料日期", "除權息日期", "恢復買賣日期")), str(r[code]).strip()
+                    kind = kind_of(name, r.get("權/息") or r.get("減資原因") or "")
+                    out.setdefault(c, {})[day] = round(y / x, 6)
+                    if stock(c):
+                        more[c] = sorted([e for e in more.get(c, []) if e[0] != day] + [[day, round(y / x, 6), kind, round(x - y, 6) if kind == "c" else 0]])
+                        n = int(day.replace("-", ""))
+                        whole[c] = sorted([e for e in whole.get(c, []) if e[0] != n] + [[n, round(y / x, 5)]])
         except Exception as e:
             why.append(f"{name} {type(e).__name__}: {e}"[:150])
         time.sleep(PAUSE)
     if why:
         errors["除權息"] = "；".join(why)
-    first = (today - dt.timedelta(days=420)).isoformat()
-    out = {c: {d: k for d, k in v.items() if d >= first} for c, v in out.items()}
-    save(f, {c: v for c, v in sorted(out.items()) if v})
+    ago = lambda n: (today - dt.timedelta(days=n)).isoformat()
+    out = {c: {d: k for d, k in v.items() if d >= ago(420)} for c, v in out.items()}
+    more = {c: [e for e in v if e[0] >= ago(800)] for c, v in more.items()}
+    for p, v in ((f, out), (g, more), (h, whole)):
+        save(p, {c: x for c, x in sorted(v.items()) if x})
     return out
+
+
+def kind_of(name, text):
+    """c 只配現金；s 股數照比例換（分割、變更面額、彌補虧損的減資）；r 股數要看配股或增資，只能估"""
+    if "除權息" in name:
+        return "c" if text.replace("除", "").strip() == "息" else "r"
+    return "r" if "退還" in text or "現金" in text else "s"
 
 
 def restore(points, factors):
@@ -688,8 +710,13 @@ def save(path, obj):
 
 
 def industries():
-    f = DATA / "catalog.json"
-    return {x[0]: g for g, v in json.loads(f.read_text())["tw"]["ind"].items() for part in v for x in part} if f.exists() else {}
+    """({代號: 產業}, {代號: 上市或上櫃})"""
+    f, kind, side = DATA / "catalog.json", {}, {}
+    for g, v in (json.loads(f.read_text())["tw"]["ind"].items() if f.exists() else ()):
+        for mk, part in zip(("上市", "上櫃"), v):
+            for x in part:
+                kind[x[0]], side[x[0]] = g, mk
+    return kind, side
 
 
 def mark(tw, series, days, day, today, errors):
@@ -726,7 +753,8 @@ def mark(tw, series, days, day, today, errors):
             v.setdefault("flag", "注意")
         if w["k"] == 1:
             mine.add(c)
-    for c, both in triggers({c: s for c, s in series.items() if tw.get(c, {}).get("date") == day}, industries()).items():
+    kind, side = industries()
+    for c, both in triggers({c: s for c, s in series.items() if tw.get(c, {}).get("date") == day}, kind, side, {c: v["pe"][0] for c, v in tw.items() if v.get("pe")}).items():
         tw[c]["tr"] = both
 
     try:  # 官方名單只用來核對。官方有而自己沒算到的，以官方為準
@@ -795,14 +823,18 @@ def main():
         if c not in have:
             was = old_tw.get(c, {}).get("new")
             tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
-    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors), {})
     attempt("信用交易名單", lambda: credit(tw), None)
+    f, year = DATA / "events.json", (today - dt.timedelta(days=370)).isoformat()
+    bonus = {c for c, v in (json.loads(f.read_text()) if f.exists() else {}).items() if any(e[0] >= year and e[2] == "r" and e[1] < .95 for e in v)}
     for key, name, fn in (("rv", "月營收", revenue), ("pe", "本益比", ratios)):
         got = attempt(name, fn, None)
         for c in tw:  # 抓不到就先用上次的，資料裡帶著月份
             v = got.get(c) if got else old_tw.get(c, {}).get(key)
+            if key == "pe" and v and v[1] and c in bonus:
+                v = [*v[:3], 1]  # 交易所的殖利率把股票股利也算進去，有配股的要標出來
             if v:
                 tw[c][key] = v
+    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors), {})  # 要先有本益比
     attempt("重大訊息", lambda: news(today), None)
     attempt("期貨", futures, None)
 

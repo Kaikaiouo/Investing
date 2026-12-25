@@ -28,7 +28,7 @@ class Build(unittest.TestCase):
         w = [{"date": "2026-12-21", "rows": {"2330": [500, 300, 1000]}}, {"date": "2026-12-24", "rows": {"2330": [520, 300, 1000]}}]
         s, d = c.build(days, w)
         v = s["tw"]["2330"]
-        self.assertEqual(v["f"], [105, 6, .6, 0, 0, 6, 6, .6])
+        self.assertEqual(v["f"], [105, 6, .6, 0, 0, 6, 6, .6, 6])
         self.assertEqual(v["t"][:4], [None, 0, 0, 0])
         self.assertEqual(v["b"], [400, 52.0, 2.0, None, 107.67, 20, 2.0, 2, 1])
         self.assertEqual(d["2330"]["fc"], [100, 105, 105, 105])
@@ -47,6 +47,24 @@ class Build(unittest.TestCase):
         self.assertEqual((s["tw"]["2330"]["f"][0], d["2330"]["c"]), (95, [95, 96]))
         s, d = c.build(days, [], {"2330": {"2026-12-24": .5}})  # 分割，張數不能接著算
         self.assertEqual((s["tw"]["2330"]["f"][0], d["2330"]["c"]), (None, [96]))
+
+    def test_bonus_shares_are_not_purchases(self):
+        """6669 那一週配股，總張數變 2.76 倍，大戶比例沒變，就不算買進"""
+        days = [day(f"2026-10-{n:02}", {"6669": [p, p, 10, 0, 0, 1]}) for n, p in ((2, 1900), (9, 1950), (16, 1900))]
+        w = [{"date": f"2026-10-{n:02}", "rows": {"6669": r}} for n, r in ((2, [100000, 90000, 200000]), (9, [102000, 90000, 200000]), (16, [204000, 180000, 400000]))]
+        b = c.build(days, w, {"6669": {"2026-09-02": .3625}})[0]["tw"]["6669"]["b"]
+        self.assertEqual((b[4], b[5], b[8]), (1950, 4000, 0))  # 只有第一週買的 2,000 張，新股發下來後變 4,000 張
+
+    def test_recent_flows_follow_trading_days(self):
+        """沒成交的日子不能往前多抓；分割前的張數要換算；從起算日起的合計要附上"""
+        rows = [("2026-12-21", [100, 100, 1, 9, 0, 1]), ("2026-12-22", None), ("2026-12-23", [25, 25, 1, 2, 0, 1]), ("2026-12-24", [25, 25, 1, -1, 0, 1])]
+        days = [day(d, {"1101": [1, 1, 1, 1, 1, 1], **({"2330": r} if r else {})}) for d, r in rows]
+        f = c.build(days, [], {"2330": {"2026-12-23": .25}})[0]["tw"]["2330"]["f"]
+        self.assertEqual((f[4], f[5], f[6], f[8]), (-1, 37, 37, 1))
+
+    def test_cost_does_not_move_without_trades(self):
+        flat = [day(f"2026-{m:02}-{d:02}", {"2330": [100 + d % 2, 100 + d % 2, 1, 5 if (m, d) == (7, 2) else 0, 0, 1]}) for m in (7, 8, 9, 10, 11) for d in range(1, 29)]
+        self.assertEqual({tuple(c.build(flat[:n], [])[0]["tw"]["2330"]["f"][:2]) for n in (30, 100, 121, 140)}, {(100, 5)})
 
     def test_missing_week_cuts_history(self):
         days = [day(f"2026-12-{n:02}", {"2330": [40, 40, 1, 0, 0, 1]}) for n in (4, 11, 18, 24)]

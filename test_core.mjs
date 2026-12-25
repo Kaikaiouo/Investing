@@ -88,7 +88,7 @@ test('整戶維持率：融資融券合併算', () => {
   assert.equal(c.account([{ ...m, kind: undefined }], v, 1.2), null);
   near(c.account([m, s], v, 1.2).ratio, (100000 + c.held(s) + 150000) / (60000 + 100000));
   const one = c.account([m], v, 1.2); near(one.drop, 0.28); assert.equal(one.called, false); assert.equal(c.account([m, s], v, 1.2).drop, null);
-  const bad = c.account([m], () => 70000, 1.2); assert.ok(bad.called); near(bad.need, 30000);
+  const bad = c.account([m], () => 70000, 1.2); assert.ok(bad.called); near(bad.need, 18000); // 60,000 − 70,000 × 0.6
 });
 test('總覽：總資產扣掉借款，題材上限用整筆市值', () => {
   const x = c.summary({ ...c.EMPTY, logs: [m] }, () => 110, () => 1, g);
@@ -118,4 +118,32 @@ test('備份：期貨紀錄要看得懂，舊備份沒有期貨也能還原', ()
 test('證交稅：債券 ETF 免稅，主動式債券 2027 年起', () => {
   const e = (code, g) => ({ code, g, etf: true });
   assert.deepEqual([c.taxOf(e('00679B', '債券')), c.taxOf(e('00980D', '債券'), '2026-12-31'), c.taxOf(e('00980D', '債券'), '2027-01-01'), c.taxOf(e('0050', '台股市值')), c.taxOf(e('00688L', '槓桿與反向')), c.taxOf({ code: '2330' })], [0, .001, 0, .001, .001, .003]);
+});
+test('追繳金額照法規第 54 條的公式', () => {
+  near(c.shortage({ kind: 'm', n: 1000, cost: 400, fx: 1, r: .6 }, 270000), 78000);
+  const l = { kind: 's', n: 1000, cost: 40, fx: 1, r: 1.5 }; near(c.shortage(l, 85100), 85100 * 2.5 - 60000 - c.held(l)); assert.equal(Math.round(c.shortage(l, 85100)), 112959);
+  assert.equal(c.shortage({ kind: 'm', n: 1000, cost: 100, fx: 1, r: .6 }, 110000), 0);
+});
+test('持股遇到分割：00662 一股變五股，不會變成大賠，也不會誤報跌破停損', () => {
+  const l = { id: '1', code: '00662', n: 1000, cost: 115, stop: 100, fx: 1, date: '2026-11-02' }, ev = [['2026-10-20', .99, 'c', 1.2], ['2026-11-17', 23.56 / 117.8, 's', 0]];
+  const a = c.adjust(l, ev, '2026-12-24'); assert.equal(a.n, 5000); near(a.cost, 23); near(a.stop, 20); assert.equal(a.div, 0); assert.equal(a.guess, '');
+  assert.deepEqual(c.adjust(a, ev, '2026-12-24'), a, '換算過就不再換算'); assert.equal(c.adjust(l, ev, '2026-11-16'), l, '還沒分割就不動');
+  const x = c.summary({ ...c.EMPTY, logs: [a] }, () => 23.7, () => 1, g); near(x.val(x.open[0]) - c.own(x.open[0]), 3500, 1);
+});
+test('持股遇到配息：停損價跟著扣，領到的現金算進損益；賣一半就分一半', () => {
+  const l = { id: '1', code: '0056', n: 2000, cost: 50, stop: 45, fx: 1, date: '2026-07-01' }, a = c.adjust(l, [['2026-07-21', 48.6 / 49.95, 'c', 1.35]], '2026-12-24');
+  assert.equal(a.n, 2000); assert.equal(a.cost, 50); near(a.stop, 43.65); near(a.div, 2700);
+  const plain = c.realized(l, 2000, 50, 1, all['2049']), got = c.realized(a, 2000, 50, 1, all['2049']); near(got - plain, 2700);
+  const [sold, left] = c.sell([a], '1', 500, { date: '2026-12-24', price: 50, fx: 1, res: 0, bench: null }); near(sold.div, 675); near(left.div, 2025); assert.equal(left.n, 1500);
+  const s0 = c.summary({ ...c.EMPTY, logs: [l] }, () => 50, () => 1, g), s1 = c.summary({ ...c.EMPTY, logs: [a] }, () => 50, () => 1, g); near(s1.cash - s0.cash, 2700); near(s1.total - s0.total, 2700);
+  near(c.adjust({ ...l, kind: 's', r: 1.5 }, [['2026-07-21', .97, 'c', 1.35]], '2026-12-24').div, -2700, 1e-6);
+});
+test('持股遇到配股：投入的錢不變，標成要核對', () => {
+  const l = { id: '1', code: '2049', n: 1000, cost: 100, stop: 90, fx: 1, date: '2026-07-01' }, a = c.adjust(l, [['2026-08-01', 1 / 1.1, 'r', 0]], '2026-12-24');
+  assert.equal(a.n, 1100); near(a.n * a.cost, 100000, 1e-6); assert.equal(a.guess, '2026-08-01');
+});
+test('和 0050 比、0050 的回檔，都要還原配息和分割', () => {
+  const l = { id: '1', code: '2049', n: 1000, cost: 100, fx: 1, stop: 90, date: '2026-01-05', bench: 200, exit: { date: '2026-02-05', res: 0, bench: 50 } }, ev = [['2026-01-20', .25]];
+  near(c.versus([l], ev).base, 0); near(c.versus([l]).base, -75000);
+  let d = c.drawdown(null, 200, ev, '2026-01-05'); d = c.drawdown(d, 50, ev, '2026-01-20'); assert.equal(d.max, 0); d = c.drawdown(d, 45, ev, '2026-01-21'); near(d.max, .1);
 });

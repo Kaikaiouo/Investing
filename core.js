@@ -11,7 +11,8 @@ export function addNew(cat, tw) {
     if (code.startsWith('00')) {
       const g = { A: '主動式', B: '債券', D: '債券', L: '槓桿與反向', R: '槓桿與反向' }[code.slice(-1)] || '新上市 ETF';
       put(cat.tw.etf, g, []).push([code, name]);
-    } else put(cat.tw.ind, '新上市櫃', [[], []])[mk === '上櫃' ? 1 : 0].push([code, name]);
+    } else if (/^91\d\d/.test(code)) put(cat.tw.ind, '存託憑證', [[], []])[0].push([code, name]);
+    else put(cat.tw.ind, '新上市櫃', [[], []])[mk === '上櫃' ? 1 : 0].push([code, name]);
   }
   return cat;
 }
@@ -80,8 +81,27 @@ export function account(open, val, line) {
   const ratio = (long + put) / (debt + short);
   // 只有融資時，算得出一起跌多少會碰線；有融券就不給這個數字，因為方向相反
   const drop = !short && long ? Math.max(0, 1 - debt * line / long) : null;
-  // 補到 166% 才會取消追繳紀錄
-  return { ratio, debt, drop, called: ratio < line, need: ratio < line ? Math.max(0, debt * 5 / 3 - long) + Math.max(0, short * 5 / 3 - put) : 0 };
+  // 只補「自己那一筆」低於追繳線的，金額照法規公式
+  return { ratio, debt, drop, called: ratio < line, need: ratio < line ? sum(l => ratioOf(l, val(l)) < line ? shortage(l, val(l)) : 0) : 0 };
+}
+
+/** 追繳通知上的金額。證交所「證券商辦理有價證券買賣融資融券業務操作辦法」第 54 條：
+ *  融資 = 融資金額 − 現值 × 融資成數；融券 =（現值 × 保證金成數 − 保證金）+（現值 − 賣出價款）。補足就取消追繳，或整戶回到 166% 以上也算。 */
+export const shortage = (l, now) => Math.max(0, l.kind === 'm' ? loan(l) - now * l.r : now * (1 + l.r) - own(l) - held(l));
+
+/** 買進之後遇到除權息、分割、減資，換算成現在的股數、成本和停損價，才不會把配息或分割當成大跌。
+ *  ev: [[日期, 參考價÷前一天收盤, 種類, 每股現金]]。種類 c 只配現金；s 分割或減資，股數照比例換；r 有配股或現金增資，股數是估的。 */
+export function adjust(l, ev, day) {
+  if (!ev || l.exit) return l;
+  let { n, cost, stop, div = 0 } = l, last = null, guess = l.guess || '';
+  for (const [d, f, kind, cash] of ev) {
+    if (d <= (l.asof || l.date) || d > day) continue;
+    last = [d, kind];
+    if (kind === 'c') { div += (l.kind === 's' ? -1 : 1) * n * cash * l.fx; stop -= cash; } else { n /= f; cost *= f; stop *= f; if (kind === 'r') guess = d; }
+  }
+  if (!last) return l;
+  const whole = Math.round(n); // 換算後股數取整數，成本跟著調，投入的錢不變
+  return { ...l, n: whole, cost: cost * n / whole, stop: Math.round(stop * 100) / 100, div, asof: last[0], ex: last, guess };
 }
 
 /** 資產總覽。price(code) 回傳現價，沒有就給 0，會改用成本估。
@@ -92,7 +112,7 @@ export function summary(st, price, rate, group, mrate = 0, day = null) {
   const w = l => worth(l, val(l), mrate, day);
   const value = open.reduce((s, l) => s + w(l), 0);
   const real = st.logs.reduce((s, l) => s + (l.exit ? l.exit.res : 0), 0);
-  const cash = st.capital + real - open.reduce((s, l) => s + own(l), 0), total = value + cash, sums = {}, net = {};
+  const cash = st.capital + real - open.reduce((s, l) => s + own(l) - (l.div || 0), 0), total = value + cash, sums = {}, net = {};
   open.forEach(l => { const g = group(l.code); if (g) { sums[g] = (sums[g] || 0) + val(l); net[g] = (net[g] || 0) + (l.kind === 's' ? -val(l) : val(l)); } });
   const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0] || null;
   const cap = total * st.limit / 100;
@@ -100,13 +120,13 @@ export function summary(st, price, rate, group, mrate = 0, day = null) {
 }
 
 /** 最多買幾股：風險、題材、現金三個限制取最小的。融資融券以張為單位，現金只看自備款或保證金。 */
-export function size({ price, stop, risk, room, cash, rate, kind, r, line = 1.2 }) {
+export function size({ price, stop, risk, room, cash, rate, kind, r, line = 1.2, low = 0.9 }) {
   const no = bad => ({ n: 0, bad, caps: [] });
   if (!(price > 0)) return no('先輸入價格。');
   if (!(stop > 0)) return no(kind === 's' ? '先決定漲到哪裡就回補。' : '先決定跌到哪裡就賣。');
   if (kind === 's' ? stop <= price : stop >= price) return no(kind === 's' ? '回補價要比賣出價高。' : '賣出價要比買進價低。');
   if (kind === 'm' && !(r > 0 && r <= 0.6)) return no('融資成數要在 0 到 60% 之間。');
-  if (kind === 's' && !(r >= 0.9 && r <= 3)) return no('融券保證金成數最少 90%。');
+  if (kind === 's' && !(r >= low && r <= 3)) return no(`融券保證金成數現在最少 ${Math.round(low * 100)}%。`);
   const lot = kind ? 1000 : 1, f = v => Math.max(0, Math.floor(v / lot + 1e-9) * lot);
   const mine = price * rate * (kind === 'm' ? 1 - r : kind === 's' ? r : 1);
   const caps = [['風險額度', f(risk / (Math.abs(price - stop) * rate))]];
@@ -128,9 +148,10 @@ export function taxOf(a, day) {
 /** 了結後的淨損益，已扣估計的手續費、稅、融資利息和融券手續費 */
 export function realized(l, n, price, fx, a, rate = 0, day = null) {
   const inn = n * l.cost * l.fx, out = n * price * fx, tax = taxOf(a, day);
+  const div = (l.div || 0) * n / l.n; // 持有期間領到的現金股利
   if (a && a.us) return out - inn - (inn + out) * 0.002;
-  if (l.kind === 's') return inn - out - (inn + out) * FEE - inn * (tax + LEND);
-  return out - inn - (inn + out) * FEE - out * tax - interest(l, rate, day) * n / l.n;
+  if (l.kind === 's') return inn - out - (inn + out) * FEE - inn * (tax + LEND) + div;
+  return out - inn - (inn + out) * FEE - out * tax - interest(l, rate, day) * n / l.n + div;
 }
 
 /** 賣掉 n 股。賣一部分就拆成兩筆，剩下的留著。 */
@@ -138,23 +159,25 @@ export function sell(logs, id, n, exit) {
   return logs.flatMap(l => {
     if (l.id !== id) return [l];
     if (n >= l.n) return [{ ...l, exit }];
-    return [{ ...l, id: `${l.id}-${exit.date}-${n}-${l.n}`, n, exit }, { ...l, n: l.n - n }];
+    const part = k => l.div ? { div: l.div * k / l.n } : {};
+    return [{ ...l, id: `${l.id}-${exit.date}-${n}-${l.n}`, n, ...part(n), exit }, { ...l, n: l.n - n, ...part(l.n - n) }];
   });
 }
 
 /** 結束的交易加起來，和同一段時間拿同樣的自有資金買 0050 比。沒有對照價的不算。 */
-export function versus(logs) {
+export function versus(logs, ev) {
+  const grow = l => (ev || []).reduce((k, [d, f]) => d > l.date && d <= l.exit.date ? k * f : k, 1); // 0050 的配息和分割也要還原
   const d = logs.filter(l => l.exit && l.bench && l.exit.bench);
   const mine = d.reduce((s, l) => s + l.exit.res, 0);
-  const base = d.reduce((s, l) => s + own(l) * (l.exit.bench / l.bench - 1), 0);
+  const base = d.reduce((s, l) => s + own(l) * (l.exit.bench / (l.bench * grow(l)) - 1), 0);
   return { n: d.length, mine, base };
 }
 
 /** 從第一次使用到現在，0050 從高點最多回檔多少 */
-export function drawdown(prev, price) {
+export function drawdown(prev, price, ev, day) {
   if (!price) return prev || { peak: 0, max: 0 };
-  const peak = Math.max(prev ? prev.peak : 0, price);
-  return { peak, max: Math.max(prev ? prev.max : 0, 1 - price / peak) };
+  const old = prev ? (ev || []).reduce((p, [d, f]) => prev.day && d > prev.day && d <= day ? p * f : p, prev.peak) : 0, peak = Math.max(old, price);
+  return { peak, max: Math.max(prev ? prev.max : 0, 1 - price / peak), day };
 }
 
 export function ma(h, k) {

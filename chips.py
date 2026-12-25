@@ -16,13 +16,15 @@
 成本怎麼估
   交易所只公布買賣超，不公布成本。這裡假設他們用當天的成交均價買進：買超就把成本平均進去，
   賣超就減少張數、成本不變；賣到比買的多，就當這一波結束，重新開始算。
-  大戶用每週的持股增減，配那一週的成交均價。算出來的是「這段期間買進的部分」，不含更早以前就有的持股。
+  固定從 START 那天開始算，同時附上從那天起合計買賣超幾張：合計是賣超的，這個成本只代表最近一波。
+  大戶用每週「持股比例」的增減乘上總張數，配那一週的成交均價。用比例，才不會把配股當成買進。算出來的是「這段期間買進的部分」，不含更早以前就有的持股。
 """
 import csv
 import datetime as dt
 import http.cookiejar
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -35,7 +37,8 @@ import update as u
 
 RAW, HOLD, OUT = u.DATA / "chips", u.DATA / "holders", u.ROOT / "out"
 DAYS, WEEKS = 120, 26  # 往回補幾個交易日、幾週
-KEEP = 250             # 最多保留幾個交易日
+START = "2026-07-02"   # 外資和投信的成本固定從這天算起。不用「最近幾天」，不然沒有人買賣，成本也會自己變
+KEEP = 500             # 最多保留幾個交易日，超過以前要把起算日往後移
 SHOW = 60              # 明細給網頁幾天
 TDCC = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"
 TDCC_WEB = "https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"
@@ -251,10 +254,11 @@ def fill_holders(order, until, errors):
 
 # ── 計算 ──────────────────────────────────────────────
 
-def costs(nets, prices):
-    """每一期的 [估計成本, 這一波累積張數]。見檔案開頭的說明。"""
+def costs(nets, prices, grow=None):
+    """每一期的 [估計成本, 這一波累積張數]。見檔案開頭的說明。grow：這一期股數變成幾倍（配股、分割），原本的張數跟著乘。"""
     pos, avg, out = 0.0, None, []
-    for n, p in zip(nets, prices):
+    for i, (n, p) in enumerate(zip(nets, prices)):
+        pos *= grow[i] if grow else 1
         if n and p:
             if n > 0:
                 avg = (pos * avg + n * p) / (pos + n) if pos else p
@@ -308,6 +312,7 @@ def build(days, weeks, factors=None):
         cut = max((d for d, x in ex.items() if (x < .8 or x > 1.25) and d <= dates[got[-1][0]]), default="")
         k = max(start_of(code, [r[0] for _, r in got]), sum(dates[i] < cut for i, _ in got))
         got = got[k:]
+        every = {i: d["rows"][code] for i, d in enumerate(days) if code in d["rows"]}
         at, rows = [i for i, _ in got], [r for _, r in got]
         shares = next((w["rows"][code][2] for w in reversed(weeks) if w["rows"].get(code)), None)
         part = lambda v: None if not shares else round(v / shares * 100, 2)
@@ -317,8 +322,11 @@ def build(days, weeks, factors=None):
         for key, j in (("f", 3), ("t", 4)):
             nets = [r[j] or 0 for r in rows]
             c = costs(nets, price)
-            s = lambda n: tidy(sum(nets[-n:]))
-            one[key] = [r2(c[-1][0]), tidy(c[-1][1]), part(c[-1][1]), streak(nets), s(1), s(5), s(20), part(s(5))]
+            # 最近幾天的買賣超照交易日算，沒有成交的日子當成 0；分割或減資之前的張數換算到現在
+            big = [(d, x) for d, x in ex.items() if x < .8 or x > 1.25]
+            real = lambda i: (every[i][j] or 0) / math.prod(x for d, x in big if d > dates[i]) if i in every else 0
+            s = lambda n: tidy(sum(real(i) for i in range(max(0, len(dates) - n), len(dates))))
+            one[key] = [r2(c[-1][0]), tidy(c[-1][1]), part(c[-1][1]), streak(nets), s(1), s(5), s(20), part(s(5)), tidy(sum(nets))]
             line[key], line[key + "c"] = nets[tail], [r2(x[0]) for x in c][tail]
         m = [r[5] for r in rows if r[5] is not None]
         if m:
@@ -346,13 +354,15 @@ def holders(code, rows, dates, weeks):
         seq.insert(0, (w["date"], v[i], v[2]))
     if not seq:
         return None
-    nets, price = [], []
-    for (d0, a, _), (d1, b, _) in zip(seq, seq[1:]):
+    nets, price, grow = [], [], []
+    for (d0, a, all0), (d1, b, all1) in zip(seq, seq[1:]):
         day = [r for r, d in zip(rows, dates) if d0 < d <= d1]
         vol = sum(r[2] for r in day)
-        nets.append(b - a)
+        # 總張數變多（配股、增資）時，大戶的張數跟著變多不算買進，只看持股比例有沒有增加
+        grow.append(all1 / all0)
+        nets.append(b - a * all1 / all0)
         price.append(sum(r[1] * r[2] for r in day) / vol if vol else None)
-    c = costs(nets, price)
+    c = costs(nets, price, grow)
     pct = [round(h / t * 100, 2) for _, h, t in seq]
     cost, pos = c[-1] if c else (None, 0)
     ago = lambda n: round(pct[-1] - pct[-1 - n], 2) if len(pct) > n else None
@@ -368,8 +378,8 @@ def main():
     until, errors = time.time() + 60 * float(os.environ.get("MINUTES", 6)), {}
     today = u.taipei()
     try:
-        rows = u.finmind("TaiwanStockPrice", "0050", (today - dt.timedelta(days=int(DAYS * 1.6))).isoformat())
-        days = sorted({x["date"] for x in rows if x["close"] > 0})[-DAYS:]
+        rows = u.finmind("TaiwanStockPrice", "0050", START)
+        days = sorted({x["date"] for x in rows if x["close"] > 0 and x["date"] >= START})
     except Exception as e:
         errors["交易日"] = f"{type(e).__name__}: {e}"[:200]
         days = sorted(f.stem for f in u.DAILY.glob("*.json"))
