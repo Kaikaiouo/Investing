@@ -1,7 +1,7 @@
-/* 黑白。只有漲跌用紅綠；選到的和最要緊的是黑底白字；斜線紋是警告。深色模式整個反過來。 */
-:root{--w:216px;--r:4px;--hatch:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 6px)}
+/* 黑白。只有漲跌用顏色，紅漲綠跌，而且要一眼看到；選到的和最要緊的是黑底白字；斜線紋是警告。深色模式整個反過來。 */
+:root{--w:216px;--upf:#dc0a2d;--dnf:#00824f;--r:4px;--hatch:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 6px)}
 :root,[data-theme=dark] .quote,[data-theme=dark] .due.soon,[data-theme=dark] .state-box.cut,[data-theme=dark] .state-box.debt{color-scheme:light;--bg:#fff;--pan:#f4f4f4;--pan2:#e6e6e6;--hair:#dcdcdc;--edge:#8a8a8a;--ink:#000;--mute:#595959;--key:#000;--on-key:#fff;--pop:#000;--on-pop:#fff;--up:#d3002b;--dn:#007a4d;--dot:#c9c9c9;--dot2:#8f8f8f}
-[data-theme=dark],.quote,.due.soon,.state-box.cut,.state-box.debt{color-scheme:dark;--bg:#000;--pan:#171717;--pan2:#292929;--hair:#303030;--edge:#7d7d7d;--ink:#fff;--mute:#a8a8a8;--key:#fff;--on-key:#000;--pop:#fff;--on-pop:#000;--up:#ff6376;--dn:#35cf92;--dot:#474747;--dot2:#8a8a8a}
+[data-theme=dark],.quote,.due.soon,.state-box.cut,.state-box.debt{color-scheme:dark;--bg:#000;--pan:#171717;--pan2:#292929;--hair:#303030;--edge:#7d7d7d;--ink:#fff;--mute:#a8a8a8;--key:#fff;--on-key:#000;--pop:#fff;--on-pop:#000;--up:#ff4a5e;--dn:#22cc82;--dot:#474747;--dot2:#8a8a8a}
 .quote,.due.soon,.state-box.cut,.state-box.debt{background:var(--bg);color:var(--ink)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.65 Rubik,'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
@@ -16,7 +16,9 @@ h3{font-size:17px;font-weight:700}
 .show{font-weight:900}
 b{font-weight:700}
 small,.s{font-size:14px;color:var(--mute)}
-.up{color:var(--up)}.dn{color:var(--dn)}.oc{color:var(--ink);font-weight:700}
+.up{color:var(--up)}.dn{color:var(--dn)}.pill{display:inline-block;min-width:72px;padding:3px 9px;border-radius:var(--r);background:var(--pan2);font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
+.pill.up{background:var(--upf);color:#fff}.pill.dn{background:var(--dnf);color:#fff}
+.oc{color:var(--ink);font-weight:700}
 .boot{padding:30vh 16px;text-align:center}
 
 /* 骨架 */
@@ -88,6 +90,8 @@ details{margin-top:12px}summary{cursor:pointer;min-height:32px;color:var(--mute)
 
 /* 全市場量尺 */
 .board{margin-bottom:18px}
+.breadth{margin-bottom:26px}.breadth b{font-size:23px}.breadth .line{align-items:baseline;flex-wrap:nowrap;white-space:nowrap;gap:8px}
+.breadth .bar{display:flex;gap:2px;height:16px;margin-top:6px}.breadth .bar i{background:var(--dot)}
 .field{position:relative}
 .field canvas{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
 .field input[type=range]{position:absolute;left:-15px;bottom:0;width:calc(100% + 30px);height:46px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:ew-resize;touch-action:pan-y}
@@ -99,7 +103,7 @@ details{margin-top:12px}summary{cursor:pointer;min-height:32px;color:var(--mute)
 .probe button{min-height:44px;padding:0;border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 
 /* 個股列 */
-.rule{display:grid;grid-template-columns:minmax(112px,1.1fr) 116px minmax(120px,2.4fr) 76px 72px 88px;gap:18px;align-items:center;min-height:62px;padding:0}
+.rule{display:grid;grid-template-columns:minmax(112px,1.1fr) 116px minmax(110px,2.2fr) 76px 80px 84px;gap:18px;align-items:center;min-height:62px;padding:0}
 .rule.cap{min-height:36px;border-bottom:2px solid var(--hair);font-size:14px;color:var(--mute)}
 .rule>*:nth-child(n+4){text-align:right}
 .rule .nm{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
@@ -119,21 +123,23 @@ details{margin-top:12px}summary{cursor:pointer;min-height:32px;color:var(--mute)
 .map span{font-size:15px}.map b{font-size:23px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(166px,1fr));column-gap:24px}
 .cell{min-height:62px;padding:8px 0;line-height:1.4}
-.cell .p{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.cell .p{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:3px;font-size:16px}
+.cell .pill{min-width:66px;padding:1px 7px;font-size:15px}
 .part{margin-top:30px;padding-bottom:9px;border-bottom:2px solid var(--hair)}
 
 /* 個股 */
 .quote{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:22px 48px;margin-bottom:20px;padding:clamp(20px,2.8vw,34px);border-radius:var(--r)}
 .quote .s{color:var(--ink)}
 .price{font-size:clamp(50px,7.4vw,96px);font-weight:700;line-height:1;letter-spacing:-.04em}
-.price span{font-size:.32em;letter-spacing:0;margin-left:.35em}
+.quote.u .price{color:var(--up)}.quote.d .price{color:var(--dn)}
+.price .pill{font-size:clamp(20px,.32em,30px);letter-spacing:0;margin-left:.6em;padding:4px 14px;vertical-align:.35em}
 .stats{display:grid;grid-template-columns:repeat(3,auto);gap:14px 34px}
 .stats b{display:block;font-size:22px;line-height:1.35}
 .chart{width:100%;height:360px;display:block;touch-action:pan-y}
 .chart text{font-family:Rubik,'Noto Sans TC',sans-serif}
 .inst{display:grid;grid-template-columns:56px minmax(0,1fr) 80px;gap:12px;align-items:center;height:46px;border-bottom:1px solid var(--hair)}
 .inst>span:nth-child(2){position:relative;height:28px;background:linear-gradient(var(--edge),var(--edge)) 50%/1px 100% no-repeat}
-.inst i{position:absolute;top:6px;height:16px;border-radius:0;background:var(--ink)}.inst i.neg{border:1.5px solid;background:var(--hatch)}
+.inst i{position:absolute;top:6px;height:16px;border-radius:0;background:var(--ink)}.inst i.up,.breadth i.up{background:var(--upf)}.inst i.dn,.breadth i.dn{background:var(--dnf)}
 .inst b{text-align:right}
 .inst.wide{grid-template-columns:190px minmax(0,1fr) 84px}.inst.wide>span:nth-child(2){background:none}
 .jail{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px 32px;margin-top:16px}
@@ -196,7 +202,7 @@ td small,th small{display:block}
 .checks li::before{content:'';position:absolute;left:6px;top:15px;width:8px;height:14px;border:solid;border-width:0 3px 3px 0;transform:rotate(45deg)}.checks li.no{font-weight:700}.checks li.no::before{left:2px;top:15px;width:17px;height:17px;border:0;transform:none;background:linear-gradient(45deg,transparent 44%,currentColor 44% 56%,transparent 56%),linear-gradient(-45deg,transparent 44%,currentColor 44% 56%,transparent 56%)}
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:22px 40px}
 
-@media(max-width:1180px){.rule{grid-template-columns:minmax(112px,1.2fr) minmax(110px,2fr) 72px 72px 84px;gap:14px}.rule>.spark{display:none}.rule>*:nth-child(n+3){text-align:left}.rule>*:nth-child(n+4){text-align:right}.ladder{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1180px){.rule{grid-template-columns:minmax(112px,1.2fr) minmax(100px,2fr) 72px 78px 80px;gap:14px}.rule>.spark{display:none}.rule>*:nth-child(n+3){text-align:left}.rule>*:nth-child(n+4){text-align:right}.ladder{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){
 .app{display:block}
 .rail{position:static;height:auto;padding:0;display:block;background:none;color:var(--ink);border:0}
@@ -215,13 +221,13 @@ nav svg{margin:0 0 2px}
 .chart{height:300px}
 }
 @media(max-width:560px){
-.rule,.rule.cap{grid-template-columns:minmax(92px,118px) minmax(0,1fr) 66px;gap:12px}
+.rule,.rule.cap{grid-template-columns:minmax(92px,116px) minmax(0,1fr) 62px 68px;gap:9px}.rule .pill{min-width:68px;padding:3px 4px;font-size:15px}.rule .dev,.rule .rev{font-size:15px}.rule.cap>*{font-size:14px}
 .rule>.xtra{display:none}
-.rule>*:nth-child(n+4){display:none}
-.rule[data-by=d1]>.d1,.rule[data-by=rev]>.rev{display:block}.rule[data-by=d1]>.dev,.rule[data-by=rev]>.dev{display:none}.rule[data-by=dev]>.dev{display:block;text-align:right}
+.rule[data-by=rev]>.dev,.rule:not([data-by=rev])>.rev{display:none}
 .inst.wide{grid-template-columns:118px minmax(0,1fr) 66px;gap:8px;font-size:15px}
 th,td{padding-right:7px;font-size:15px}.stats{gap:12px 14px;grid-template-columns:repeat(3,1fr);width:100%}.stats b{font-size:18px}
 .chips.tall{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.chips.tall>button:not(.btn){min-width:0;padding:0 2px}
+.breadth{margin-bottom:20px}.breadth .line{font-size:14px}.breadth b{font-size:20px}
 .moves{grid-template-columns:minmax(0,1fr)}.seg div{padding:14px 7px}.seg b{font-size:18px}
 .ladder button{padding:14px}.ladder b{font-size:22px}
 .btn{padding:0 20px}
