@@ -2,17 +2,11 @@ import json, urllib.request, time, datetime as dt
 T=dt.date.today(); S=T-dt.timedelta(days=50)
 a,b=S.strftime('%Y%m%d'),T.strftime('%Y%m%d'); c,d=S.strftime('%Y/%m/%d'),T.strftime('%Y/%m/%d')
 O='https://openapi.twse.com.tw/v1'; P='https://www.tpex.org.tw/openapi/v1'
-U={ 'tw_notice':O+'/announcement/notice','tw_notetrans':O+'/announcement/notetrans','tw_punish':O+'/announcement/punish',
- 'tw_stop':O+'/exchangeReport/BFI84U','tw_margin':O+'/exchangeReport/MI_MARGN',
- 'w_notice':f'https://www.twse.com.tw/rwd/zh/announcement/notice?startDate={a}&endDate={b}&response=json',
- 'w_punish':f'https://www.twse.com.tw/rwd/zh/announcement/punish?startDate={a}&endDate={b}&response=json',
- 'w_notetrans':'https://www.twse.com.tw/rwd/zh/announcement/notetrans?response=json',
- 'tp_info':P+'/tpex_trading_warning_information','tp_note':P+'/tpex_trading_warning_note','tp_disp':P+'/tpex_disposal_information',
- 'tp_margin':P+'/tpex_mainboard_margin_balance',
- 'x_attention':f'https://www.tpex.org.tw/www/zh-tw/bulletin/attention?startDate={c}&endDate={d}&response=json',
- 'x_disposal':f'https://www.tpex.org.tw/www/zh-tw/bulletin/disposal?startDate={c}&endDate={d}&response=json',
- 'x_warning':'https://www.tpex.org.tw/www/zh-tw/bulletin/warning?response=json',
- 'tp_swagger':'https://www.tpex.org.tw/openapi/swagger.json','tw_swagger':O+'/swagger.json'}
+U={'mi':'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261210&type=ALLBUT0999&response=json',
+ 'dq':'https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026/12/10&response=json',
+ 'dq2':'https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=2026/12/10&type=EW&response=json',
+ 'term':P+'/tpex_margin_trading_term','adjust':P+'/tpex_margin_trading_adjust','tp_margin':P+'/tpex_mainboard_margin_balance',
+ 'x_margin':'https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json','tw_stop':O+'/exchangeReport/BFI84U'}
 out={}
 for k,u in U.items():
     try:
@@ -25,4 +19,10 @@ for k,u in U.items():
         else: out[k]=j
     except Exception as e: out[k]={'err':repr(e)}
     time.sleep(1)
+
+def cut(v):
+    if isinstance(v,list): return [cut(x) for x in (v[:4]+[f'...{len(v)}'] if len(v)>12 and isinstance(v[0],(list,dict)) else v)]
+    if isinstance(v,dict): return {k:cut(x) for k,x in v.items()}
+    return v
+out=cut(out)
 json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=0)
