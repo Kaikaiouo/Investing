@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { merge, scan, series } from './scan.mjs';
+import { hot, merge, scan, series } from './scan.mjs';
 import { GOOD, COMMON, SETS, ETF_GOOD, ETF_COMMON, grade, grades, keyOf, wide } from './sets.js';
 const day = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), num = s => +s.replace(/-/g, '');
 const N = 130, E = { tw: { d: Array.from({ length: N }, (_, i) => num(day(i))), ix: Array(N).fill(100), fx: Array(N).fill(32) }, us: { d: Array.from({ length: N }, (_, i) => num(day(i))), sx: Array(N).fill(1), vx: Array(N).fill(15), sp: Array(N).fill(1) } };
@@ -10,6 +10,10 @@ const chips = Array.from({ length: 90 }, (_, k) => { const i = k + 40; return [d
 test('今天剛站上均線的才算第一天；成交最熱的才看', () => {
   const sets = [['up', '', [{ k: 'above', n: 60 }]], ['t', '', [{ k: 'tbuy', n: 3 }]]], r = scan(merge(daily, chips), E, {}, sets);
   assert.equal(r.date, day(N - 1)); assert.deepEqual(r.sets.up, [['1101', 1]]); assert.deepEqual(r.sets.t, [['2330', 1]]); assert.deepEqual(scan(merge(daily, chips), E, {}, sets, 1).sets.up, []);
+});
+test('ETF 不算個股；有開高低的日子就用真的，沒有的用收盤代替', () => {
+  const M = merge(daily, chips.map(([d, j], i) => [d, { rows: { ...j.rows, '0050': [80, 80, 9e5, 0, 0, 0], 1101: i > 88 ? [105, 104, 10, 0, 0, 0, 101, 106, 100] : j.rows[1101] } }]));
+  assert.deepEqual(hot(M), ['2330', '1101']); const S = series('1101', M, E, []); assert.deepEqual([S.o, S.h, S.l, S.c].map(v => v.at(-1)), [101, 106, 100, 105]); assert.equal(S.o.at(-2), S.c.at(-2));
 });
 test('除權息還原；沒有籌碼的早期日子是不知道，不是零', () => {
   const S = series('1101', merge(daily, chips), E, [[num(day(100)), .95]]); assert.equal(S.c[99], 95); assert.equal(S.c[100], 100); assert.ok(Number.isNaN(S.t[39])); assert.equal(S.t[40], 0);

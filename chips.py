@@ -7,7 +7,8 @@
   大戶                  ：集保結算所股權分散表。整份檔案只有最新一週，之前的要一檔一檔查，所以慢慢補
 
 原始資料（存在 main，每個檔案寫好就不再變）
-  data/chips/YYYY-MM-DD.json    {代號: [收盤, 成交均價, 成交張數, 外資買賣超, 投信買賣超, 融資餘額]}，單位是張
+  data/chips/YYYY-MM-DD.json    {代號: [收盤, 成交均價, 成交張數, 外資買賣超, 投信買賣超, 融資餘額, 開盤, 最高, 最低]}，單位是張。
+                                2026-12-28 以前沒有最後三項
   data/holders/YYYY-MM-DD.json  {代號: [400 張以上共持有幾張, 1000 張以上共持有幾張, 全部張數]}
 整理結果（放在 chips 分支，每次整個換掉，不留舊版，免得儲存庫一直變大）
   out/chips.json                每檔一行摘要，給選股清單用
@@ -63,20 +64,23 @@ def rows_of(j, day, need):
     raise ValueError(f"找不到欄位 {need}")
 
 
-def quote_rows(rows, close, vol, amt):
-    out = {}
+def quote_rows(rows, close, vol, amt, day):
+    """day 是開盤、最高、最低在第幾欄"""
+    out, ohl = {}, {}
     for r in rows:
         c, v, a = u.num(r[close]), u.num(r[vol]), u.num(r[amt])
         if c:
-            out[str(r[0]).strip()] = [c, round(a / v, 2) if v and a else c, lots(r[vol]) or 0]
-    return out
+            code = str(r[0]).strip()
+            out[code] = [c, round(a / v, 2) if v and a else c, lots(r[vol]) or 0]
+            ohl[code] = [u.num(r[i]) or c for i in day]
+    return out, ohl
 
 
 def day_of(mk, day):
-    """某市場某天：{代號: [收盤, 均價, 張數, 外資, 投信, 融資]}，和融資有沒有拿到"""
+    """某市場某天：{代號: [收盤, 均價, 張數, 外資, 投信, 融資, 開盤, 最高, 最低]}，和融資有沒有拿到"""
     if mk == "上市":
-        q = quote_rows(rows_of(u.get(f"{u.TWSE_WEB}/afterTrading/MI_INDEX?date={day:%Y%m%d}&type=ALLBUT0999&response=json"), day,
-                               {0: "證券代號", 2: "成交股數", 4: "成交金額", 8: "收盤價"}), 8, 2, 4)
+        q, ohl = quote_rows(rows_of(u.get(f"{u.TWSE_WEB}/afterTrading/MI_INDEX?date={day:%Y%m%d}&type=ALLBUT0999&response=json"), day,
+                                    {0: "證券代號", 2: "成交股數", 4: "成交金額", 5: "開盤價", 6: "最高價", 7: "最低價", 8: "收盤價"}), 8, 2, 4, (5, 6, 7))
         time.sleep(u.PAUSE)
         f = {str(r[0]).strip(): (u.num(r[4]) + u.num(r[7]), r[10]) for r in rows_of(
             u.get(f"{u.TWSE_WEB}/fund/T86?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json"), day,
@@ -84,8 +88,8 @@ def day_of(mk, day):
         margin = lambda: rows_of(u.get(f"{u.TWSE_WEB}/marginTrading/MI_MARGN?date={day:%Y%m%d}&selectType=ALL&response=json"), day,
                                  {0: "代號", 6: "今日餘額"})
     else:
-        q = quote_rows(rows_of(u.get(f"{u.TPEX_WEB}/afterTrading/otc?date={day:%Y/%m/%d}&type=EW&response=json"), day,
-                               {0: "代號", 2: "收盤", 7: "成交股數", 8: "成交金額(元)"}), 2, 7, 8)
+        q, ohl = quote_rows(rows_of(u.get(f"{u.TPEX_WEB}/afterTrading/otc?date={day:%Y/%m/%d}&type=EW&response=json"), day,
+                                    {0: "代號", 2: "收盤", 4: "開盤", 5: "最高", 6: "最低", 7: "成交股數", 8: "成交金額(元)"}), 2, 7, 8, (4, 5, 6))
         time.sleep(u.PAUSE)
         rows = rows_of(u.get(f"{u.TPEX_WEB}/insti/dailyTrade?type=Daily&sect=EW&date={day:%Y/%m/%d}&response=json"), day,
                        {0: "代號", 10: "買賣超股數", 13: "買賣超股數", 23: "三大法人買賣超股數合計"})
@@ -104,7 +108,7 @@ def day_of(mk, day):
         print(f"{mk} {day} 還沒有融資：{e}", file=sys.stderr)
     for c, v in q.items():
         a, b = f.get(c, (0, 0))
-        v += [lots(a), lots(b), None if m.get(c) is None else int(m[c])]
+        v += [lots(a), lots(b), None if m.get(c) is None else int(m[c]), *ohl[c]]
     return q, bool(m)
 
 

@@ -7,7 +7,7 @@ on:
   workflow_dispatch: # 也可以手動執行
   push: # 改了程式或追蹤清單就重跑一次
     branches: [main]
-    paths: [due.py, test_due.py, update.py, test_update.py, chips.py, test_chips.py, macro.py, test_macro.py, data/happen.json, scan.mjs, sets.js, bt.js, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
+    paths: [due.py, test_due.py, update.py, test_update.py, chips.py, test_chips.py, macro.py, test_macro.py, data/happen.json, scan.mjs, track.mjs, test_track.mjs, sets.js, bt.js, watchlist.txt, watchlist-us.txt, .github/workflows/update.yml]
 permissions:
   contents: write
 concurrency: update
@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest test_due test_update test_chips
-      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs
+      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs test_track.mjs
       - run: python update.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -78,7 +78,7 @@ jobs:
 
   # 籌碼另外跑，壞掉也不影響行情。平常幾分鐘；改了程式那次會一路往回補歷史
   chips:
-    needs: [due, update]
+    needs: [due, update, macro] # 記錄成績要用到當天的大盤
     if: ${{ !cancelled() && needs.due.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -102,7 +102,9 @@ jobs:
             git pull -q --rebase
             python chips.py
             node scan.mjs out/scan.json || echo '掃描失敗，不影響籌碼'
+            node track.mjs || echo '記錄失敗，下次會從沒記到的那天補'
             git add data/chips data/holders
+            [ -f data/track.json ] && git add data/track.json
             git diff --cached --quiet || (git commit -qm "籌碼更新 $(date -u +%F)" && git pull -q --rebase && git push -q)
             # 整理好的結果放在 chips 分支，每次整個換掉，不留歷史
             (cd out && rm -rf .git && git init -q -b chips && git add . && git commit -qm "籌碼 $(date -u +%F)" &&
