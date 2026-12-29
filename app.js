@@ -5,7 +5,7 @@ import { Test, Fits, Hits, useProof } from './test.js';
 import { Score } from './acct.js';
 import { fresh, one, want } from './fresh.js';
 import { Market, News } from './market.js';
-import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json, Term, Gloss } from './ui.js';
+import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json, Term, Gloss, useData } from './ui.js';
 
 const KEY = 'invest.v1';
 const TIP = {
@@ -110,10 +110,11 @@ function App() {
   x.mine = html`<${Mine} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
   const tab = TABS.find(t => t[2].some(v => v[0] === r.v)), fc = futAcct(st);
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
-  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
-  useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
   const [us, setUs] = useState(false), one1 = r.v === 'stock' || r.v === 'calc', needUs = one1 ? !!(all[code] && all[code].us) : r.v === 'cat' || r.v === 'map';
   useEffect(() => { if (needUs && !us) usHist().then(() => setUs(true)); }, [needUs]); x.us = us;
+  x.macro = useData('macro'); // 下面每一頁是普通函式，裡面不能用 use 開頭的，不然換頁時順序會亂掉、整頁壞掉
+  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
+  useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
   // 打開個股或試算時，這一檔沒有價格或還是舊的，就單獨現查
   useEffect(() => { const a = all[code], q = quote(code); if (one1 && a && (a.us ? us && (!q || !q.h || q.date < want(Date.now(), true)) : now && now.tw && stale(a))) x.more(code); }, [r.v, code, now, us]);
   const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, stop = (/停在 (\d{4}-\d\d-\d\d)/.exec((mkt.errors || {})['美股收盤'] || '') || [])[1], bad = Object.keys(mkt.errors || {}).filter(k => !(stop && k === '美股收盤'));

@@ -6,13 +6,12 @@ import { sellOf } from './sets.js';
 import { extend } from './fresh.js';
 
 /** 讀大盤資料。null 讀取中、false 讀不到 */
-export const useMacro = () => useData('macro');
 const wait = d => html`<p class="edge" style="margin-top:20px;padding-top:18px">${d === false ? '讀不到大盤資料，請稍後重新整理。' : '正在讀取大盤資料…'}</p>`;
 const n1 = v => Math.abs(v).toFixed(1), Y = v => (v * 100).toFixed(1) + '%';
 const mood = x => x >= 1.6 ? '波動很大' : x >= 1.2 ? '波動偏大' : x >= .8 ? '波動正常' : '很平靜';
 
 export function Market(x) {
-  const d = useMacro(); if (!d) return ['今日', '', wait(d)];
+  const d = x.macro; if (!d) return ['今日', '', wait(d)];
   // 大盤剛直接向證交所補過，就接在後面
   const v = d.vol, L = x.now && x.now.ix.length && d.line ? extend(d.line, x.now.ix) : d.line, over = L ? L.c.at(-1) > L.m.at(-1) : v.over, ix = L ? { ...d.mk[0], hi: Math.round((L.c.at(-1) / Math.max(...L.c) - 1) * 1000) / 10 } : d.mk[0], title = `大盤在年線${over ? '上面' : '下面'}，${mood(v.x)}`, idle = !x.sum.open.length && !(x.st.plays || []).length && !(x.st.futs || []).length;
   return [title, '', html`<div class="hero"><div><h1>${title}</h1>${L && html`<${Year} L=${L} />`}
@@ -121,7 +120,7 @@ function verdict(e) {
   return [FIRST[r.first], THEN[r.then]];
 }
 export function News(x) {
-  const d = useMacro(); if (!d) return ['消息', '', wait(d)];
+  const d = x.macro; if (!d) return ['消息', '', wait(d)];
   const h = d.facts && d.facts.hike;
   return ['消息反應了沒', '看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。', html`<div class="cols news"><div class="main">
       ${d.news.map(e => html`<${Item} key=${e.d + e.t} e=${e} />`)}
