@@ -20,7 +20,7 @@ export const today = () => { const d = new Date(); return `${d.getFullYear()}-${
 export const kept = {};
 export const useKept = (k, init) => { const [v, set] = useState(k in kept ? kept[k] : init); return [v, n => { kept[k] = n; set(n); }]; };
 
-export const Chips = ({ items, on, pick, label, big }) => html`<div class=${'chips' + (big ? ' tall' : '')} role="group" aria-label=${label}>${items.map(([k, t, n]) => html`<button type="button" aria-pressed=${String(on === k)} onClick=${() => pick(k)}>${t}${n != null && html`<small>${n}</small>`}</button>`)}</div>`;
+export const Chips = ({ items, on, pick, label, big, row }) => html`<div class=${'chips' + (big ? ' tall' : '') + (row ? ' even' : '')} role="group" aria-label=${label}>${items.map(([k, t, n]) => html`<button type="button" aria-pressed=${String(on === k)} onClick=${() => pick(k)}>${t}${n != null && html`<small>${n}</small>`}</button>`)}</div>`;
 
 /** 讀 data/ 裡的一個檔案。null 讀取中、false 讀不到。同一個檔案只讀一次 */
 const got = {};

@@ -322,7 +322,7 @@ function Browse({ x }) {
   const [m, setM] = useKept('m', 'tw'), [lens, setLens] = useKept('lens', 'fit'), [pick, setPick] = useKept('pick', '資安');
   const us = m === 'us', first = l => l === 'theme' ? '資安' : l === 'ind' ? (us ? '資訊科技' : '半導體') : us ? '美股大盤' : '台股市值';
   const head = html`<div class="mk" role="group" aria-label="市場">${[['tw', '台股'], ['us', '美股']].map(([k, t]) => html`<button type="button" aria-pressed=${String(m === k)} onClick=${() => { setM(k); setLens(k === 'tw' ? 'fit' : 'theme'); setPick('資安'); }}>${t}</button>`)}</div>
-    <${Chips} label="分類方式" on=${lens} pick=${k => { setLens(k); setPick(first(k)); }} items=${[...(m === 'tw' ? [['fit', '符合買法']] : []), ['theme', '題材'], ['ind', '產業'], ['etf', 'ETF'], ...(m === 'tw' ? [['chip', '籌碼']] : [])]} />`, hits = useChip(lens === 'fit' ? 'scan.json' : null);
+    <${Chips} row label="分類方式" on=${lens} pick=${k => { setLens(k); setPick(first(k)); }} items=${[...(m === 'tw' ? [['fit', '符合買法']] : []), ['theme', '題材'], ['ind', '產業'], ['etf', 'ETF'], ...(m === 'tw' ? [['chip', '籌碼']] : [])]} />`, hits = useChip(lens === 'fit' ? 'scan.json' : null);
   if (lens === 'chip') return html`${head}<${ChipList} x=${x} />`;
   if (lens === 'fit') return html`${head}<${Fits} x=${x} d=${hits} />`;
   const D = cat[m][lens];
