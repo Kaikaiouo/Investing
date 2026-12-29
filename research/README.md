@@ -8,8 +8,9 @@
 2. `python research/tobin.py`
 3. `node research/check.mjs` 看有沒有不合理的跳動
 4. `node research/evidence.mjs stock`、`node research/evidence.mjs etf`、`node research/exits.mjs`、`node research/exits.mjs etf`、`node research/costs.mjs`
-5. `node research/publish.mjs` 寫成 `data/evidence.json`
-6. 照結果檢查 `sets.js` 的兩組買法還對不對
+5. `node research/account.mjs`、`node research/account.mjs near`：整個帳戶照做會怎樣，和鄰近的設定是不是也一樣。`node research/rank.mjs`：同一天太多檔時，有沒有好的排法
+6. `node research/publish.mjs` 寫成 `data/evidence.json` 和 `data/account.json`
+7. 照結果檢查 `sets.js` 的兩組買法還對不對
 
 `node research/null.mjs` 把真實股價的每日漲跌打亂，看完全沒用的做法有多少會被說成「有效」。改了 `bt.js` 的結論門檻就要重跑。
 

@@ -24,7 +24,7 @@ import numpy as np
 
 import update as u
 
-HIST, ENV, OUT, VALUE, HAPPEN = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json"))
+HIST, ENV, OUT, VALUE, HAPPEN, HEADS = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json", "heads.json"))
 US = {"sx": "^SOX", "nq": "^IXIC", "sp": "^GSPC", "vx": "^VIX", "kr": "EWY", "jp": "EWJ", "cn": "MCHI", "eu": "VGK", "dx": "UUP"}
 FUND = {"kr", "jp", "cn", "eu", "dx"}  # 用美國掛牌的 ETF 代表，還原配息。dx 是美元對主要貨幣
 PEER = ["sx", "kr", "jp", "sp"]   # 和台股最像的組合：費半、韓國、日本、標普
@@ -131,17 +131,20 @@ def headlines(text, source):
     return out
 
 
-def heads(old, errors):
-    """最近三天的標題，最多 14 則。某一家抓不到就沿用上次的。"""
-    got = {x[2]: x for x in old or []}
+def heads(arch, today, errors):
+    """每一天的標題，{日期: [[時間, 標題, 連結, 來源], ...]}。一天最多 12 則，留 120 天。某一家抓不到，就只有另外幾家的。"""
+    got = {x[2]: x for day in (arch or {}).values() for x in day}
     for name, url in FEEDS:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "invest-daily-update"})
             got.update({x[2]: x for x in headlines(urllib.request.urlopen(req, timeout=40).read().decode("utf8", "replace"), name)})
         except Exception as e:
             errors["標題 " + name] = f"{type(e).__name__}: {e}"[:150]
-    rows, last = sorted(got.values(), reverse=True), (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8, days=-3)).strftime("%Y-%m-%d %H:%M")
-    return [x for x in rows if x[0] >= last][:14]
+    out, first = {}, (today - dt.timedelta(days=120)).isoformat()
+    for x in sorted(got.values()):
+        if x[0] >= first:
+            out.setdefault(x[0][:10], []).append(x)
+    return {d: rows[-12:] for d, rows in out.items()}
 
 
 # ── 計算 ──────────────────────────────────────────────
@@ -247,6 +250,16 @@ def shake(s):
             "above": row(~np.isnan(ma) & (v > ma)), "below": row(~np.isnan(ma) & (v <= ma)), "over": bool(v[-1] > ma[-1])}
 
 
+def path(s, show=250):
+    """走勢圖用的：最近一年的收盤價和年線，還有在年線同一邊待了幾天"""
+    v = [x[1] for x in s]
+    ma = [None if i < 239 else sum(v[i - 239:i + 1]) / 240 for i in range(len(v))]
+    side, n = v[-1] > ma[-1], 0
+    while n < len(v) and ma[-1 - n] is not None and (v[-1 - n] > ma[-1 - n]) == side:
+        n += 1
+    return {"d": [x[0] for x in s[-show:]], "c": [round(x, 1) for x in v[-show:]], "m": [None if x is None else round(x, 1) for x in ma[-show:]], "stay": n}
+
+
 def rank(v, x, n=None):
     """x 比過去多少 % 的月份高"""
     a = np.array(v[-n:] if n else v)
@@ -283,7 +296,52 @@ def react(ev, ix, more):
     return out
 
 
-def build(h, val, happen, today):
+TOPIC = {"fed": "聯準會|FOMC|升息|降息|利率", "cpi": "物價|CPI|通膨", "ecb": "歐洲央行", "boj": "日本央行|日銀", "cbc": "央行|理監事", "tsm": "台積電"}
+MARKET = "台股|美股|費半|關稅|管制|台積電|輝達|聯準會|升息|國安基金|外資"
+
+
+def titles(arch, days, want, n=3):
+    """某幾天的標題裡，提到 want 的，最多 n 則"""
+    return [x for d in days for x in (arch or {}).get(d, []) if re.search(want, x[1])][:n]
+
+
+def auto(h, happen, arch, today):
+    """不用人整理的兩種：大漲大跌的日子，還有固定會公布、日期已經過了的事。附近已經有人工整理過的就不重複"""
+    ix = h["ix"]
+    d, v = [x[0] for x in ix], np.array([x[1] for x in ix], float)
+    r, at = v[1:] / v[:-1] - 1, lambda day: bisect.bisect_left(d, day_no(day))
+    done, out = [at(e["tw"]) for e in happen.get("events", [])], []
+    word = lambda x: f"{'漲' if x > 0 else '跌'} {abs(x):.1f}%"
+    since = (today - dt.timedelta(days=60)).isoformat()
+    for c in happen.get("calendar", []):
+        if not since <= c["d"] < today.isoformat() or c.get("k") not in TOPIC:
+            continue
+        k = at(c["d"]) if c["k"] == "boj" else bisect.bisect_right(d, day_no(c["d"]))  # 日本央行中午公布，當天就反應；其他的隔天才反應
+        if k >= len(d) or any(abs(k - j) <= 1 for j in done):
+            continue
+        near = [(dt.date.fromisoformat(c["d"]) + dt.timedelta(days=i)).isoformat() for i in (0, 1)]
+        text = "結果看下面的標題。"
+        if c["k"] == "fed":
+            old, new = [x[1] for x in h["fed"] if x[0] < day_no(c["d"])], [x[1] for x in h["fed"] if x[0] >= day_no(c["d"])]
+            if old and new:
+                gap = new[-1] - old[-1]
+                text = f"{'維持在' if abs(gap) < .01 else '升到' if gap > 0 else '降到'} {new[-1] - .25:.2f}% 到 {new[-1]:.2f}%。"
+        done.append(k)
+        out.append({"d": c["d"], "tw": iso(d[k]), "us": c["d"], "side": 1 if v[k] >= v[k - 1] else -1, "auto": "due", "t": c["t"], "s": text, "h": titles(arch, near, TOPIC[c["k"]]), "src": [["官方", c["src"]]] if c.get("src") else []})
+    us = [x[0] for x in h["sp"]]
+    for k in range(max(260, len(d) - 40), len(d)):
+        if abs(r[k - 1]) < 2.5 * r[k - 251:k - 1].std(ddof=1) or any(abs(k - j) <= 1 for j in done):
+            continue
+        j = bisect.bisect_left(us, d[k]) - 1  # 前一晚的美股
+        sp, sx = (h["sp"][j][1] / h["sp"][j - 1][1] - 1) * 100, next(((b[1] / a[1] - 1) * 100 for a, b in zip(h["sx"], h["sx"][1:]) if b[0] == us[j]), None)
+        big = max(abs(sp) / 1, abs(sx or 0) / 2) >= 1.2 and (sp + (sx or 0)) * r[k - 1] > 0
+        text = f"美股前一次收盤，標普 500 {word(sp)}" + (f"、費半{word(sx)}" if sx is not None else "") + ("，多半是跟著美股走。" if big else "，方向或幅度對不上，比較像台股自己的原因。")
+        days = [(dt.date.fromisoformat(iso(d[k])) + dt.timedelta(days=i)).isoformat() for i in (0, -1)]
+        out.append({"d": iso(d[k]), "tw": iso(d[k]), "us": iso(us[j]), "side": 1 if r[k - 1] > 0 else -1, "auto": "move", "t": f"台股大{word(r[k - 1] * 100)}", "s": text, "h": titles(arch, days, MARKET), "src": []})
+    return out
+
+
+def build(h, val, happen, today, arch=None):
     ix = h["ix"]
     days = [x[0] for x in ix]
     usd = [[d, x[1] / f] for (d, _), x, f in zip(h["tr"], h["tr"], asof([x[0] for x in h["tr"]], h["fx"])) if f == f]
@@ -326,11 +384,12 @@ def build(h, val, happen, today):
     rate = {"fed": [round(fed - .25, 2), fed], "y2": h["y2"][-1][1], "more": round((h["y2"][-1][1] - (fed - .125)) / .25, 1)}
 
     more = {"sx": (h["sx"], True), "sp": (h["sp"], True), "fx": (h["fx"], False), "y2": (h["y2"], True)}
-    news = [{**ev, "r": react(ev, ix, more)} for ev in happen.get("events", [])]
-    soon = [c for c in happen.get("calendar", []) if c["d"] >= today.isoformat()][:12]
+    every = sorted(happen.get("events", []) + auto(h, happen, arch, today), key=lambda e: e["d"], reverse=True)[:14]
+    news = [{**ev, "r": react(ev, ix, more)} for ev in every]
+    soon = [c for c in happen.get("calendar", []) if c["d"] >= today.isoformat()][:9]
     return {"date": iso(days[-1]), "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "mk": mk,
             "gap": {"w": [round(float(x), 2) for x in b], "g": gap, "lag": lagging, "lead": {k: leading[k] for k in ("n", "half", "back")}},
-            "vol": shake(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {}), "checked": happen.get("checked")}
+            "vol": shake(ix), "line": path(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {}), "checked": happen.get("checked")}
 
 
 def env(h, start=20050101):
@@ -354,8 +413,12 @@ def main():
         val = valuation(val, today, errors)
         u.save(HIST, h)
         u.save(VALUE, val)
-    out = build(h, val, read(HAPPEN, {}), today)
-    out["heads"] = heads(read(OUT, {}).get("heads"), errors) if "--no-fetch" not in sys.argv else []
+    arch = read(HEADS, {})
+    if "--no-fetch" not in sys.argv:
+        arch = heads(arch, today, errors)
+        u.save(HEADS, arch)
+    out = build(h, val, read(HAPPEN, {}), today, arch)
+    out["heads"] = [x for d in sorted(arch, reverse=True)[:3] for x in reversed(arch[d])][:12]
     out["errors"] = errors
     u.save(OUT, out)
     u.save(ENV, env(h))

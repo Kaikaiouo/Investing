@@ -13,7 +13,7 @@ const [, , , SELLRULE] = GOOD.find(s => s[0] === PLAN.set);
 const BUY = bt.FEE + PLAN.slip, SELL = bt.FEE + .003 + PLAN.slip, BUY0 = bt.FEE + PLAN.slip / 2, SELL0 = bt.FEE + .001 + PLAN.slip / 2;
 const num = d => +d.replace(/-/g, ''), r2 = v => Math.round(v * 100) / 100, r4 = v => Math.round(v * 1e4) / 1e4;
 
-/** 100 萬的帳戶過一天。days 的最後一天就是今天，a.buy 是昨天收盤後決定要買的 */
+/** 100 萬的帳戶過一天。days 的最後一天就是今天，a.buy 是昨天收盤後決定要買的。hold 裡 pb 是買進價、m 是花了多少錢、q 是幾股、px 是最近的收盤價 */
 export function live(a, days, E, adj) {
   // 0050 分割那幾天會停止交易：不買，賣股票的錢先留現金，市值用上一次的收盤價
   const t = days.at(-1), today = num(t.day), z = t.r['0050'], open = z && (z[6] || z[0]), shut = z ? z[0] : a.z, cost = c => (adj[c] || []).filter(e => e[0] === today).reduce((s, e) => s / e[1], 1);
@@ -28,7 +28,7 @@ export function live(a, days, E, adj) {
     if (hold.some(h => h.c === c)) continue;
     const s = S(c); if (!s || s.d.at(-1) !== t.day || bt.locks(s).at(-1) === 1) continue;
     const size = had / PLAN.n, part = Math.min(unit, size / (open * (1 - SELL0))), got = part * open * (1 - SELL0); if (got < size * .5) break;
-    unit -= part; free--; hold.push({ c, on: t.day, pb: s.o.at(-1), q: got / (s.o.at(-1) * (1 + BUY)) });
+    unit -= part; free--; hold.push({ c, on: t.day, pb: s.o.at(-1), m: got, q: got / (s.o.at(-1) * (1 + BUY)) });
   }
   // 照規則賣：昨天收盤碰到賣出條件的，今天開盤賣
   hold = hold.filter(h => {
@@ -38,7 +38,7 @@ export function live(a, days, E, adj) {
     cash += h.q * q.ps * (1 - SELL); deals.push([h.c, h.on, t.day, r2(h.pb), r2(q.ps), e < 0 ? null : r4(q.ps * (1 - SELL) / (q.pb * (1 + BUY)) - 1), q.why]); return false;
   });
   if (z && cash > 0) { unit += cash / (shut * (1 + BUY0)); cash = 0; }
-  return { cash, unit, base, z: shut, hold: hold.map(h => ({ c: h.c, on: h.on, pb: h.pb, q: h.q, px: h.px })), deals, buy: [], eq: [...a.eq, [t.day, Math.round(cash + unit * shut + hold.reduce((s, h) => s + h.q * h.px, 0)), Math.round(base * shut)]] };
+  return { cash, unit, base, z: shut, hold: hold.map(h => ({ c: h.c, on: h.on, pb: h.pb, m: Math.round(h.m), q: h.q, px: h.px })), deals, buy: [], eq: [...a.eq, [t.day, Math.round(cash + unit * shut + hold.reduce((s, h) => s + h.q * h.px, 0)), Math.round(base * shut)]] };
 }
 
 /** 從第 i 天收盤的訊號，隔天開盤買，到第 i+h 天收盤賺多少。隔天沒開盤或鎖漲停是 null */

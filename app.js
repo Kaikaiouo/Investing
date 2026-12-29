@@ -1,9 +1,11 @@
-import { NAME, DATA_URL, CHIP_URL, RULES } from './config.js';
+import { NAME, DATA_URL, RULES } from './config.js';
 import * as core from './core.js';
 import * as fut from './fut.js';
 import { Test, Fits, useProof } from './test.js';
+import { Score } from './acct.js';
+import { fresh, one } from './fresh.js';
 import { Market, News } from './market.js';
-import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, Chips, json } from './ui.js';
+import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json } from './ui.js';
 
 const KEY = 'invest.v1';
 const TIP = {
@@ -37,6 +39,8 @@ const TIP_ETF = {
 const PLAIN = '先看月營收和近四季獲利有沒有成長、營業現金流是不是正的，再看現在的股價離月線多遠。';
 
 let evs = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
+/** 台股和美股的行情各到哪一天 */
+const latestOf = () => ({ tw: mkt.date, us: Object.values(mkt.us).reduce((m, q) => q.date > m ? q.date : m, '') });
 const quote = c => (all[c] && all[c].us ? mkt.us : mkt.tw)[c];
 const stale = a => { const q = quote(a.code); return q && q.date < newest[a.us ? 'us' : 'tw'] ? md(q.date) : ''; };
 const tipOf = a => a.etf ? (a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || '') + TIP_ETF[a.g] : TIP_ETF[a.g]) : a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || PLAIN) : PLAIN;
@@ -51,7 +55,7 @@ function load() {
 const TABS = [
   ['today', '今日', [['today', '大盤'], ['news', '消息'], ['map', '個股分布']], 'M4 20V11M9 20V6M14 20v-6M19 20V9'],
   ['cat', '選股', [['cat', ''], ['stock', '']], 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L20.5 20.5'],
-  ['test', '試算', [['test', '回測'], ['calc', '股票'], ['fut', '期貨']], 'M6 3.5h12v17H6zM9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
+  ['test', '試算', [['test', '回測'], ['score', '成績單'], ['calc', '股票'], ['fut', '期貨']], 'M6 3.5h12v17H6zM9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
   ['hold', '我的', [['hold', '股票'], ['myfut', '期貨'], ['log', '紀錄與備份']], 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6']
 ];
 const VIEWS = TABS.flatMap(t => t[2].map(v => v[0]));
@@ -80,7 +84,10 @@ function App() {
     try { localStorage.setItem(KEY, JSON.stringify(n)); setSaveOk(true); } catch (e) { setSaveOk(false); }
     return n;
   });
-  useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date) })); }, []);
+  // 網站的行情比較舊的時候，直接向交易所補今天的收盤
+  const [now, setNow] = useState(null);
+  useEffect(() => { fresh(mkt, all, [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
+  useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date) })); }, [now]);
 
   const fx = st.fx || (mkt.fx ? mkt.fx.usd : 32);
   const price = c => quote(c) ? quote(c).close : st.px[c] || 0;
@@ -89,11 +96,11 @@ function App() {
   const logs = st.logs.map(l => core.adjust(l, evs[l.code], newest.tw)), sum = core.summary({ ...st, logs }, price, rate, c => core.groupOf(all[c]), mrate, today());
   const acct = core.account(sum.open, sum.val, line);
   const code = r.code || last.current;
-  const x = { all, go, quote, newest, dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
+  const x = { all, go, quote, newest, now, more: c => one(mkt, c).then(ok => ok && setNow(n => ({ ...n }))), dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
   x.mine = html`<${Mine} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
   const tab = TABS.find(t => t[2].some(v => v[0] === r.v)), fc = futAcct(st);
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
-  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
+  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
   const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, stop = (/停在 (\d{4}-\d\d-\d\d)/.exec((mkt.errors || {})['美股收盤'] || '') || [])[1], bad = Object.keys(mkt.errors || {}).filter(k => !(stop && k === '美股收盤'));
   return html`<div class="app">
@@ -110,7 +117,7 @@ function App() {
         ${sub && html`<div class="head"><h1>${title}</h1><p>${sub}</p></div>`}
         ${body}
       </main>
-      <footer>${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股目前只有 ${Object.keys(mkt.us).length} 檔有最新價格，其他的免費來源從 ${md(stop)} 起沒有再更新。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
+      <footer>${now && now.tw ? html`<p>這個網站的每日整理還沒跑完，所以收盤價是剛剛直接向證交所拿的，到 ${md(now.tw)}。上櫃股票只更新你持有、關注和劇本裡的。籌碼、營收和全市場掃描要等晚上。</p>` : ''}${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股目前只有 ${Object.keys(mkt.us).length} 檔有最新價格，其他的免費來源從 ${md(stop)} 起沒有再更新。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
     </div></div>`;
 }
 
@@ -146,15 +153,6 @@ function Find({ view }) {
 }
 
 
-/* 籌碼：摘要全部股票一份，明細點進個股才讀 */
-const chipCache = {};
-/** 讀過就留著。null 是還在讀，false 是讀不到。 */
-function useChip(path) {
-  const [v, set] = useState(chipCache[path] || null);
-  useEffect(() => { let on = true; if (!path) return; if (chipCache[path]) { set(chipCache[path]); return; }
-    set(null); json(CHIP_URL + path).then(d => { chipCache[path] = d; if (on) set(d); }, () => on && set(false)); return () => { on = false; }; }, [path]);
-  return v;
-}
 const WHO = { f: '外資', t: '投信', b: '大戶' };
 const lot = n => `${f0(Math.abs(n) < 10 ? +n.toFixed(1) : Math.round(n))} 張`;
 const slot = n => (n > 0 ? '+' : n < 0 ? '−' : '') + lot(Math.abs(n));
@@ -196,7 +194,7 @@ function Board({ x }) {
   const past = a => jaw >= 0 ? dev(a) * 100 >= jaw : dev(a) * 100 <= jaw;
   const n = field.filter(past).length, m = pool.filter(a => dev(a) != null && past(a)).length;
   return html`<div class="head" style="padding-bottom:18px"><h1>${f0(n)} 檔${jaw === 0 ? '在月線之上' : `離月線 ${pct(jaw, 0)} 以${jaw > 0 ? '上' : '下'}`}</h1>
-      <p>${us ? `美股 ${md(newest.us)} 收盤，有月線的 ${field.length} 檔` : `台股 ${md(mkt.date)} 收盤，全部 ${f0(field.length)} 檔`}，一點是一檔。貼著尺的大點是你在下面選的類別，紅的當天漲，綠的當天跌。</p></div>
+      <p>${us ? `美股 ${md(newest.us)} 收盤，有月線的 ${field.length} 檔` : `台股 ${md(mkt.date)} 收盤，${x.now && x.now.tw ? `上市 ${f0(field.length)} 檔（上櫃的晚上才更新）` : `全部 ${f0(field.length)} 檔`}`}，一點是一檔。貼著尺的大點是你在下面選的類別，紅的當天漲，綠的當天跌。</p></div>
     <${Breadth} list=${field} day=${md(us ? newest.us : mkt.date)} />
     <div class="board"><${Field} list=${field} lit=${inPool(f)} jaw=${jaw} setJaw=${setJaw} dark=${x.dark} key=${us} /></div>
     <${Chips} big label="篩選" on=${f} pick=${setF} items=${items} />
@@ -272,7 +270,7 @@ function Rulers({ x, pool, f, label, jaw, m }) {
 function Mine({ x }) {
   const ch = useChip(x.sum.open.length ? 'chips.json' : null);
   const top = x.sum.top;
-  return html`<div style="margin-top:34px"><h2>跟你持股有關的事</h2><div class="edge">
+  return html`<div><h2>跟你持股有關的事</h2><div class="edge">
     ${x.acct && x.acct.called && html`<a class="row" href="#hold"><b class="oc">整戶維持率 ${p0(x.acct.ratio)}，低於追繳線 ${p0(x.line)}</b><br />請馬上和券商確認要補多少。</a>`}
     ${x.sum.open.map(l => { const p = x.price(l.code) || l.cost, q = quote(l.code), a = all[l.code], hit = hitStop(l, p), out = l.kind === 's' ? '回補價' : '賣出價'; return html`<button type="button" class="row" onClick=${() => go('stock', l.code)}><b>${a ? a.name : l.code}</b>${l.kind ? html` <small>${core.KIND[l.kind]}</small>` : ''} ${q && q.d1 != null && html`<${Pill} v=${q.d1} />`}<br />${hit ? html`<span class="oc">已經${l.kind === 's' ? '漲' : '跌'}到你設的${out} ${money(a, l.stop)}。</span>` : `離你設的${out}還有 ${p1(Math.abs(1 - l.stop / p))}。`}${warnOf(l, q)}${ch && ['f', 't'].map(k => { const c = chipOf(ch.tw[l.code], k); return c && Math.abs(c.run) >= 3 ? `${WHO[k]}${runOf(c)}。` : ''; })}</button>`; })}
     <${FutNote} x=${x} />
@@ -361,16 +359,17 @@ function Stock(x) {
 function StockBody({ x }) {
   const deep = useChip(x.a.us ? null : `c/${x.a.code.slice(2, 4)}.json`), chipAll = useChip(x.a.us ? null : 'chips.json'), chip = deep && deep[x.a.code], sums = chipAll && chipAll.tw[x.a.code];
   const { a, q, st, put } = x, star = st.stars.includes(a.code), mine = x.sum.open.filter(l => l.code === a.code);
+  useEffect(() => { if (x.now && x.now.tw && !a.us && stale(a)) x.more(a.code); }, [x.now]);
   const g = a.themes[0], peers = Object.values(all).filter(o => o !== a && o.us === a.us && (g ? o.themes.includes(g) : o.g === a.g && o.etf === a.etf)).slice(0, 12).map(o => o.code);
-  // 籌碼和行情是同一天，才能把成本線畫在走勢圖上
-  const same = chip && chipAll && q && chipAll.date === q.date, longer = same && q.h && q.h.length > chip.c.length;
-  const pad = v => v && longer ? [...Array(q.h.length - chip.c.length).fill(null), ...v] : v;
-  const line = same || chip && !(q && q.h) ? { h: longer ? q.h : chip.c, h0: longer ? q.h0 : chip.d0, date: chipAll ? chipAll.date : q.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : pad(chip[k + 'c'])])) } : q && q.h ? q : null;
+  // 成本線要和走勢對齊同一天。收盤價剛直接補過、籌碼還沒更新的那幾天，成本用上一次的
+  const n = chip && chipAll && q && q.date > chipAll.date ? x.now ? Math.max(1, x.now.ix.filter(r => r[0] > chipAll.date).length) : 9 : 0, own = q && q.h && (!chip || q.h.length >= chip.c.length), H = own ? q.h : chip ? [...chip.c, ...(n ? [q.close] : [])] : null;
+  const fit = v => { if (!v) return v; const l = [...v, ...Array(own ? n : n ? 1 : 0).fill(v.at(-1))]; return l.length >= H.length ? l.slice(-H.length) : [...Array(H.length - l.length).fill(null), ...l]; };
+  const line = chip && chipAll && n < 4 && (!q || q.date >= chipAll.date) ? { h: H, h0: own ? q.h0 : chip.d0, date: q ? q.date : chipAll.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : fit(chip[k + 'c'])])) } : q && q.h ? q : null;
   const pe = q && q.pe, d = dev(a);
   const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], ['離月線', d == null ? null : d * 100, 2], ...(pe ? [['本益比', pe[0] ? fp(pe[0]) : '虧損或沒有'], ['股價淨值比', pe[2] ? fp(pe[2]) : '沒有'], [pe[3] ? '殖利率（含配股）' : '殖利率', pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
   return html`
     <div class=${'quote ' + (q && q.d1 > 0 ? 'u' : q && q.d1 < 0 ? 'd' : '')}><div>
-      ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${stale(a) ? html`<br /><span class="oc">這是舊價格，之後沒有新的。算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
+      ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
       ${q && html`<div class="stats">${facts.map(([k, v, t]) => html`<div><span class="s">${k}</span><b class=${t === 2 ? 'ref' : t ? tone(v) : ''}>${v == null ? '累積中' : t ? pct(v) : v}</b></div>`)}</div>`}
     </div>
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>
@@ -746,7 +745,7 @@ try {
   const mine = (() => { try { return !!JSON.parse(localStorage.getItem(KEY) || '{}').logs.length; } catch (e) { return false; } })(); // 有持股紀錄才需要除權息資料
   [cat, mkt, news, futs, evs] = await Promise.all([json('data/catalog.json'), part('latest'), part('news', {}), part('futures', {}), mine ? part('events', {}) : {}]);
   spec = fut.specs(futs); off = new Set(futs.off || []);
-  newest = { tw: mkt.date, us: Object.values(mkt.us).reduce((m, q) => q.date > m ? q.date : m, '') };
+  newest = latestOf();
   all = core.buildIndex(core.addNew(cat, mkt.tw)); core.prune(cat, mkt.tw);
   const root = document.getElementById('app'); root.textContent = ''; render(html`<${App} />`, root);
 } catch (e) {

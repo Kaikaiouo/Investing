@@ -1,5 +1,7 @@
 // 每一頁共用的格式和小元件
 import { html, render, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
+import { file } from './history.js';
+import { CHIP_URL } from './config.js';
 export { html, render, useState, useEffect, useRef, useMemo };
 
 export const f0 = n => (Math.round(n) || 0).toLocaleString('en-US').replace('-', '−');
@@ -19,5 +21,30 @@ export const kept = {};
 export const useKept = (k, init) => { const [v, set] = useState(k in kept ? kept[k] : init); return [v, n => { kept[k] = n; set(n); }]; };
 
 export const Chips = ({ items, on, pick, label, big }) => html`<div class=${'chips' + (big ? ' tall' : '')} role="group" aria-label=${label}>${items.map(([k, t, n]) => html`<button type="button" aria-pressed=${String(on === k)} onClick=${() => pick(k)}>${t}${n != null && html`<small>${n}</small>`}</button>`)}</div>`;
+
+/** 讀 data/ 裡的一個檔案。null 讀取中、false 讀不到。同一個檔案只讀一次 */
+const got = {};
+export function useData(name) {
+  const [d, set] = useState(got[name] || null);
+  useEffect(() => { let live = true; if (!got[name]) file(name).then(v => { got[name] = v; if (live) set(v); }, () => live && set(false)); return () => { live = false; }; }, []);
+  return d;
+}
+/** 籌碼分支上的檔案：摘要全部股票一份，明細點進個股才讀 */
+const chips = {};
+export function useChip(path) {
+  const [v, set] = useState(chips[path] || null);
+  useEffect(() => { let on = true; if (!path) return; if (chips[path]) { set(chips[path]); return; }
+    set(null); json(CHIP_URL + path).then(d => { chips[path] = d; if (on) set(d); }, () => on && set(false)); return () => { on = false; }; }, [path]);
+  return v;
+}
+/** 元件現在多寬。圖表照實際寬度畫，字才不會變形 */
+export function useWidth(first = 0) {
+  const ref = useRef(null), [w, set] = useState(first);
+  useEffect(() => { const ro = new ResizeObserver(() => ref.current && set(ref.current.clientWidth)); ro.observe(ref.current); return () => ro.disconnect(); }, []);
+  return [ref, w];
+}
+/** 一段可以收合的內容，標題就是結論。寬螢幕直接攤開，除非 shut */
+const ROOMY = typeof matchMedia === 'function' && matchMedia('(min-width:1100px)').matches;
+export const Fold = ({ t, open, shut, children }) => html`<details class="fold" open=${open || ROOMY && !shut}><summary><h2>${t}</h2></summary>${children}</details>`;
 
 export async function json(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); }

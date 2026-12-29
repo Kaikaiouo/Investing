@@ -1,56 +1,90 @@
 // 今日頁：大盤在哪裡、和國外比、貴不貴、什麼在推動，以及消息反應了沒。數字全部由 macro.py 每天算好。
-import { html, useState, useEffect, pct, f0, fp, signed, tone, Pill, md, today, json } from './ui.js';
-import { DATA_URL } from './config.js';
-import { Plays, Works } from './test.js';
+import { html, useState, useData, useChip, useWidth, kept, Fold, pct, f0, signed, tone, Pill, md, today } from './ui.js';
+import { Plays, Works, helpful, useProof } from './test.js';
+import { rowOf } from './acct.js';
+import { extend } from './fresh.js';
 
-let got = null;
-/** 讀大盤資料，一次就好。null 讀取中、false 讀不到 */
-export function useMacro() {
-  const [d, set] = useState(got);
-  useEffect(() => { let live = true; if (!got) json(DATA_URL.replace('latest', 'macro')).catch(() => json('data/macro.json')).then(v => { got = v; if (live) set(v); }, () => live && set(false)); return () => { live = false; }; }, []);
-  return d;
-}
+/** 讀大盤資料。null 讀取中、false 讀不到 */
+export const useMacro = () => useData('macro');
 const wait = d => html`<p class="edge" style="margin-top:20px;padding-top:18px">${d === false ? '讀不到大盤資料，請稍後重新整理。' : '正在讀取大盤資料…'}</p>`;
-const n1 = v => Math.abs(v).toFixed(1), fall = v => `${v < 0 ? '跌' : '漲'} ${n1(v)}%`;
+const n1 = v => Math.abs(v).toFixed(1), Y = v => (v * 100).toFixed(1) + '%';
 const mood = x => x >= 1.6 ? '波動很大' : x >= 1.2 ? '波動偏大' : x >= .8 ? '波動正常' : '很平靜';
 
 export function Market(x) {
   const d = useMacro(); if (!d) return ['今日', '', wait(d)];
-  const v = d.vol, ix = d.mk[0], big = v.x >= 1.2, now = v.rows.find(r => v.x > r.a && v.x <= r.b) || v.all, size = Math.round(10 / v.x);
-  const title = `大盤在年線${v.over ? '上面' : '下面'}，${mood(v.x)}`;
-  return [title, '', html`<h1>${title}</h1>
-    <p style="max-width:46em;margin:12px 0 30px">最近 20 天的波動是平常的 <b>${v.x.toFixed(1)} 倍</b>。以前這種時候，隔天跌 3% 以上的機會是 <b>${now.dn}%</b>，平常是 ${v.all.dn}%；但 20 天後上漲的機會是 ${now.w20}%，和平常的 ${v.all.w20}% 差不多。${big ? `所以看不出漲跌，但看得出起伏會多大。想讓每天的起伏和平常一樣，部位大約要縮到${size >= 10 ? '原來的大小' : `${'零一二三四五六七八九'[size]}成`}。` : ''}</p>
-    <div class="cols mine-first"><div class="main"><${Works} over=${v.over} />
-      <${Where} d=${d} ix=${ix} /><${Gap} d=${d} /><${Cost} d=${d} /><${Drive} d=${d} />${d.flow && html`<${Money} d=${d} />`}</div>
-      <aside class="side"><h2>你的劇本</h2><${Plays} x=${x} />${x.mine}</aside></div>
-    <p class="s" style="margin-top:26px">資料到台股 ${md(d.date)}、美股 ${md(d.mk[3].d)}。機會是用 ${d.vol.from.slice(0, 4)} 年以來每一天統計的，不保證以後也一樣。韓國、日本、中國和歐洲用美國掛牌的 ETF 代表，已經換成美元。${Object.keys(d.errors || {}).length ? html`<b>這次有 ${Object.keys(d.errors).length} 項資料沒有更新，用的是上一次的。</b>` : ''}</p>`];
+  // 大盤剛直接向證交所補過，就接在後面
+  const v = d.vol, L = x.now && x.now.ix.length && d.line ? extend(d.line, x.now.ix) : d.line, over = L ? L.c.at(-1) > L.m.at(-1) : v.over, ix = L ? { ...d.mk[0], hi: Math.round((L.c.at(-1) / Math.max(...L.c) - 1) * 1000) / 10 } : d.mk[0], title = `大盤在年線${over ? '上面' : '下面'}，${mood(v.x)}`, idle = !x.sum.open.length && !(x.st.plays || []).length && !(x.st.futs || []).length;
+  return [title, '', html`<div class="hero"><div><h1>${title}</h1>${L && html`<${Year} L=${L} />`}
+        <div class="three"><div><small>離一年高點</small><b>−${n1(ix.hi)}%</b></div><div><small>離年線</small><b>${pct(L ? (L.c.at(-1) / L.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div></div>
+      <${Do} x=${x} d=${d} over=${over} /></div>
+    ${idle ? html`<p class="hint">把持股記到<a href="#hold">我的</a>，這裡每天會告訴你有沒有跌到賣出價、快被處置、投信在連買還是連賣。</p>` : html`<div class="cols own"><section class="half"><h2>你的劇本</h2><${Plays} x=${x} /></section><section class="half">${x.mine}</section></div>`}
+    <div class="folds"><div><${Where} d=${d} ix=${ix} /><${Drive} d=${d} /></div><div><${Gap} d=${d} /><${Cost} d=${d} />${d.flow && html`<${Money} d=${d} />`}<${Works} over=${over} /></div></div>
+    <p class="s" style="margin-top:26px">資料到台股 ${md(d.date)}、美股 ${md(d.mk[3].d)}。機會是用 ${v.from.slice(0, 4)} 年以來每一天統計的，不保證以後也一樣。韓國、日本、中國和歐洲用美國掛牌的 ETF 代表，已經換成美元。${Object.keys(d.errors || {}).length ? html`<b>這次有 ${Object.keys(d.errors).length} 項資料沒有更新，用的是上一次的。</b>` : ''}</p>`];
+}
+
+/** 加權指數最近一年。跌到年線下面的那幾段畫斜線 */
+function Year({ L }) {
+  const [ref, w] = useWidth(), [at, setAt] = useState(null), n = L.c.length - 1, i = at ?? n, H = w < 600 ? 228 : 330, T = 26, B = 24, all = [...L.c, ...L.m.filter(v => v != null)], lo = Math.min(...all), hi = Math.max(...all);
+  const X = k => k / n * w, V = v => T + (hi - v) / (hi - lo) * (H - T - B), line = s => s.map((v, k) => v == null ? '' : `${k && s[k - 1] != null ? 'L' : 'M'}${X(k).toFixed(1)} ${V(v).toFixed(1)}`).join('');
+  // 兩條線交叉的地方要算準，斜線才不會凸出去
+  const low = []; let run = null;
+  for (let k = 0; k <= n; k++) {
+    if (L.m[k] == null) continue; const gap = L.c[k] - L.m[k], was = k && L.m[k - 1] != null ? L.c[k - 1] - L.m[k - 1] : gap, cut = () => { const t = was / (was - gap); return [X(k - 1 + t), V(L.c[k - 1] + (L.c[k] - L.c[k - 1]) * t)]; };
+    if (gap <= 0 && !run) run = { up: [], dn: was > 0 ? [cut()] : [] };
+    if (gap <= 0) { run.dn.push([X(k), V(L.c[k])]); run.up.push([X(k), V(L.m[k])]); }
+    if (run && (gap > 0 || k === n)) { if (gap > 0) run.dn.push(cut()); low.push(run); run = null; }
+  }
+  const top = L.c.indexOf(Math.max(...L.c)), day = k => `${Math.floor(L.d[k] / 100) % 100}/${L.d[k] % 100}`, months = L.d.map((v, k) => [k, Math.floor(v / 100) % 100]).filter(([k, m], j, a) => j && m !== a[j - 1][1] && (w > 700 || m % 2)), move = e => { const b = ref.current.getBoundingClientRect(); setAt(Math.max(0, Math.min(n, Math.round((e.clientX - b.left) / b.width * n)))); }, d1 = i ? (L.c[i] / L.c[i - 1] - 1) * 100 : null;
+  // 年線的標籤放在離股價線最遠的空位
+  const label = () => { let best = [0, 0, -1]; if (!(w > 0) || L.m[n] == null) return best; const half = 48; for (let x = half; x <= w - half; x += w / 40) { const k = Math.round(x / w * n); if (L.m[k] == null) continue; const a = Math.max(0, Math.floor((x - half) / w * n)), b = Math.min(n, Math.ceil((x + half) / w * n)), top = Math.min(...L.m.slice(a, b + 1).filter(v => v != null).map(V)), low = Math.max(...L.m.slice(a, b + 1).filter(v => v != null).map(V)); for (const y of [top - 12, low + 12]) { if (y < T || y > H - B - 6) continue; const room = Math.min(60, ...L.c.slice(a, b + 1).map(v => Math.abs(V(v) - y))) + x / w * 8; if (room > best[2]) best = [x, y + 5, room]; } } return best; }, [lx, ly] = label();
+  return html`<div class="lvl"><b>${f0(L.c[i])}</b><${Pill} v=${d1} /><span class="s">加權指數 ${day(i)}${at != null && L.m[i] ? `，離年線 ${pct((L.c[i] / L.m[i] - 1) * 100)}` : L.stay > 1 && at == null ? `，在年線${L.c[n] > L.m[n] ? '上面' : '下面'}第 ${L.stay} 天` : ''}</span></div>
+    <svg ref=${ref} class="year" style=${`height:${H}px`} role="img" aria-label=${`加權指數一年走勢，最高 ${f0(L.c[top])}，現在 ${f0(L.c[n])}，年線 ${f0(L.m[n])}`} onPointerMove=${move} onPointerDown=${move} onPointerLeave=${() => setAt(null)}>
+      <defs><pattern id="under" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="7" fill="var(--ink)" /></pattern></defs>
+      ${w > 0 && html`${low.map(r => html`<path d=${`M${[...r.dn, ...r.up.reverse()].map(q => q.map(v => v.toFixed(1)).join(' ')).join('L')}Z`} fill="url(#under)" opacity=".5" />`)}
+      <path d=${line(L.m)} fill="none" stroke="var(--edge)" stroke-width="2" /><path d=${line(L.c)} fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linejoin="round" />
+      <text x=${lx} y=${ly} text-anchor="middle" class="tip">年線 ${f0(L.m[n])}</text><text x=${Math.max(40, Math.min(w - 40, X(top)))} y=${V(L.c[top]) - 9} text-anchor="middle" class="tip">最高 ${f0(L.c[top])}</text>
+      ${months.map(([k, m]) => html`<text x=${X(k)} y=${H - 5} class="mo">${m} 月</text>`)}
+      ${at != null && html`<path d=${`M${X(i)} ${T - 6}V${H - B}`} stroke="var(--mute)" />`}<circle cx=${Math.min(w - 5, X(i))} cy=${V(L.c[i])} r="5.5" fill=${`var(--${tone(d1) || 'ink'})`} stroke="var(--bg)" stroke-width="2" />`}</svg>`;
+}
+
+/** 大盤像現在這樣的時候，過去怎麼做比較好 */
+function Do({ x, d, over }) {
+  const A = useData('account'), ev = useProof(), scan = useChip('scan.json'), use = helpful(ev, over); if (!A || !use) return html`<div class="do"><h2>這種時候怎麼做</h2><p>${A === false || ev === false ? '讀不到驗證結果，請稍後重新整理。' : '正在讀取…'}</p></div>`;
+  const hold = rowOf(A, 'hold'), sell = rowOf(A, 'sell240'), best = rowOf(A, 'paper'), now = d.vol.rows.find(r => d.vol.x > r.a && d.vol.x <= r.b) || d.vol.all, since = A.from.slice(0, 4), names = use.yes.map(s => s[1]), found = scan ? use.yes.filter(s => scan.sets[s[0]]).flatMap(s => scan.sets[s[0]].filter(r => r[1] === 1 && x.all[r[0]]).map(r => r[0])) : [], codes = [...new Set(found)], more = () => { kept.m = 'tw'; kept.lens = 'fit'; kept.sig = use.yes[0][0]; x.go('cat'); };
+  return html`<div class="do"><h2>這種時候，過去怎麼做比較好</h2>
+    <div class="it"><b>${over ? '手上的 0050，繼續抱' : '手上的 0050，不用急著賣'}</b><p>跌破年線就賣、站回再買，${since} 年以來一年平均 ${Y(sell.year)}。一直抱，${Y(hold.year)}。</p></div>
+    <div class="it"><b>${over ? '想買個股，小部分就好' : names.length ? '想買個股，只撿急跌的' : '想買個股，先等等'}</b><p>${names.length ? `大盤在年線${over ? '上' : '下'}面時，明顯比較好的買法${names.length === 1 ? '只有' : '是'}「${names.join('」和「')}」。${over ? `但整個帳戶照做，一年 ${Y(Math.max(...use.yes.map(s => (rowOf(A, s[0]) || {}).year || 0)))}，沒有贏過 0050。` : '隔天開盤買，每檔最多放總資產的 5%，跌破月線或抱滿 60 天就賣。'}` : '過去這種時候，沒有一種買法明顯比較好。'}</p>
+      ${names.length > 0 && scan && html`<p class="pickup">${codes.length ? html`<span>${md(scan.date)} 剛符合：</span>${codes.slice(0, 4).map(c => html`<button type="button" onClick=${() => x.go('stock', c)}>${x.all[c].name}</button>`)}${codes.length > 4 && html`<button type="button" onClick=${more}>全部 ${codes.length} 檔</button>`}` : `${md(scan.date)} 沒有剛符合的股票。`}</p>`}</div>
+    <div class="it"><b>${d.vol.x >= 1.2 ? '先有心理準備，起伏會很大' : '起伏不大，也不要因此買更多'}</b><p>隔天跌 3% 以上的機會是 ${now.dn}%，平常是 ${d.vol.all.dn}%。${over ? '' : `照上面這樣做，過去最慘的時候帳戶少了 ${Math.abs(best.fall * 100).toFixed(0)}%。`}</p></div>
+    <a class="go" href="#score">看每一種做法，100 萬變成多少</a></div>`;
 }
 
 /** 一年高低之間的位置 */
 function Where({ d, ix }) {
-  const deep = d.mk.filter(m => ['sx', 'kr', 'nq', 'sp', 'jp'].includes(m.k)), same = deep.filter(m => m.hi <= ix.hi + 5), less = deep.filter(m => m.hi > ix.hi + 5), say = l => l.map(m => `${m.n} ${n1(m.hi)}%`).join('、');
-  return html`<section><h2>台股離一年高點 ${n1(ix.hi)}%</h2><p class="s">${same.length ? `跌得差不多或更深的有${say(same)}。` : ''}${less.length ? `跌得比較少的有${say(less)}。` : ''}</p>
-    <div class="rng cap"><span>市場</span><span>一年最低到最高，直線是年線</span><span>離高點</span><span>20 天</span><span>60 天</span></div>
-    ${d.mk.map(m => html`<div class=${'rng' + (m.k === 'ix' ? ' me' : '')}><span class="nm">${m.n}${(Date.parse(d.date) - Date.parse(m.d)) / 864e5 > 7 ? html`<small>停在 ${md(m.d)}</small>` : ''}</span><span class="span" role="img" aria-label=${`在一年高低之間的 ${m.pos}%`}><i style=${`width:${m.pos}%`}></i><u style=${`left:${Math.max(0, Math.min(100, m.mapos))}%`}></u></span><b>−${n1(m.hi)}%</b><span class=${tone(m.m1)}>${pct(m.m1)}</span><span class=${tone(m.m3)}>${pct(m.m3)}</span></div>`)}</section>`;
+  const deep = d.mk.filter(m => ['sx', 'kr', 'nq', 'sp', 'jp'].includes(m.k)), more = deep.filter(m => m.hi < ix.hi - 5), less = deep.filter(m => m.hi > ix.hi + 5), same = deep.filter(m => Math.abs(m.hi - ix.hi) <= 5), say = l => l.map(m => m.n).join('、');
+  return html`<${Fold} open t=${`${Math.abs(ix.hi) < 1 ? '在一年高點附近' : `從一年高點跌 ${n1(ix.hi)}%`}，${more.length ? `${say(more)}跌更多` : less.length === deep.length ? '是這幾個市場裡跌最多的' : '和國外差不多'}`}>
+    <p>${same.length ? `${say(same)}跌得差不多。` : ''}${less.length ? `${say(less)}跌得比較少。` : ''}</p>
+    <div class="rng cap"><span>市場</span><span>一年高低，直線是年線</span><span>離高點</span><span>20 天</span><span>60 天</span></div>
+    ${d.mk.map(m => html`<div class=${'rng' + (m.k === 'ix' ? ' me' : '')}><span class="nm">${m.n}${(Date.parse(d.date) - Date.parse(m.d)) / 864e5 > 7 ? html`<small>停在 ${md(m.d)}</small>` : ''}</span><span class="span" role="img" aria-label=${`在一年高低之間的 ${m.pos}%`}><i style=${`width:${m.pos}%`}></i><u style=${`left:${Math.max(0, Math.min(100, m.mapos))}%`}></u></span><b>−${n1(m.hi)}%</b><span class=${tone(m.m1)}>${pct(m.m1)}</span><span class=${tone(m.m3)}>${pct(m.m3)}</span></div>`)}<//>`;
 }
 
 /** 和最像的市場比，落後還是領先，以前這樣之後補回來了嗎 */
 function Gap({ d }) {
   const g = d.gap, [w4, z4] = g.g[4], [w13] = g.g[13], behind = w4 < 0, sum = g.w.reduce((a, v) => a + v, 0), h = behind ? g.lag : g.lead, far = Math.abs(z4) >= 1.5, word = v => `${v < 0 ? '落後' : '領先'} ${n1(v)}%`;
-  return html`<section><h2>和最像的市場比，13 週${word(w13)}</h2>
+  return html`<${Fold} t=${`和最像的市場比，13 週${word(w13)}，${behind ? '落後不等於會補漲' : '領先不等於會補跌'}`}>
     <p>4 週${word(w4)}，26 週${word(g.g[26][0])}，一年${word(g.g[52][0])}。${far ? `4 週就${behind ? '落後' : '領先'}這麼多，` : `4 週${behind ? '落後' : '領先'}超過平常範圍的情況，`}${g.lag.from.slice(0, 4)} 年以來有 ${h.n} 次：</p>
     <div class="dots" role="img" aria-label=${`${h.n} 次裡有 ${h.half} 次補回一半`}>${Array.from({ length: h.n }, (_, i) => html`<i class=${i < h.half ? 'on' : ''}></i>`)}</div>
     <p><b>只有 ${h.half} 次在三個月內${behind ? '補回' : '吐回'}一半以上。</b>${behind ? '落後不等於會補漲，常常是台股自己有原因。' : '領先不等於會補跌，常常是繼續領先。'}</p>
-    <p class="s">最像的組合是標普、費半、日本和韓國，比重每週用過去三年的走勢重新算，現在是 ${Math.round(g.w[3] * 100)}%、${Math.round(g.w[0] * 100)}%、${Math.round(g.w[2] * 100)}%、${Math.round(g.w[1] * 100)}%${sum > 1.03 ? '。加起來超過 100%，是因為台股的起伏比它們大' : sum < .97 ? '。加起來不到 100%，是因為台股的起伏比它們小' : ''}。</p></section>`;
+    <p class="s">最像的組合是標普、費半、日本和韓國，比重每週用過去三年的走勢重新算，現在是 ${Math.round(g.w[3] * 100)}%、${Math.round(g.w[0] * 100)}%、${Math.round(g.w[2] * 100)}%、${Math.round(g.w[1] * 100)}%${sum > 1.03 ? '。加起來超過 100%，是因為台股的起伏比它們大' : sum < .97 ? '。加起來不到 100%，是因為台股的起伏比它們小' : ''}。</p><//>`;
 }
 
 /** 本益比、股價淨值比、殖利率，在 2005 年以來的什麼位置 */
 function Cost({ d }) {
   const v = d.val, [pe, dy, pb] = v.est, hot = v.pct[2] >= 80 || v.pct[1] <= 20, cheap = v.pct[2] <= 30 && v.pct[0] <= 30, at = (x, i) => Math.max(0, Math.min(100, (x - v.lo[i]) / (v.hi[i] - v.lo[i]) * 100));
   const rows = [['本益比', pe, '倍', v.pct[0], 0, `比 ${v.pct[0]}% 的月份貴`], ['股價淨值比', pb, '倍', v.pct[2], 2, `比 ${v.pct[2]}% 的月份貴`], ['殖利率', dy, '%', v.pct[1], 1, `比 ${100 - v.pct[1]}% 的月份低`]];
-  return html`<section><h2>${cheap ? '和自己的過去比，現在偏便宜' : hot ? `跌了 ${n1(d.mk[0].hi)}%，還不算便宜` : '和自己的過去比，價格在中間'}</h2>
+  return html`<${Fold} t=${cheap ? '和自己的過去比，現在偏便宜' : hot ? Math.abs(d.mk[0].hi) >= 5 ? `跌了 ${n1(d.mk[0].hi)}%，還不算便宜` : '和自己的過去比，現在偏貴' : '和自己的過去比，價格在中間'}>
     ${rows.map(([t, x, u, p, i, s]) => html`<div class="rng val"><span class="nm">${t}</span><b>${x} ${u}</b><span class="span" role="img" aria-label=${s}><i style=${`width:${i === 1 ? 100 - p : p}%`}></i><u style="left:50%"></u></span><span>${s}</span></div>`)}
-    <p class="s" style="margin-top:8px">長條越長代表越貴，中間的直線是一半。用證交所 ${+v.month.slice(4)} 月底公布的大盤數字，照指數漲跌推算到今天，和 ${v.from.slice(0, 4)} 年以來每個月底比。便宜或貴，對一年內的漲跌都幾乎沒有預測力。</p></section>`;
+    <p class="s" style="margin-top:8px">長條越長代表越貴，中間的直線是一半。用證交所 ${+v.month.slice(4)} 月底公布的大盤數字，照指數漲跌推算到今天，和 ${v.from.slice(0, 4)} 年以來每個月底比。便宜或貴，對一年內的漲跌都幾乎沒有預測力。</p><//>`;
 }
 
 /** 什麼和台股一起動 */
@@ -58,42 +92,55 @@ function Drive({ d }) {
   const N = { sx: ['費半', v => f0(v), v => pct(v)], fx: ['美元兌台幣', v => v.toFixed(2), v => pct(v, 2)], dx: ['美元指數', v => v.toFixed(2), v => pct(v, 2), 'UUP'], vx: ['VIX 恐慌指數', v => v.toFixed(1), v => `${v > 0 ? '+' : '−'}${n1(v)}`], y2: ['美國 2 年期利率', v => v.toFixed(2) + '%', v => `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(2)}`], y10: ['美國 10 年期利率', v => v.toFixed(2) + '%', v => `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(2)}`], oil: ['西德州原油', v => v.toFixed(1), v => pct(v)] };
   const rows = Object.keys(N).filter(k => d.now[k]).map(k => [k, d.now[k]]).sort((a, b) => Math.abs(b[1].r) - Math.abs(a[1].r)), r = d.rate;
   const opp = rows.filter(([k, v]) => v.r <= -.2 && (k === 'fx' || k === 'vx')).map(([k]) => k === 'fx' ? '台幣貶值（數字變大）' : 'VIX 上升'), none = rows.filter(([, v]) => Math.abs(v.r) < .1).map(([k]) => N[k][0]);
-  return html`<section><h2>和台股最一起動的是${N[rows[0][0]][0]}</h2>
+  return html`<${Fold} t=${`和台股最一起動的是${N[rows[0][0]][0]}，匯率猜不到之後的漲跌`}>
     <div class="rng drv cap"><span>項目</span><span>現在</span><span>20 天</span><span>和台股一起動的程度</span></div>
     ${rows.map(([k, v]) => html`<div class="rng drv"><span class="nm">${N[k][0]}${N[k][3] ? html`<small>${N[k][3]}</small>` : ''}${(Date.parse(d.date) - Date.parse(v.d)) / 864e5 > 7 ? html`<small>停在 ${md(v.d)}</small>` : ''}</span><b>${N[k][1](v.v)}</b><span>${N[k][2](v.m1)}</span><span class="two-way" role="img" aria-label=${`相關 ${v.r}`}><i style=${v.r > 0 ? `left:50%;width:${v.r * 50}%` : `right:50%;width:${-v.r * 50}%`}></i></span></div>`)}
     <p class="s" style="margin-top:8px">長條往右是同方向，往左是反方向，用最近三年每週的漲跌算。${opp.length ? `${opp.join('和')}的那幾週，台股比較容易跌。` : ''}${none.length ? `${none.join('、')}幾乎看不出關係，影響的是個別產業。` : ''}</p>
     <p><b>匯率能說明今天，猜不到之後。</b>2006 年以來，不管台幣 20 天內升了多少或貶了多少，再過 20 天台股的漲跌都和平常差不多。</p>
-    <p>聯準會利率在 ${r.fed[0].toFixed(2)}% 到 ${r.fed[1].toFixed(2)}%，2 年期利率 ${r.y2.toFixed(2)}%。${r.more >= .5 ? '2 年期比較高，代表市場認為接下來兩年的利率平均會比現在高，也就是已經先算進再升息。大家猜得到的部分，通常在公布之前就反映了。' : r.more <= -.5 ? '2 年期比較低，代表市場已經先算進降息。' : '兩個差不多，代表市場沒有預期會大幅調整。'}</p></section>`;
+    <p>聯準會利率在 ${r.fed[0].toFixed(2)}% 到 ${r.fed[1].toFixed(2)}%，2 年期利率 ${r.y2.toFixed(2)}%。${r.more >= .5 ? '2 年期比較高，代表市場認為接下來兩年的利率平均會比現在高，也就是已經先算進再升息。大家猜得到的部分，通常在公布之前就反映了。' : r.more <= -.5 ? '2 年期比較低，代表市場已經先算進降息。' : '兩個差不多，代表市場沒有預期會大幅調整。'}</p><//>`;
 }
 
 /** 外資、投信、期貨、融資 */
 function Money({ d }) {
   const f = d.flow, yi = v => v == null ? '沒有' : html`<b class=${tone(v)}>${signed(v)} 億</b>`;
-  return html`<section><h2>外資 20 天${f.f[2] < 0 ? '賣超' : '買超'} ${f0(Math.abs(f.f[2]))} 億</h2>
+  return html`<${Fold} t=${`外資 20 天${f.f[2] < 0 ? '賣超' : '買超'} ${f0(Math.abs(f.f[2]))} 億`}>
     <div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">一天</th><th scope="col">5 天</th><th scope="col">20 天</th></tr></thead><tbody>${[['外資', f.f], ['投信', f.t]].map(([t, v]) => html`<tr><th scope="row">${t}</th>${v.map(n => html`<td>${yi(n)}</td>`)}</tr>`)}</tbody></table></div>
     <p style="margin-top:10px">${f.oi ? html`外資在台指期${f.oi[0] < 0 ? '淨空單' : '淨多單'} <b>${f0(Math.abs(f.oi[0]))}</b> 口${f.oi[2] ? `，${f.oi[2]} 天${f.oi[1] < 0 ? '往空方' : '往多方'}移動 ${f0(Math.abs(f.oi[1]))} 口` : ''}${f.oit != null ? `；投信${f.oit < 0 ? '淨空單' : '淨多單'} ${f0(Math.abs(f.oit))} 口` : ''}。` : ''}${f.mg && f.mg.length ? html`上市融資餘額 <b>${f0(f.mg[0])}</b> 億，20 天${f.mg[1] < 0 ? '減少' : '增加'} ${n1(f.mg[1])}%。` : ''}</p>
-    <p class="s">${f.oit > 0 && f.oi && f.oi[0] < 0 && Math.abs(f.oit + f.oi[0]) < f.oit * .3 ? '外資的空單和投信的多單幾乎一樣多。投信那邊多半是正 2 這類槓桿型 ETF 要買期貨，外資常常只是另一邊接單的人，' : '外資的期貨空單常常是替手上的股票避險，'}不一定是看壞。</p></section>`;
+    <p class="s">${f.oit > 0 && f.oi && f.oi[0] < 0 && Math.abs(f.oit + f.oi[0]) < f.oit * .3 ? '外資的空單和投信的多單幾乎一樣多。投信那邊多半是正 2 這類槓桿型 ETF 要買期貨，外資常常只是另一邊接單的人，' : '外資的期貨空單常常是替手上的股票避險，'}不一定是看壞。</p><//>`;
 }
 
 /* 消息 */
 const FIRST = { early: '提早反應了', day: '那時候才反應', none: '看不出反應' }, THEN = { new: '之後才幾天，還看不出來', go: '之後繼續往同一個方向走', back: '之後走回來了', flat: '之後沒有明顯方向' };
+/** 一句話說完有沒有反應。自動列的大漲大跌和已公布的事，沒有利多利空的方向，說法不同 */
+function verdict(e) {
+  const r = e.r, good = e.side > 0; if (!r) return [`台股還沒開盤`, `${md(e.tw)} 才看得到反應`];
+  if (e.auto === 'move') return [r.first === 'early' ? `之前就一直在${good ? '漲' : '跌'}` : '之前沒有預兆', { ...THEN, go: `之後繼續${good ? '漲' : '跌'}`, back: `之後${good ? '跌' : '漲'}回來了` }[r.then]];
+  if (e.auto === 'due') return [Math.abs(r.t) >= r.sd * 1.5 ? '反應比平常大' : '反應不大', THEN[r.then]];
+  return [FIRST[r.first], THEN[r.then]];
+}
 export function News(x) {
   const d = useMacro(); if (!d) return ['消息', '', wait(d)];
-  const h = d.facts && d.facts.hike, left = t => Math.round((Date.parse(t) - Date.parse(today())) / 864e5);
-  return ['消息反應了沒', '看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。', html`<div class="cols"><div class="main">
-    ${d.news.map(e => html`<${Item} e=${e} />`)}
-    <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。這些大事是人工挑的，整理到 ${md(d.checked)}。</p></div>
-    <aside class="side"><h2>接下來要注意的日子</h2><div class="edge">${d.soon.map(s => html`<div class="row"><b>${md(s.d)}</b> <small>${left(s.d) <= 0 ? '今天' : `${left(s.d)} 天後`}</small><br />${s.t}${s.s ? html`<br /><small>${s.s}</small>` : ''}</div>`)}</div>
-      ${d.heads && d.heads.length > 0 && html`<h2 style="margin-top:34px">最近三天的標題</h2><div class="edge">${d.heads.map(([t, s, u, n]) => html`<a class="row" href=${u} target="_blank" rel="noopener">${s}<br /><small>${n} ${md(t)} ${t.slice(11)}</small></a>`)}</div><p class="s" style="margin-top:8px">每天自動抓的，只有標題，沒有判斷利多利空。</p>`}
-      ${h && html`<div class="wash" style="margin-top:26px"><h2>升息之後，會「利空出盡」嗎</h2><p>${h.from} 年以來聯準會升息 ${h.n} 次。之後 5 天台股上漲的比例是 <b>${h.up5}%</b>，平常是 ${h.all5}%。之後 20 天是 <b>${h.up20}%</b>，平常是 ${h.all20}%。</p><p style="margin-top:8px">就算已經提早反應，也不代表接下來會漲。</p></div>`}
+  const h = d.facts && d.facts.hike;
+  return ['消息反應了沒', '看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。', html`<div class="cols news"><div class="main">
+      ${d.news.map(e => html`<${Item} key=${e.d + e.t} e=${e} />`)}
+      <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。標「利多」「利空」的是人工挑的，整理到 ${md(d.checked)}；大漲大跌的日子和固定會公布的事，是每天自動加的。</p></div>
+    <aside class="side next"><${Soon} list=${d.soon} /></aside>
+    <aside class="side">${d.heads && d.heads.length > 0 && html`<h2>最近三天的標題</h2><div class="edge">${d.heads.map(([t, s, u, n]) => html`<a class="row" href=${u} target="_blank" rel="noopener">${s}<br /><small>${n} ${md(t)} ${t.slice(11)}</small></a>`)}</div><p class="s" style="margin:8px 0 30px">每天自動抓的，只有標題，沒有判斷利多利空。</p>`}
+      ${h && html`<div class="wash"><h2>升息之後，會「利空出盡」嗎</h2><p>${h.from} 年以來聯準會升息 ${h.n} 次。之後 5 天台股上漲的比例是 <b>${h.up5}%</b>，平常是 ${h.all5}%。之後 20 天是 <b>${h.up20}%</b>，平常是 ${h.all20}%。</p><p style="margin-top:8px">就算已經提早反應，也不代表接下來會漲。</p></div>`}
       ${x.said}</aside></div>`];
 }
+/** 接下來要注意的日子 */
+function Soon({ list }) {
+  const left = t => Math.round((Date.parse(t) - Date.parse(today())) / 864e5), row = s => html`<div class="row due1"><b>${md(s.d)}</b><span>${s.src ? html`<a href=${s.src} target="_blank" rel="noopener">${s.t}</a>` : s.t}${s.s ? html`<small>${s.s}</small>` : ''}</span><small>${left(s.d) <= 0 ? '今天' : `${left(s.d)} 天後`}</small></div>`;
+  return html`<h2>接下來要注意的日子</h2><div class="edge">${list.slice(0, 4).map(row)}</div>${list.length > 4 && html`<details><summary>再之後的 ${list.length - 4} 件</summary>${list.slice(4).map(row)}</details>`}`;
+}
 function Item({ e }) {
-  const r = e.r, good = e.side > 0, more = r ? [['費半', r.sx, '%'], ['標普 500', r.sp, '%'], ['美元兌台幣', r.fx, '%'], ['美國 2 年期利率', r.y2, '']].filter(m => m[1]) : [], show = (v, u) => u ? pct(v) : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(Math.abs(v) / 100).toFixed(2)}`;
-  return html`<article class="ev"><p class="s">${md(e.d)} <span class="tag">${good ? '利多' : '利空'}</span></p><h2>${e.t}</h2><p>${e.s}</p>
-    ${r ? html`<p class="how"><b>${FIRST[r.first]}</b>，${THEN[r.then]}。</p>
-      <div class="tri"><div><small>之前 20 天</small><${Pill} v=${r.b} /></div><div><small>${e.w > 1 ? `反應 ${e.w} 天` : '當天'}</small><${Pill} v=${r.t} /></div><div><small>${r.n ? `之後 ${r.n} 天` : '之後'}</small><${Pill} v=${r.s} /></div></div>
-      <details><summary>其他市場同一段時間</summary><div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">之前 20 天</th><th scope="col">當天</th><th scope="col">之後到現在</th></tr></thead><tbody>${more.map(([t, v, u]) => html`<tr><th scope="row">${t}</th>${v.map(n => html`<td>${show(n, u)}</td>`)}</tr>`)}</tbody></table></div></details>`
-      : html`<p class="how"><b>台股還沒開盤</b>，${md(e.tw)} 才看得到反應。</p>`}
-    <p class="s">來源：${e.src.map(([n, u], i) => html`${i ? '、' : ''}<a href=${u} target="_blank" rel="noopener">${n}</a>`)}</p></article>`;
+  const r = e.r, good = e.side > 0, tag = e.auto === 'move' ? good ? '大漲' : '大跌' : e.auto === 'due' ? '已公布' : good ? '利多' : '利空', [now, then] = verdict(e);
+  const more = r ? [['費半', r.sx, '%'], ['標普 500', r.sp, '%'], ['美元兌台幣', r.fx, '%'], ['美國 2 年期利率', r.y2, '']].filter(m => m[1]) : [], show = (v, u) => u ? pct(v) : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(Math.abs(v) / 100).toFixed(2)}`;
+  return html`<article class="ev"><p class="s">${md(e.d)} <span class="tag">${tag}</span></p><h2>${e.t}</h2><p class="how"><b>${now}</b>，${then}。</p>
+    ${r && html`<div class="tri"><div><small>之前 20 天</small><${Pill} v=${r.b} /></div><div><small>${e.w > 1 ? `反應 ${e.w} 天` : '當天'}</small><${Pill} v=${r.t} /></div><div><small>${r.n ? `之後 ${r.n} 天` : '之後'}</small>${r.n ? html`<${Pill} v=${r.s} />` : html`<span class="pill">還沒到</span>`}</div></div>`}
+    <details><summary>${e.auto ? '發生什麼事' : '內容、其他市場和來源'}</summary><p>${e.s}</p>
+      ${e.h && e.h.length > 0 && html`<div class="edge" style="margin-top:8px">${e.h.map(([t, s, u, n]) => html`<a class="row" href=${u} target="_blank" rel="noopener">${s}<br /><small>${n} ${md(t)} ${t.slice(11)}</small></a>`)}</div>`}
+      ${more.length > 0 && html`<div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">之前 20 天</th><th scope="col">當天</th><th scope="col">之後到現在</th></tr></thead><tbody>${more.map(([t, v, u]) => html`<tr><th scope="row">${t}</th>${v.map(n => html`<td>${show(n, u)}</td>`)}</tr>`)}</tbody></table></div>`}
+      ${e.src && e.src.length > 0 && html`<p class="s" style="margin-top:8px">來源：${e.src.map(([n, u], i) => html`${i ? '、' : ''}<a href=${u} target="_blank" rel="noopener">${n}</a>`)}</p>`}</details></article>`;
 }

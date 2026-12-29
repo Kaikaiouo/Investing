@@ -1,6 +1,6 @@
 // 整個帳戶照做會怎樣：錢有限，同時最多抱 N 檔，扣手續費、交易稅和滑價，再和直接抱 0050、隨便挑股票比。
 // 前面的研究只看「一次買賣」。一次買賣比較好，不代表整個帳戶會贏：訊號會擠在同一天、錢常常閒著、賣掉之後不一定有下一個可以買。
-// 用法：node research/account.mjs。環境變數 RUNS 是抽幾次，SLIP 是買賣各多付多少，CUT 是手續費打幾折。結果存成 research/account.json
+// 用法：node research/account.mjs，再跑 node research/account.mjs near（把撿急跌的門檻、均線、大盤條件、賣法換成一百多種，看是不是剛好挑到）。環境變數 RUNS 是抽幾次，SLIP 是買賣各多付多少，CUT 是手續費打幾折。結果存成 research/account.json 和 near.json
 import fs from 'node:fs';
 import * as bt from '../bt.js';
 import { GOOD, COMMON } from '../sets.js';
@@ -12,7 +12,7 @@ const BUY = bt.FEE * CUT + SLIP, SELL = bt.FEE * CUT + .003 + SLIP;
 const BUY0 = bt.FEE * CUT + SLIP / 2, SELL0 = bt.FEE * CUT + .001 + SLIP / 2;
 
 const iso = n => `${String(n).slice(0, 4)}-${String(n).slice(4, 6)}-${String(n).slice(6)}`;
-const all = E.tw.d.map(iso), open = all.map((d, i) => E.tw.ix[i] > 0), day = all.filter((d, i) => open[i] && d >= FROM), at = new Map(day.map((d, i) => [d, i])), T = day.length;
+const all = E.tw.d.map(iso), open = all.map((d, i) => E.tw.ix[i] > 0), Z = stock('0050'), day = all.filter((d, i) => open[i] && d >= FROM && d <= Z.d.at(-1)), at = new Map(day.map((d, i) => [d, i])), T = day.length;
 // 大盤那天收盤在不在年線上面。收盤才知道，所以隔天開盤才用
 const ixd = all.filter((d, i) => open[i]), ix = E.tw.ix.filter((v, i) => open[i]), ma = bt.sma(ix, 240), bull = new Uint8Array(T);
 ixd.forEach((d, i) => { if (at.has(d)) bull[at.get(d)] = ix[i] > ma[i] ? 1 : 0; });
@@ -27,7 +27,7 @@ for (const c of codes) {
   // gone：後來下市的。最後一天就要賣掉，不能一直算在帳戶裡
   L.push({ c, S, g, px, lock: bt.locks(S), y: years[c] || new Set(), gone: S.d.at(-1) < day[T - 15] });
 }
-const Z = stock('0050'), z = new Float64Array(T).fill(NaN), zo = new Float64Array(T).fill(NaN);
+const z = new Float64Array(T).fill(NaN), zo = new Float64Array(T).fill(NaN);
 Z.d.forEach((d, i) => { if (at.has(d)) { z[at.get(d)] = Z.c[i]; zo[at.get(d)] = Z.o[i]; } });
 for (let t = 1; t < T; t++) if (z[t] !== z[t]) z[t] = zo[t] = z[t - 1];
 console.log(L.length, '檔，其中後來下市', L.filter(s => s.gone).length, '｜', T, '天', day[0], day[T - 1], '｜滑價', SLIP, '手續費', CUT, '折｜抽', RUNS, '次');
@@ -132,12 +132,36 @@ function keep(id, name, N, X) {
   console.log((name + (N ? ` ${N} 檔` : '')).padEnd(30), '年', p(o.year), N ? `(${p(o.lo)} ~${p(o.hi)})` : '', '前', p(o.a), '後', p(o.b), '最多跌', p(o.fall), '最差一年', p(o.worst), '贏的年', o.beat, '/', YE.length, '任選三年', p(o.three), 't', o.t == null || o.t !== o.t ? '–' : o.t.toFixed(1), '一年', o.trades.toFixed(1), '次', '投入', p(o.used));
 }
 keep('hold', '直接抱 0050', 0, [base]);
+if (process.argv[2] === 'near') { near(); process.exit(); }
+
+/** 把「大盤跌破年線後撿急跌」的每個設定都換一換 */
+function near() {
+  const C = (k, o) => ({ ...bt.fresh(k), ...o }), m120 = bt.sma(ix, 120), top = ix.map((v, i) => Math.max(...ix.slice(Math.max(0, i - 239), i + 1))), own = bull.slice();
+  const SKY = { 年線下面: i => ix[i] <= ma[i], 半年線下面: i => ix[i] <= m120[i], '離一年高點 15% 以上': i => ix[i] / top[i] <= .85, 不看大盤: () => true };
+  const OUT = { '跌破月線或 60 天': [C('days', { n: 60 }), C('below', { n: 20 })], '20 天': [C('days', { n: 20 })], '60 天': [C('days', { n: 60 })], 跌破季線: [C('below', { n: 60 })] }, res = [];
+  for (const n of [20, 60]) for (const x of n === 20 ? [15, 20, 25, 30] : [20, 25, 30]) for (const sk in SKY) for (const so in OUT) {
+    ixd.forEach((d, i) => { if (at.has(d)) bull[at.get(d)] = SKY[sk](i) ? 1 : 0; });
+    const CH = chances([, , [C('under', { n, x })], OUT[so]], 1), X = []; for (let r = 0; r < RUNS; r++) { seed = r * 7919 + 17; X.push(facts(run(CH, 20, true))); }
+    const v = k => mid(X.map(o => o[k])); res.push([n, x, sk, so, v('year'), v('a'), v('b'), v('fall'), v('t')]);
+    console.log(`比${bt.LINES[n]}低 ${x}%，${sk}，${so}賣`.padEnd(40), '年', p(v('year')), '前', p(v('a')), '後', p(v('b')), '最多跌', p(v('fall')), 't', v('t').toFixed(1));
+  }
+  bull.set(own); const win = res.filter(r => r[4] > base.year).length, two = res.filter(r => r[5] > base.a && r[6] > base.b).length;
+  console.log(res.length, '種設定，贏 0050 的', win, '種，前後兩段時間都贏的', two, '種'); fs.writeFileSync(R + 'near.json', JSON.stringify({ n: res.length, win, two, res }));
+}
 
 const zi = new Map(Z.d.map((d, i) => [d, i])), M = Object.fromEntries([20, 60, 120, 240].map(n => [n, bt.sma(Z.c, n)])), gap = (t, n) => { const i = zi.get(day[t]); return i == null ? NaN : Z.c[i] / M[n][i] - 1; };
 for (const n of [60, 120, 240]) keep('sell' + n, `0050 跌破${bt.LINES[n]}就全賣，站回再買`, 0, [facts(solo(t => gap(t, n) > 0 ? 1 : gap(t, n) < 0 ? 0 : t ? null : 1))]);
 const dip = (x, n, back) => { let on = false; return t => { if (gap(t, n) <= -x) on = true; else if (on && gap(t, back) > 0) on = false; return on ? 1 : .7; }; };
-keep('dip10', '0050 平常七成，比月線低 10% 才加滿', 0, [facts(solo(dip(.1, 20, 60)))]);
-keep('dip20', '0050 平常七成，比年線低 20% 才加滿', 0, [facts(solo(dip(.2, 240, 240)))]);
+keep('etf10', '0050 平常七成，比月線低 10% 才加滿', 0, [facts(solo(dip(.1, 20, 60)))]);
+keep('etf20', '0050 平常七成，比年線低 20% 才加滿', 0, [facts(solo(dip(.2, 240, 240)))]);
+
+// 波動是平常的幾倍，算法和 macro.py 的 shake 一樣：20 天漲跌的標準差，除以過去 750 天的中位數
+const move = ix.map((v, i) => i ? v / ix[i - 1] - 1 : NaN), sd20 = move.map((_, i) => { if (i < 20) return NaN; const a = move.slice(i - 19, i + 1), m = a.reduce((s, v) => s + v, 0) / 20; return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / 19); });
+const wild = new Float64Array(T).fill(NaN); ixd.forEach((d, i) => { if (at.has(d) && i >= 270) wild[at.get(d)] = sd20[i] / mid(sd20.slice(Math.max(20, i - 749), i + 1)); });
+const cut = f => { let last = 1; return t => { const w = wild[t] > 0 ? f(wild[t]) : 1; if (Math.abs(w - last) >= .199) last = w; return last; }; };
+keep('calm', '0050 波動越大抱越少，讓起伏和平常一樣', 0, [facts(solo(cut(x => Math.min(1, Math.round(10 / x) / 10))))]);
+keep('calm4', '0050 波動 2.2 倍以上就減到四成', 0, [facts(solo(t => wild[t] >= 2.2 ? .4 : 1))]);
+console.log('最後一天波動是平常的', wild[T - 1].toFixed(2), '倍');
 
 const S = Object.fromEntries([...GOOD, ...COMMON].map(s => [s[0], s])), ch = {};
 for (const id in S) ch[id] = chances(S[id]);

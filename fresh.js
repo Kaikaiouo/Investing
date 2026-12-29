@@ -1,0 +1,71 @@
+// 每天的行情由 GitHub 整理，但它的排程常常晚好幾個小時。網站的收盤價比「應該有的日子」舊的時候，打開網頁就直接向來源補：
+// 上市股票和大盤問證交所（官方，允許網頁直接讀），兩個請求就是整個市場；上櫃和美股問 FinMind，只問持有、關注和劇本裡的。
+// 補的只有收盤價和漲跌。籌碼、營收和全市場掃描，還是等每天的整理。
+const TWSE = 'https://www.twse.com.tw/rwd/zh/afterTrading/', FIN = 'https://api.finmindtrade.com/api/v4/data', MOST = 15;
+const iso = s => { const m = /^(\d{2,3})\/?(\d\d)\/?(\d\d)$/.exec(s); return m ? `${+m[1] + 1911}-${m[2]}-${m[3]}` : ''; }, num = s => { const v = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(v) ? v : null; };
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length, r2 = v => Math.round(v * 100) / 100;
+
+/** 現在應該要有哪一天的收盤。台股平日下午兩點以後是當天；美股收盤是台灣的隔天早上，七點以後才算。放假不知道，問了才知道 */
+export function want(now, us = false) {
+  const t = new Date(now + 288e5), ready = t.getUTCHours() >= (us ? 7 : 14); let d = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - ((us ? 1 : 0) + (ready ? 0 : 1)) * 864e5;
+  while ([0, 6].includes(new Date(d).getUTCDay())) d -= 864e5;
+  return new Date(d).toISOString().slice(0, 10);
+}
+
+/** 證交所的全市場收盤（CSV）-> {day, rows: {代號: [收盤, 和參考價差多少]}} */
+export function parse(csv) {
+  const out = { day: '', rows: {} };
+  for (const l of csv.split(/\r?\n/).slice(1)) { const c = l.replace(/^"|"$/g, '').split('","'); if (c.length < 10) continue; const px = num(c[8]); out.day = iso(c[0]) || out.day; if (px > 0) out.rows[c[1].trim()] = [px, num(c[9])]; }
+  return out;
+}
+/** 大盤這個月每天的收盤 -> [[日期, 指數]] */
+export const index = j => (j.data || []).map(r => [iso(r[0]), num(r[4])]).filter(r => r[0] && r[1] > 0);
+
+/**
+ * 把新的收盤接到一檔的行情後面。diff 是和參考價的差。除權息和分割當天，參考價不是昨天的收盤價，前面的價格要一起換算。
+ * gap：中間缺了幾天，參考價和我們最後的收盤價本來就會差，只有差到四成以上才當成分割。
+ */
+export function add(q, day, close, diff, gap) {
+  if (!q || q.date >= day || !(close > 0)) return q;
+  const ref = diff == null ? q.close : close - diff, f = ref / q.close, k = (gap ? f < .6 || f > 1.67 : Math.abs(f - 1) > .002) ? f : 1, h = q.h ? [...q.h.map(v => r2(v * k)), close].slice(-60) : null, back = n => h && h.length > n ? r2((close / h.at(-1 - n) - 1) * 100) : null;
+  // 沒有每天收盤價的，月線用估的，晚上會換成正式的
+  return { ...q, date: day, close, d1: Math.round((close / ref - 1) * 1000) / 10, h: h || undefined, h0: q.h && q.h.length >= 60 ? '' : q.h0, ma5: h && h.length > 4 ? r2(mean(h.slice(-5))) : null, ma20: h && h.length > 19 ? r2(mean(h.slice(-20))) : q.ma20 ? r2(q.ma20 * k + (close - q.ma20 * k) / 20) : null, d5: back(5), d20: back(20) };
+}
+/** 大盤一年走勢接上新的日子 */
+export function extend(L, list) {
+  const o = { d: [...L.d], c: [...L.c], m: [...L.m], stay: L.stay };
+  for (const [day, v] of list) { const n = +day.replace(/-/g, ''); if (n <= o.d.at(-1)) continue; const was = o.c.at(-1) > o.m.at(-1); o.d.push(n); o.c.push(v); o.m.push(o.c.length >= 240 ? Math.round(mean(o.c.slice(-240)) * 10) / 10 : o.m.at(-1)); o.stay = (v > o.m.at(-1)) === was ? o.stay + 1 : 1; }
+  return { ...o, d: o.d.slice(-250), c: o.c.slice(-250), m: o.m.slice(-250) };
+}
+
+const get = async (u, how) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r[how](); };
+const recent = (k, min) => { try { const t = +sessionStorage.getItem(k); if (Date.now() - t < min * 6e4) return true; sessionStorage.setItem(k, Date.now()); } catch (e) {} return false; };
+
+/**
+ * 檢查要不要補，要就補好放進 mkt。codes 是持有、關注和劇本裡的代號。
+ * 回傳 {tw: 補到哪一天, ix: [[日期, 大盤]], us: 補了幾檔美股}；不用補或補不到是 null。
+ */
+export async function fresh(mkt, all, codes, now = Date.now()) {
+  const got = { tw: '', ix: [], us: 0 }, due = want(now), dueUS = want(now, true), last = mkt.date;
+  if (last < due && !recent('fresh.tw', 5)) try {
+    const month = d => get(`${TWSE}FMTQIK?date=${d.replace(/-/g, '')}&response=json`, 'json').then(index);
+    got.ix = await month(due); if (!got.ix.length || got.ix[0][0].slice(0, 7) > last.slice(0, 7)) got.ix = [...await month(last), ...got.ix];
+    got.ix = got.ix.filter(r => r[0] > last);
+    if (got.ix.length) {
+      const all_ = parse(await get(`${TWSE}STOCK_DAY_ALL?response=json`, 'text')); // 名字是 json，給的是 CSV
+      if (all_.day > last) { for (const c in all_.rows) if (mkt.tw[c]) mkt.tw[c] = add(mkt.tw[c], all_.day, ...all_.rows[c], got.ix.length > 1); got.tw = mkt.date = all_.day; }
+    }
+  } catch (e) {}
+  const mine = [...new Set(codes)].filter(c => all[c]), otc = got.tw ? mine.filter(c => !all[c].us && mkt.tw[c] && mkt.tw[c].date < got.tw) : [], us = mine.filter(c => all[c].us && mkt.us[c] && mkt.us[c].date < dueUS);
+  const ask = (set, c, from) => get(`${FIN}?${new URLSearchParams({ dataset: set, data_id: c, start_date: from })}`, 'json').then(j => (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1));
+  for (const c of otc.slice(0, MOST)) try { for (const r of await ask('TaiwanStockPrice', c, mkt.tw[c].date)) mkt.tw[c] = add(mkt.tw[c], r.date, r.close, r.spread); } catch (e) { break; }
+  if (us.length && !recent('fresh.us', 30)) for (const c of us.slice(0, MOST)) try { let old = null; for (const r of await ask('USStockPrice', c, mkt.us[c].date)) { if (r.date > mkt.us[c].date) { mkt.us[c] = add(mkt.us[c], r.date, r.Close, old ? r.Close - old : null); got.us++; } old = r.Close; } } catch (e) { break; }
+  return got.tw || got.us || got.ix.length ? got : null;
+}
+
+/** 打開一檔上櫃股票，它的收盤價還是舊的時候，單獨補這一檔。補到了回傳 true */
+export async function one(mkt, code) {
+  const q = mkt.tw[code]; if (!q || recent('fresh.' + code, 5)) return false;
+  try { const j = await get(`${FIN}?${new URLSearchParams({ dataset: 'TaiwanStockPrice', data_id: code, start_date: q.date })}`, 'json'); for (const r of (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1)) mkt.tw[code] = add(mkt.tw[code], r.date, r.close, r.spread); } catch (e) { return false; }
+  return mkt.tw[code] !== q;
+}

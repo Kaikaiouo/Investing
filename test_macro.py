@@ -108,6 +108,47 @@ class Heads(unittest.TestCase):
         self.assertEqual(m.headlines(x, "甲"), [["2026-12-25 16:42", "台股收漲 外資買超", "https://a/1", "甲"], ["2026-12-10 03:00", "FOMC statement & vote", "https://a/4", "甲"]])
 
 
+class Auto(unittest.TestCase):
+    """不用人整理的消息：大漲大跌的日子、已經公布的事"""
+    def setUp(self):
+        day = lambda i: int((dt.date(2025, 1, 1) + dt.timedelta(days=i)).strftime("%Y%m%d"))
+        v = [100.0]
+        for i in range(1, 400):
+            v.append(v[-1] * (1.01 if i % 2 else .99))
+        for i in range(390, 400):  # 第 390 天大跌 6%
+            v[i] *= .94
+        flat = [[day(i), 100 + i % 2 * .1] for i in range(400)]
+        self.day, self.last = (lambda i: m.iso(day(i))), dt.date(2025, 1, 1) + dt.timedelta(days=400)
+        self.h = {"ix": [[day(i), x] for i, x in enumerate(v)], "sp": flat, "sx": flat, "fed": [[day(0), 4.0], [day(380), 4.25]]}
+        self.arch = {self.day(390): [["x", "台股重挫 外資賣超", "https://a", "甲"], ["x", "樂透", "https://b", "甲"]], self.day(380): [["x", "聯準會升息一碼", "https://c", "甲"]]}
+
+    def test_big_move(self):
+        a = m.auto(self.h, {}, self.arch, self.last)
+        self.assertEqual([(e["d"], e["auto"], e["side"], e["t"]) for e in a], [(self.day(390), "move", -1, "台股大跌 6.9%")])
+        self.assertIn("台股自己的原因", a[0]["s"])
+        self.assertEqual([x[1] for x in a[0]["h"]], ["台股重挫 外資賣超"])
+        self.assertEqual(a[0]["us"], self.day(389))  # 台股開盤前的最後一次美股收盤
+
+    def test_not_twice(self):
+        """人工整理過的，前後一天不再重複列"""
+        self.assertEqual(m.auto(self.h, {"events": [{"tw": self.day(389)}]}, self.arch, self.last), [])
+
+    def test_due(self):
+        """聯準會的結果直接看利率有沒有變；還沒到的日子不列"""
+        cal = [{"d": self.day(380), "k": "fed", "t": "開會"}, {"d": self.day(385), "k": "rev", "t": "營收"}, {"d": self.day(430), "k": "cpi", "t": "物價"}]
+        a = m.auto(self.h, {"calendar": cal}, self.arch, self.last)[0]
+        self.assertEqual((a["tw"], a["auto"], a["s"]), (self.day(381), "due", "升到 4.00% 到 4.25%。"))
+        self.assertEqual([x[1] for x in a["h"]], ["聯準會升息一碼"])
+        self.h["fed"][1][1] = 4.0
+        self.assertEqual(m.auto(self.h, {"calendar": cal[:1]}, {}, self.last)[0]["s"], "維持在 3.75% 到 4.00%。")
+
+    def test_path(self):
+        s = [[20250000 + i, 100.0 + (i if i < 290 else 580 - i * 1.0 - 300)] for i in range(300)]
+        p = m.path(s, 50)
+        self.assertEqual((len(p["d"]), p["stay"], p["c"][-1]), (50, 10, 81.0))
+        self.assertAlmostEqual(p["m"][-1], sum(x[1] for x in s[60:]) / 240, 1)
+
+
 class Files(unittest.TestCase):
     def test_happen(self):
         """事件清單每一則都要有日期、方向和來源"""
