@@ -1,7 +1,7 @@
 // 今日頁：大盤在哪裡、和國外比、貴不貴、什麼在推動，以及消息反應了沒。數字全部由 macro.py 每天算好。
 import { html, useState, useData, useChip, useWidth, kept, Fold, Term, pct, f0, signed, tone, Pill, md, today } from './ui.js';
 import { Plays, Works, helpful, useProof } from './test.js';
-import { rowOf } from './acct.js';
+import { rowOf, waysIn } from './acct.js';
 import { sellOf } from './sets.js';
 import { extend } from './fresh.js';
 
@@ -51,9 +51,10 @@ function Year({ L }) {
 /** 大盤像現在這樣的時候，過去怎麼做比較好 */
 function Do({ x, d, over }) {
   const A = useData('account'), ev = useProof(), scan = useChip('scan.json'), use = helpful(ev, over); if (!A || !use) return html`<div class="do"><h2>這種時候怎麼做</h2><p>${A === false || ev === false ? '讀不到驗證結果，請稍後重新整理。' : '正在讀取…'}</p></div>`;
-  const hold = rowOf(A, 'hold'), sell = rowOf(A, 'sell240'), best = rowOf(A, 'paper'), now = d.vol.rows.find(r => d.vol.x > r.a && d.vol.x <= r.b) || d.vol.all, since = A.from.slice(0, 4), names = use.yes.map(s => s[1]), found = scan ? use.yes.filter(s => scan.sets[s[0]]).flatMap(s => scan.sets[s[0]].filter(r => r[1] === 1 && x.all[r[0]]).map(r => r[0])) : [], codes = [...new Set(found)], more = () => { kept.m = 'tw'; kept.lens = 'fit'; kept.sig = use.yes[0][0]; x.go('cat'); };
+  const way = waysIn(d.enter, over), hold = rowOf(A, 'hold'), sell = rowOf(A, 'sell240'), best = rowOf(A, 'paper'), now = d.vol.rows.find(r => d.vol.x > r.a && d.vol.x <= r.b) || d.vol.all, since = A.from.slice(0, 4), names = use.yes.map(s => s[1]), found = scan ? use.yes.filter(s => scan.sets[s[0]]).flatMap(s => scan.sets[s[0]].filter(r => r[1] === 1 && x.all[r[0]]).map(r => r[0])) : [], codes = [...new Set(found)], more = () => { kept.m = 'tw'; kept.lens = 'fit'; kept.sig = use.yes[0][0]; x.go('cat'); };
   return html`<div class="do"><h2>這種時候，過去怎麼做比較好</h2>
     <div class="it"><b>手上的 <${Term} w="0050" />，${over ? '繼續抱' : '不用急著賣'}</b><p>跌破年線就賣、站回再買，${since} 年以來一年平均 ${Y(sell.year)}。一直抱，${Y(hold.year)}。</p></div>
+    ${way && html`<div class="it"><b>${over ? '想買 0050，不用等大跌' : '想買 0050，不用等站回年線'}</b><p>過去這種時候一次買進大盤，一年後平均 ${pct(way.one.avg * 100)}；分 6 個月買 ${pct(way.m6.avg * 100)}，但途中賠過一成以上的機會，從 ${(way.one.pain * 100).toFixed(0)}% 降到 ${(way.m6.pain * 100).toFixed(0)}%。</p><p class="pickup"><button type="button" onClick=${() => { kept.spot = 'enter'; x.go('score'); }}>一次買還是分批買</button></p></div>`}
     <div class="it"><b>${over ? '想買個股，小部分就好' : names.length ? '想買個股，只撿急跌的' : '想買個股，先等等'}</b><p>${names.length ? `大盤在年線${over ? '上' : '下'}面時，明顯比較好的買法${names.length === 1 ? '只有' : '是'}「${names.join('」和「')}」。${over ? `但整個帳戶照做，一年 ${Y(Math.max(...use.yes.map(s => (rowOf(A, s[0]) || {}).year || 0)))}，沒有贏過 0050。` : `隔天開盤買，每檔最多放總資產的 5%（你的是 ${f0(x.sum.total * .05)} 元）。${use.yes.length === 1 ? `${sellOf(use.yes[0])}，就賣。` : '什麼時候賣，點進去看。'}`}` : '過去這種時候，沒有一種買法明顯比較好。'}</p>
       ${names.length > 0 && scan && html`<p class="pickup">${codes.length ? html`<span>${md(scan.date)} 剛符合：</span>${codes.slice(0, 4).map(c => html`<button type="button" onClick=${() => x.go('stock', c)}>${x.all[c].name}</button>`)}${codes.length > 4 && html`<button type="button" onClick=${more}>全部 ${codes.length} 檔</button>`}` : `${md(scan.date)} 沒有剛符合的股票。`}</p>`}</div>
     <div class="it"><b>${d.vol.x >= 1.2 ? '先有心理準備，起伏會很大' : '起伏不大，也不要因此買更多'}</b><p>隔天跌 3% 以上的機會是 ${now.dn}%，平常是 ${d.vol.all.dn}%。${over ? '' : `照上面這樣做，過去最慘的時候帳戶少了 ${Math.abs(best.fall * 100).toFixed(0)}%。`}</p></div>

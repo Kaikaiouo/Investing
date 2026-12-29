@@ -89,6 +89,7 @@
 - `data/adjust.json`、`data/events.json`、`data/exright.json`：除權息、減資、分割。分別給回測、持股換算、每天的漲跌用
 - `data/macro-hist.json`、`data/valuation.json`：大盤和國外指數的歷史、證交所每月公布的大盤本益比
 - `data/happen.json`：人工整理的消息和一整年的重要日子（寫當地日期，`macro.py` 會換成台灣時間）。2028 年的日子要在 2027 年底前補上
+- `data/macro.json` 的 `enter`：手上一筆錢，一次買、分批買、等訊號再買大盤，一年後怎樣。`macro.py` 的 `enter()` 每天用加權報酬指數重算
 - `data/calendar.ics`：把重要日子做成手機可以訂閱的行事曆，每天跟著更新
 - `data/catalog.json`：產業、題材和 ETF 分類，整理到 2026-03-30。之後上市的股票會自動放進「新上市櫃」
 

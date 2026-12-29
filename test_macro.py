@@ -149,6 +149,38 @@ class Auto(unittest.TestCase):
         self.assertAlmostEqual(p["m"][-1], sum(x[1] for x in s[60:]) / 240, 1)
 
 
+class Enter(unittest.TestCase):
+    """手上一筆錢怎麼買進大盤"""
+    def run_(self, price):
+        ix = [[int((dt.date(2010, 1, 1) + dt.timedelta(days=i)).strftime("%Y%m%d")), float(p)] for i, p in enumerate(price)]
+        e = m.enter(ix, ix)
+        return {k: {r[0]: r[1:] for r in e[k]["rows"]} for k in ("up", "dn")}, e
+
+    def test_always_rising(self):
+        """每天漲 0.1%：越早買越好，等跌一成永遠等不到"""
+        r, e = self.run_([100 * 1.001 ** i for i in range(700)])
+        up = r["up"]
+        self.assertAlmostEqual(up["one"][0], 1.001 ** 249 - 1, 3)  # 看到今天收盤，明天買，到第 250 天
+        self.assertAlmostEqual(up["m3"][0], sum(1.001 ** (249 - 21 * k) for k in range(3)) / 3 - 1, 3)
+        self.assertEqual((up["dip"][0], up["dip"][3], up["one"][1], up["one"][2]), (0, 1, 0, 0))
+        self.assertEqual((r["dn"], e["up"]["n"], e["up"]["seg"], "line" in up), ({}, 700 - 250 - 239, 1, False))
+
+    def test_fall_then_rise(self):
+        """跌破年線以後一路漲回：等站回年線的比較晚買，賺得少；買進價一定是符合那天的隔天"""
+        p = [100.0] * 300 + [80.0] * 5 + [80 * 1.004 ** i for i in range(1, 400)]
+        r, e = self.run_(p)
+        i, s = 300, np.array(p)
+        ma = [s[k - 239:k + 1].mean() if k >= 239 else 1e9 for k in range(len(p))]
+        got = [r2 for r2 in e["dn"]["rows"] if r2[0] == "line"][0][1]
+        want = []
+        for q in range(239, len(p) - 250):
+            if p[q] < ma[q]:
+                j = next(k for k in range(q + 1, q + 250) if p[k] > ma[k]) + 1
+                want.append(p[q + 250] / p[j] - 1)
+        self.assertAlmostEqual(got, sum(want) / len(want), 3)
+        self.assertLess(got, r["dn"]["one"][0])
+
+
 class Calendar(unittest.TestCase):
     def test_taiwan_time(self):
         """聯準會寫的是美國日期，台灣是隔天凌晨。夏令時間早一個小時"""

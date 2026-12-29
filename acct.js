@@ -1,5 +1,5 @@
 // 成績單：整個帳戶照做會怎樣（research/account.mjs 算好的），以及上線以後實際怎樣（track.mjs 每天記的）
-import { html, useData, useWidth, Pill, f0, pct, md, tone } from './ui.js';
+import { html, useData, useEffect, useRef, useWidth, kept, Pill, f0, pct, md, tone } from './ui.js';
 import { GOOD, keyOf } from './sets.js';
 
 const Y = v => (v * 100).toFixed(1) + '%', wan = v => f0(v * 100) + ' 萬', times = (r, y) => (1 + r) ** y;
@@ -19,6 +19,23 @@ const LIST = [
 ];
 /** 從成績單裡拿一種做法。{ year 一年平均, fall 最慘跌多少, three 任選三年贏 0050 的比例 …} */
 export const rowOf = (d, id, n) => { const r = d && d.rows.find(r => r[0] === id && r[2] === (n ?? (LIST.find(l => l[0] === id) || [])[3])); return r ? { id, n: r[2], year: r[3], fall: r[4], three: r[5], beat: r[6], lo: r[7], hi: r[8], trades: r[9], a: r[10], b: r[11], worst: r[12] } : null; };
+
+/** 手上一筆錢，怎麼買進大盤。macro.py 每天算，分大盤在年線上面和下面。
+ *  回傳 { over, n 幾段時間, one, m3, m6, m12, line, dip }，每種做法 { avg 一年後平均, lose 賠錢的機會, pain 途中賠過一成以上, never 一年都沒買到, better 比一次買好, worst 途中最慘 } */
+export const waysIn = (e, over) => { const s = e && e[over ? 'up' : 'dn']; return s && s.rows.length ? { over, n: s.seg, ...Object.fromEntries(s.rows.map(([k, avg, lose, pain, never, better, worst]) => [k, { avg, lose, pain, never, better, worst }])) } : null; };
+const WAYS = [['one', '一次買'], ['m3', '分 3 個月'], ['m6', '分 6 個月'], ['m12', '分 12 個月'], ['line', '等站回年線才買'], ['dip', '等再跌一成才買']], P0 = v => (v * 100).toFixed(0) + '%';
+function Enter() {
+  const m = useData('macro'), me = useRef(null), L = m && m.line, w = m && m.enter && waysIn(m.enter, L ? L.c.at(-1) > L.m.at(-1) : m.vol.over);
+  useEffect(() => { if (w && kept.spot === 'enter') { kept.spot = ''; setTimeout(() => me.current && me.current.scrollIntoView({ block: 'start' }), 120); } }, [!!w]); // 從今日頁點過來的，直接捲到這裡
+  if (!w) return '';
+  return html`<section ref=${me} style="scroll-margin-top:16px"><h2>手上有現金，一次買還是分批買</h2>
+    <p>現在大盤在年線${w.over ? '上' : '下'}面。${m.enter.from.slice(0, 4)} 年以來，同樣情況的每一天都試著拿一筆錢買進大盤，看一年後：</p>
+    <div class="tbl"><table><thead><tr><th scope="col">怎麼買</th><th scope="col">一年後<br />平均</th><th scope="col">一年後<br />賠錢</th><th scope="col">途中賠過<br />一成以上</th></tr></thead><tbody>${WAYS.filter(([k]) => w[k]).map(([k, t]) => html`<tr><th scope="row">${k === 'one' ? html`<b>${t}</b>` : t}</th><td><b class=${tone(w[k].avg)}>${pct(w[k].avg * 100)}</b></td><td>${P0(w[k].lose)}</td><td>${P0(w[k].pain)}</td></tr>`)}</tbody></table></div>
+    <p style="margin-top:12px"><b>一次買平均賺得多，因為錢早點進場。</b>分批賺得少一點，換到的是途中比較好過：分 6 個月，賠過一成以上的機會從 ${P0(w.one.pain)} 降到 ${P0(w.m6.pain)}。</p>
+    <p style="margin-top:8px"><b>等訊號再買，多半比較差。</b>${w.line ? `等站回年線才買，只有 ${P0(w.line.better)} 的時候比一次買好。` : ''}等再跌一成才買，${P0(w.dip.never)} 的時候一年內都等不到。</p>
+    <p style="margin-top:8px"><b>但是要先知道：</b>遇到 2008 年那種大跌，一次買途中最慘賠 ${P0(-w.one.worst)}，分 6 個月也賠 ${P0(-w.m6.worst)}，分批擋不住。所以只放幾年內用不到的錢。</p>
+    <p class="s" style="margin-top:8px">用加權指數含股利計算，和 0050 走勢接近。這些日子很多是連在一起的，分開來看只有 ${w.n} 段。過去台股整體上漲，早買才會占便宜，以後不一定。</p></section>`;
+}
 
 export function Score(x) { return ['成績單', '', html`<${Body} x=${x} />`]; }
 function Body({ x }) {
@@ -40,6 +57,7 @@ function Body({ x }) {
         <p style="margin-top:12px">一年平均 <b>${Y(best.year)}</b>，比一直抱多 ${((best.year - hold.year) * 100).toFixed(1)}%。任選連續三年，${Math.round(best.three * 100)}% 的時候贏過 0050。把門檻、均線、賣法換成 ${d.near.n} 種組合，${d.near.win} 種贏，${d.near.two} 種在 2020 年以前和以後都贏，所以不是剛好挑到好看的數字。</p>
         <h3 style="margin:26px 0 2px">每年比一直抱 0050 多賺或少賺</h3><${Diff} rows=${d.byYear} />
         <p><b>但是要先知道：</b>好處集中在 ${up.join('、')} 這幾次大跌，其他年份幾乎一樣。${last[1] < last[2] ? `${last[0]} 年到 ${+d.to.slice(5, 7)}/${+d.to.slice(8)} 還輸 ${(last[2] - last[1]).toFixed(1)}%。` : ''}最慘的時候整個帳戶少了 ${Math.abs(best.fall * 100).toFixed(0)}%，比一直抱還多一點。領先的幅度，也還沒有大到能完全排除是運氣。</p></section>
+      <${Enter} />
       <section><h2>手上的 0050，跌破年線要不要賣</h2><p>從過去看，不用。跌破就賣、站回再買，一年平均 ${Y(rowOf(d, 'sell240').year)}；波動變大就減碼，${Y(rowOf(d, 'calm').year)}；一直抱，${Y(hold.year)}。</p><p style="margin-top:8px">減碼換到的是最慘的時候少跌一點：分別是 ${Y(-rowOf(d, 'sell240').fall)}、${Y(-rowOf(d, 'calm').fall)}，一直抱是 ${Y(-hold.fall)}。如果你撐不過跌三成，應該一開始就少買，而不是跌了才賣。</p><p style="margin-top:8px"><b>留現金等大跌再加碼，也沒有比較好。</b>平常只抱七成，比年線低 20% 才加滿，一年平均 ${Y(rowOf(d, 'etf20').year)}。大跌不常來，等的時候少賺的，比撿到的便宜多。</p></section>
       <section><h2>同一天很多檔都符合，先買哪一檔</h2><p>試過 16 種排法，像是漲最多的、量最大的、投信買最多的，沒有一種在前後兩段時間都比較好。所以不用花時間挑最好的一檔，<b>分散比較有用</b>：同樣買創一年新高，同時抱 5 檔，運氣好和運氣差一年差 ${((five.hi - five.lo) * 100).toFixed(0)} 個百分點；抱 20 檔，只差 ${((many.hi - many.lo) * 100).toFixed(0)} 個。</p></section>
     </div><aside class="side"><${Track} x=${x} t=${t} /></aside></div>

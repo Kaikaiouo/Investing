@@ -320,6 +320,45 @@ def local(c):
     return {**c, "d": at.date().isoformat(), "s": "，".join(x for x in (clock + ("開始" if c["k"] == "tsm" else "公布"), c.get("s")) if x)}
 
 
+def enter(ix, tr, hold=250, step=21):
+    """手上一筆錢，用不同方法買進大盤，一年後怎樣。分大盤在年線上面和下面。
+    用加權報酬指數（含股利）。看到今天收盤，明天才買；還沒買進去的留現金，不算利息。
+    每一列 [做法, 平均, 一年後賠錢的機會, 途中賠過一成以上的機會, 一年都沒買到的機會, 比一次買好的機會, 途中最慘]"""
+    t = dict(map(tuple, tr))
+    both = [(d, p, t[d]) for d, p in ix if d in t]
+    d, p, v = [x[0] for x in both], np.array([x[1] for x in both], float), np.array([x[2] for x in both], float)
+    s = np.cumsum(np.r_[0, p])
+    ma = np.r_[np.full(239, np.nan), (s[240:] - s[:-240]) / 240]
+    parts = lambda k: [(1 + j * step, 1 / k) for j in range(k)]
+    first = lambda hit: [(int(np.argmax(hit)) + 2 if hit.any() else None, 1)]  # 符合的隔天才買
+    ways = {"one": lambda i: parts(1), "m3": lambda i: parts(3), "m6": lambda i: parts(6), "m12": lambda i: parts(12),
+            "line": lambda i: first(p[i + 1:i + hold] > ma[i + 1:i + hold]), "dip": lambda i: first(p[i + 1:i + hold] <= p[i] * .9)}
+    out = {"from": iso(d[239]), "to": iso(d[-1])}
+    for key, state in (("up", p >= ma), ("dn", p < ma)):
+        days = [i for i in range(239, len(d) - hold) if state[i]]
+        seg, last = 0, -hold * 9
+        for i in days:
+            if i - last > hold:
+                seg, last = seg + 1, i
+        rows, base = [], None
+        for name, way in ways.items():
+            if not days or key == "up" and name == "line":
+                continue
+            end, low, none = [], [], 0
+            for i in days:
+                w = np.zeros(hold)
+                for k, q in way(i):
+                    none += k is None
+                    w += q * (np.ones(hold) if k is None else np.r_[np.ones(k - 1), v[i + k:i + hold + 1] / v[i + k]])
+                end.append(w[-1])
+                low.append(w.min())
+            end, low = np.array(end), np.array(low)
+            base = end if base is None else base
+            rows.append([name, *(round(float(x), 3) for x in (end.mean() - 1, (end < 1).mean(), (low < .9).mean(), none / len(days), (end > base + 1e-12).mean(), low.min() - 1))])
+        out[key] = {"n": len(days), "seg": seg, "rows": rows}
+    return out
+
+
 TOPIC = {"fed": "聯準會|FOMC|升息|降息|利率", "cpi": "物價|CPI|通膨", "ecb": "歐洲央行", "boj": "日本央行|日銀", "cbc": "央行|理監事", "tsm": "台積電"}
 MARKET = "台股|美股|費半|關稅|管制|台積電|輝達|聯準會|升息|國安基金|外資"
 
@@ -414,7 +453,7 @@ def build(h, val, happen, today, arch=None):
     soon = [c for c in soon if c["d"] >= today.isoformat()][:9]
     return {"date": iso(days[-1]), "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "mk": mk,
             "gap": {"w": [round(float(x), 2) for x in b], "g": gap, "lag": lagging, "lead": {k: leading[k] for k in ("n", "half", "back")}},
-            "vol": shake(ix), "line": path(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {}), "checked": happen.get("checked")}
+            "vol": shake(ix), "line": path(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "enter": enter(ix, h["tr"]), "facts": happen.get("facts", {}), "checked": happen.get("checked")}
 
 
 def env(h, start=20050101):
