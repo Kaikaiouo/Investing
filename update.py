@@ -20,6 +20,7 @@
   data/exright.json           除權息、減資、分割的調整比例 {代號: {日期: 參考價 ÷ 前一日收盤}}
   data/latest.json            給網頁讀的整理結果
   data/news.json              公司重大訊息，累積 14 天
+  data/bench.json             0050 每天的收盤（沒有還原）
   data/futures.json           台指期和個股期貨的保證金、結算價，還有休市日（期交所 OpenAPI、證交所）
 """
 import csv
@@ -674,6 +675,18 @@ def ahead(today, errors):
     return out
 
 
+def bench():
+    """0050 每天的收盤（沒有還原），讓使用者拿自己的每一筆和「同一天改買 0050」比。只會越存越長"""
+    f = DATA / "bench.json"
+    keep = json.loads(f.read_text()) if f.exists() else {}
+    for folder, pick in ((DATA / "chips", lambda j: j["rows"].get("0050", [None])[0]), (DAILY, lambda j: j["close"].get("0050"))):
+        for p in folder.glob("*.json"):
+            v = pick(json.loads(p.read_text()))
+            if v:
+                keep[p.stem] = v
+    save(f, dict(sorted(keep.items())))
+
+
 TURN = 110  # 每次輪流更新幾檔 S&P 500
 
 
@@ -873,6 +886,7 @@ def main():
                 tw[c][key] = v
     upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors), {})  # 要先有本益比
     attempt("重大訊息", lambda: news(today), None)
+    attempt("0050 收盤", bench, None)
     attempt("期貨", futures, None)
 
     series, usa = history(DAILY_US), {}

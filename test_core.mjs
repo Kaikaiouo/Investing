@@ -42,9 +42,25 @@ test('賣出：扣成本、可以只賣一部分', () => {
   assert.equal(c.sell(st.logs, 'a', 100, { date: 'x', res: 1 }).length, 3);
 });
 test('和 0050 比', () => {
-  const l = { code: 'x', n: 10, cost: 100, fx: 1, bench: 80, exit: { res: 150, bench: 88 } };
-  const v = c.versus([l, { ...l, bench: null }]);
-  assert.equal(v.n, 1); assert.equal(v.mine, 150); assert.ok(Math.abs(v.base - 100) < 1e-9);
+  const cost = g => g * (1 - .001425 - .001) - 1 - .001425; // 0050 也要扣手續費和稅
+  const px = { '2026-01-05': 80, '2026-02-05': 88 }, close = d => d ? px[d] : 100, l = { id: '1', code: 'x', n: 10, cost: 100, fx: 1, date: '2026-01-05', bench: 79, exit: { date: '2026-02-05', res: 150, bench: 88 } };
+  const v = c.versus([l, { ...l, id: '2', bench: null, asof: '2026-01-05' }], [], close, () => null);
+  assert.equal(v.n, 1); assert.equal(v.mine, 150); near(v.base, 1000 * cost(1.1)); // 用買進那天的收盤，不是記錄當下的前一天收盤
+  const o = c.versus([l, { ...l, id: '3', exit: undefined }], [], close, () => -300); // 還抱著的虧損也要算進來
+  assert.deepEqual([o.n, o.open, o.mine], [2, 1, -150]); near(o.each['3'].base, 1000 * cost(1.25)); near(o.base, o.each['1'].base + o.each['3'].base);
+  assert.equal(c.versus([{ ...l, exit: undefined }], [], close, () => null).n, 0); // 沒有現價就不比
+  assert.equal(c.versus([{ ...l, exit: undefined }], [], close, () => 5, '2026-01-05').n, 0); assert.equal(c.versus([{ ...l, exit: undefined }], [], close, () => 5, '2026-01-06').n, 1); // 當天買的隔天才比
+  const us = c.versus([{ ...l, id: '4', bench: null, fx: 32 }], [], close, () => null); assert.equal(us.n, 1); near(us.base, 32000 * cost(1.1)); // 美股換成台幣比
+});
+test('開始使用前就有的，從記進來那天開始比', () => {
+  const old = { id: '1', code: 'x', n: 100, cost: 50, fx: 1, date: '2026-06-01', asof: '2026-06-01', bench: null }; // 成本 5,000，記進來時已經值 8,000
+  const l = c.mark(old, '2026-06-01', 80, 8000); assert.deepEqual(l.from, { d: '2026-06-01', b: 80, k: 1.6 });
+  assert.equal(c.mark(l, '2026-07-01', 90, 9000), l); assert.equal(c.mark({ ...old, bench: 80 }, '2026-06-01', 80, 8000).from, undefined); assert.equal(c.mark(old, 'x', 80, 0), old);
+  const v = c.versus([l], [], () => 88, () => 3400); // 現在賣掉總共賺 3,400，其中 3,000 是記進來以前賺的
+  near(v.mine, 400); near(v.base, 8000 * (1.1 * (1 - .001425 - .001) - 1 - .001425));
+  const [sold, left] = c.sell([l], '1', 40, { date: '2026-07-01', res: 1360, bench: 88 }); assert.ok(sold.from && left.from); // 賣一部分，兩筆加起來還是一樣
+  const w = c.versus([sold, left], [], () => 88, () => 2040); near(w.mine, 400); near(w.base, v.base);
+  assert.equal(c.restore({ logs: [{ ...l, stop: 40, from: { d: 1 } }] }).logs[0].from, undefined);
 });
 test('回檔', () => {
   let d = null; for (const p of [100, 120, 102, 110, 0]) d = c.drawdown(d, p);
@@ -144,6 +160,7 @@ test('持股遇到配股：投入的錢不變，標成要核對', () => {
 });
 test('和 0050 比、0050 的回檔，都要還原配息和分割', () => {
   const l = { id: '1', code: '2049', n: 1000, cost: 100, fx: 1, stop: 90, date: '2026-01-05', bench: 200, exit: { date: '2026-02-05', res: 0, bench: 50 } }, ev = [['2026-01-20', .25]];
-  near(c.versus([l], ev).base, 0); near(c.versus([l]).base, -75000);
+  const at = d => ({ '2026-01-05': 200, '2026-02-05': 50 })[d], fee = 1 - .001425 - .001;
+  near(c.versus([l], ev, at).base, 100000 * (fee - 1 - .001425), 1e-6); near(c.versus([l], null, at).base, 100000 * (.25 * fee - 1 - .001425), 1e-6);
   let d = c.drawdown(null, 200, ev, '2026-01-05'); d = c.drawdown(d, 50, ev, '2026-01-20'); assert.equal(d.max, 0); d = c.drawdown(d, 45, ev, '2026-01-21'); near(d.max, .1);
 });

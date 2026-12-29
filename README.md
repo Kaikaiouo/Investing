@@ -85,6 +85,7 @@
 - `watchlist.txt`、`watchlist-us.txt`：這些股票會多抓 60 天走勢，台股還有法人買賣超。直接在 GitHub 上加代號就會重跑
 - `data/latest.json`：最新資料。每檔的 `x` 是已經公告、還沒到的除權息（證交所 TWT48U、櫃買中心 tpex_exright_prepost）。`data/daily/` 是每天的台股收盤價，保留 260 個交易日
 - `data/news.json`：公司自己發的重大訊息，累積 14 天
+- `data/bench.json`：0050 每天的收盤。「持股」和「紀錄」拿每一筆和「同一天改買 0050」比，還抱著的也算
 - `data/adjust.json`、`data/events.json`、`data/exright.json`：除權息、減資、分割。分別給回測、持股換算、每天的漲跌用
 - `data/macro-hist.json`、`data/valuation.json`：大盤和國外指數的歷史、證交所每月公布的大盤本益比
 - `data/catalog.json`：產業、題材和 ETF 分類，整理到 2026-03-30。之後上市的股票會自動放進「新上市櫃」

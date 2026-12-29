@@ -38,7 +38,7 @@ const TIP_ETF = {
 };
 const PLAIN = '先看月營收和近四季獲利有沒有成長、營業現金流是不是正的，再看現在的股價離月線多遠。';
 
-let evs = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
+let evs = {}, bench = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
 /** 台股和美股的行情各到哪一天。美股用最多檔的那一天，不然現查一檔比較新的，其他的就全變成舊的 */
 const latestOf = () => { const n = {}; for (const q of Object.values(mkt.us)) n[q.date] = (n[q.date] || 0) + 1; return { tw: mkt.date, us: Object.keys(n).sort((p, q) => n[q] - n[p])[0] || '' }; };
 const quote = c => (all[c] && all[c].us ? mkt.us : mkt.tw)[c];
@@ -88,16 +88,19 @@ function App() {
   // 網站的行情比較舊的時候，直接向交易所補今天的收盤
   const [now, setNow] = useState(null), [, setTick] = useState(0);
   useEffect(() => { fresh(mkt, all, [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
-  useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date) })); }, [now]);
+  useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date), logs: o.logs.map(stamp) })); }, [now]);
 
   const fx = st.fx || (mkt.fx ? mkt.fx.usd : 32);
   const price = c => quote(c) ? quote(c).close : st.px[c] || 0;
   const rate = c => all[c] && all[c].us ? fx : 1;
   const line = st.line || RULES.line, mrate = st.mrate == null ? RULES.rate : st.mrate;
+  // 開始使用前就有的股票不知道是哪天買的，所以記下現在的 0050，從這一天開始比
+  const stamp = l => { const q = mkt.tw['0050'], a = core.adjust(l, evs[l.code], newest.tw), p = price(l.code); return q && p ? core.mark(l, q.date, q.close, core.worth(a, a.n * p * rate(l.code), mrate, today()) + (a.div || 0)) : l; };
   const logs = st.logs.map(l => core.adjust(l, evs[l.code], newest.tw)), sum = core.summary({ ...st, logs }, price, rate, c => core.groupOf(all[c]), mrate, today());
   const acct = core.account(sum.open, sum.val, line);
+  const vs = core.versus(logs, evs['0050'], close50, l => price(l.code) ? core.realized(l, l.n, price(l.code), rate(l.code), all[l.code], mrate, today()) : null, (mkt.tw['0050'] || {}).date);
   const code = r.code || last.current;
-  const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
+  const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, rate, sum, vs, stamp, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
   x.mine = html`<${Mine} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
   const tab = TABS.find(t => t[2].some(v => v[0] === r.v)), fc = futAcct(st);
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
@@ -177,6 +180,10 @@ const ym = v => +v.slice(5) + ' 月';
 /** 已經公告、還沒到的除權息。x 是 [日期, 每股現金, 每股配幾股, 每股可以認幾股]，沒公告金額是 null。days 是幾天內才說 */
 const exOf = (q, days = 99) => { const v = q && q.x; if (!v || v[0] < today() || Date.parse(v[0]) - Date.parse(today()) > days * 864e5) return null; const [d, cash, stock, buy] = v;
   return { d, cash, t: `${md(d)} 除${cash !== 0 ? '息' : ''}${stock || buy ? '權' : ''}`, s: [cash === null ? '金額還沒公告' : cash ? `每股 ${fp(+cash.toFixed(3))} 元` : '', stock ? `每千股配 ${fp(Math.round(stock * 1e4) / 10)} 股` : '', buy ? '有現金增資' : ''].filter(Boolean).join('，') }; };
+/** 0050 那天的收盤，休市就往前找。不給日期是最新的 */
+const close50 = day => { const q = mkt.tw['0050']; if (!day || q && day >= q.date) return q ? q.close : null; const d = Object.keys(bench).filter(k => k <= day).pop(); return d ? bench[d] : null; };
+/** 你和 0050 差多少，一句話 */
+const gapOf = v => { const d = v.mine - v.base; return Math.abs(d) < 1 ? '和 0050 一樣' : `${d > 0 ? '贏' : '輸'} 0050 ${f0(Math.abs(d))} 元`; };
 const mark = q => { const t = !q ? '' : q.p ? '處置' : q.w && q.w.k === 1 ? '快處置' : q.flag || ''; return t ? html` <span class="oc">${t}</span>` : ''; };
 const FROM = -30, TO = 70;
 
@@ -506,7 +513,7 @@ function CalcBody({ x }) {
   const add = () => {
     if (!r.n) return setMsg(r.bad || '額度是 0 股，沒有加入。');
     if (!why.trim()) return setMsg(`先寫下為什麼${short ? '放空' : '買'}，再加入。`);
-    const b = !a.us && quote('0050');
+    const b = quote('0050');
     put(o => ({ logs: [{ id: String(Date.now()), code: a.code, n: r.n, cost: P, stop, fx: rate, why: why.trim(), date: today(), bench: b ? b.close : null, ...(kind ? { kind, r: R } : {}) }, ...o.logs], px: q ? o.px : { ...o.px, [a.code]: P } }));
     setWhy(''); setMsg(`已加入 ${a.name}${kind ? core.KIND[kind] : ''} ${f0(r.n)} 股。這裡只是記錄，下單還是要到券商。`);
   };
@@ -672,6 +679,7 @@ function HoldBody({ x }) {
   return html`
     ${sum.cash < 0 && html`<p class="warn">持股用掉的錢比你設的本金多 ${f0(-sum.cash)} 元。請調高下面的本金。</p>`}
     ${sum.open.length > 0 && html`<div class="seg">${sum.open.map((l, i) => html`<div style=${`width:${Math.max(0, sum.w(l)) / wide * 100}%;background:${seg[i % 3]}`} title=${all[l.code] ? all[l.code].name : l.code}><span>${all[l.code] ? all[l.code].name : l.code}</span><b>${Math.round(sum.w(l) / sum.total * 100)}%</b></div>`)}${sum.cash > 0 && html`<div style=${`width:${sum.cash / sum.total * 100}%;background:var(--pan2)`}><span>現金</span><b>${Math.round(sum.cash / sum.total * 100)}%</b></div>`}</div>`}
+    ${x.vs.n > 0 && html`<section style="margin-bottom:32px"><h2>${gapOf(x.vs)}</h2><div class="tiles">${[['你的每一筆', x.vs.mine, x.vs.open === x.vs.n ? '都還抱著' : `${x.vs.n} 筆，賣掉的也算`], ['同一天改買 0050', x.vs.base, '同樣的錢']].map(([t, v, s]) => html`<div><small>${t}</small><b class=${tone(v)}>${signed(v)}</b><small>${s}</small></div>`)}</div><p class="s" style="margin-top:10px">兩邊都算進配息、手續費和稅。開始使用前就有的，從記進來那天開始比。<a href="#log">看每一筆</a></p></section>`}
     ${x.acct && html`<${Acct} x=${x} />`}
     <div class="cols" style="margin-bottom:28px;gap:24px 56px">
       <label class="f" style="flex:1 1 200px"><span>投資本金（元）</span><input id="cap" type="number" inputmode="numeric" min="1" step="1000" value=${cap} onInput=${capIn} /></label>
@@ -699,7 +707,7 @@ function Manage({ l, x, done }) {
   const N = Math.floor(+n), P = +p, ok = N > 0 && N <= l.n && P > 0, fx = x.rate(l.code), res = ok ? core.realized(l, N, P, fx, a, x.mrate, today()) : 0;
   const now = o => o.logs.map(q => q.id === l.id ? l : q), day = newest[a && a.us ? 'us' : 'tw']; // 存回去的是已經換算過分割和配息的
   const [fix, setFix] = useState(false), [m, setM] = useState(String(l.n)), [c, setC] = useState(String(Math.round(l.cost * 1e4) / 1e4));
-  const go1 = () => { if (!ok) return setMsg(`股數要在 1 到 ${f0(l.n)} 之間，價格要大於 0。`); const b = !(a && a.us) && quote('0050'); x.put(o => ({ logs: core.sell(now(o), l.id, N, { date: today(), price: P, fx, res, bench: b ? b.close : null }) })); done(); };
+  const go1 = () => { if (!ok) return setMsg(`股數要在 1 到 ${f0(l.n)} 之間，價格要大於 0。`); const b = quote('0050'); x.put(o => ({ logs: core.sell(now(o), l.id, N, { date: today(), price: P, fx, res, bench: b ? b.close : null }) })); done(); };
   return html`<section class="wash" style="margin-top:16px;width:100%"><h2>${a ? a.name : l.code}${l.kind ? ' ' + core.KIND[l.kind] : ''}</h2>
     ${l.kind && html`<p style="margin-bottom:16px">${l.kind === 'm' ? `借了 ${f0(core.loan(l))} 元，自備款 ${f0(core.own(l))} 元，到今天的利息約 ${f0(core.interest(l, x.mrate, today()))} 元。` : `保證金 ${f0(core.own(l))} 元，賣出的價款 ${f0(core.held(l))} 元押在券商。`}這一筆的維持率約 ${p0(core.ratioOf(l, x.sum.val(l)))}。</p>`}
     <div class="cols" style="gap:24px 48px">
@@ -708,7 +716,7 @@ function Manage({ l, x, done }) {
     <div class="half stack"><label class="f"><span>改${word}價</span><input id="ss" type="number" inputmode="decimal" min="0" step="any" value=${s} onInput=${e => setS(e.target.value)} /></label>
       <button type="button" class="btn alt" onClick=${() => { if (+s > 0) { x.put(o => ({ logs: o.logs.map(q => q.id === l.id ? { ...l, stop: +s } : q) })); done(); } }}>儲存${word}價</button>
       ${fix ? html`<div class="two"><label class="f"><span>股數改成</span><input type="number" inputmode="numeric" min="1" value=${m} onInput=${e => setM(e.target.value)} /></label><label class="f"><span>平均${short ? '賣出價' : '成本'}改成</span><input type="number" inputmode="decimal" min="0" step="any" value=${c} onInput=${e => setC(e.target.value)} /></label></div>
-        <button type="button" class="btn alt" onClick=${() => { const n2 = Math.floor(+m), c2 = +c; if (!(n2 > 0) || !(c2 > 0)) return setMsg('股數和成本要大於 0。'); x.put(o => ({ logs: o.logs.map(q => q.id === l.id ? { ...l, n: n2, cost: c2, asof: day, guess: '' } : q) })); done(); }}>儲存股數和成本</button>` : html`<button type="button" class="btn alt" onClick=${() => setFix(true)}>改股數和成本</button>`}
+        <button type="button" class="btn alt" onClick=${() => { const n2 = Math.floor(+m), c2 = +c; if (!(n2 > 0) || !(c2 > 0)) return setMsg('股數和成本要大於 0。'); x.put(o => ({ logs: o.logs.map(q => q.id === l.id ? x.stamp({ ...l, n: n2, cost: c2, asof: day, guess: '', from: null }) : q) })); done(); }}>儲存股數和成本</button>` : html`<button type="button" class="btn alt" onClick=${() => setFix(true)}>改股數和成本</button>`}
       <button type="button" class="btn alt" onClick=${() => { if (!sure) return setSure(true); x.put(o => ({ logs: o.logs.filter(q => q.id !== l.id) })); done(); }}>${sure ? '確定刪除，不留紀錄' : '輸入錯了，刪除這筆'}</button></div></div></section>`;
 }
 function AddOld({ x }) {
@@ -720,7 +728,7 @@ function AddOld({ x }) {
     if (!a) return setMsg('找不到這個代號。'); if (!(n > 0) || !(cost > 0)) return setMsg('股數和成本要大於 0。'); if (!(stop > 0)) return setMsg(short ? '請填漲到哪裡就回補。' : '請填跌到哪裡就賣。');
     if (kind && a.us) return setMsg('融資融券只能記台股。'); if (kind === 'm' && !(r > 0 && r <= .6)) return setMsg('融資成數要在 0 到 60% 之間。'); if (short && !(r >= .9 && r <= 3)) return setMsg('融券保證金成數最少 90%。');
     if (kind && !f.date) return setMsg(`請填${short ? '賣出' : '買進'}日期，用來算利息。`); if (f.date > today()) return setMsg('日期不能是未來。');
-    x.put(o => ({ logs: [{ id: String(Date.now()), code: a.code, n, cost, stop, fx: x.rate(a.code), why: f.why.trim() || '開始使用前就有', date: f.date || today(), asof: newest[a.us ? 'us' : 'tw'], bench: null, ...(kind ? { kind, r } : {}) }, ...o.logs] }));
+    x.put(o => ({ logs: [x.stamp({ id: String(Date.now()), code: a.code, n, cost, stop, fx: x.rate(a.code), why: f.why.trim() || '開始使用前就有', date: f.date || today(), asof: newest[a.us ? 'us' : 'tw'], bench: null, ...(kind ? { kind, r } : {}) }), ...o.logs] }));
     setF({ ...blank, r: f.r }); setMsg(`已加入 ${a.name}${kind ? core.KIND[kind] : ''}。`); };
   if (!on) return html`<button type="button" class="btn alt" style="margin-top:24px" onClick=${() => setOn(true)}>加入我已經有的股票</button>`;
   const rows = [['q', '代號', 'text'], ['n', '股數', 'number'], ['cost', short ? '平均賣出價' : '平均成本', 'number'], ['stop', short ? '漲到多少就回補' : '跌到多少就賣', 'number'], ...(kind ? [['r', kind === 'm' ? '融資成數（%）' : '保證金成數（%）', 'number'], ['date', short ? '賣出日期' : '買進日期', 'date']] : []), ['why', short ? '當初為什麼放空' : '當初為什麼買', 'text']];
@@ -732,17 +740,17 @@ function AddOld({ x }) {
 /* 紀錄 */
 function Log(x) { return ['賺錢以後，先確認不是運氣', '記下每一筆的理由和結果，累積夠了再決定要不要分享。', html`<${LogBody} x=${x} />`]; }
 function LogBody({ x }) {
-  const { st, put } = x, [msg, setMsg] = useState(''), done = st.logs.filter(l => l.exit), v = core.versus(st.logs, evs['0050']), dd = st.bench ? st.bench.max : 0, tot = done.reduce((s, l) => s + l.exit.res, 0);
+  const { st, put } = x, [msg, setMsg] = useState(''), done = st.logs.filter(l => l.exit), v = x.vs, dd = st.bench ? st.bench.max : 0, tot = done.reduce((s, l) => s + l.exit.res, 0);
   const save = () => { const u = URL.createObjectURL(new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' })), e = document.createElement('a'); e.href = u; e.download = `invest-backup-${today()}.json`; e.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); setMsg('備份檔已經下載。'); };
   const read = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try { const o = core.restore(JSON.parse(await file.text())); if (st.logs.length && !confirm(`會用備份裡的 ${o.logs.length} 筆紀錄，取代現在的 ${st.logs.length} 筆。確定嗎？`)) return; put(o); setMsg(`已還原 ${o.logs.length} 筆紀錄。`); } catch (err) { setMsg('讀不懂這個檔案，現在的紀錄沒有變。'); } };
   return html`<div class="cols"><section class="half"><h2>分享給朋友以前</h2><div class="edge">
       <div class="gate"><div class="line"><b>做完至少 30 筆交易</b><b>${done.length} / 30</b></div><div class="prog"><i style=${`width:${Math.min(100, done.length / 30 * 100)}%`}></i></div></div>
-      <div class="gate"><b>扣掉成本後贏過 0050</b><div>${v.n ? html`${v.n} 筆台股交易，你${v.mine >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.mine))} 元。同樣的錢同期間買 0050 會${v.base >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.base))} 元。` : '還沒有可以比的交易。'}</div></div>
+      <div class="gate"><b>連還抱著的一起算，贏過 0050</b><div>${v.n ? html`${v.n} 筆${v.open === v.n ? '都還抱著' : v.open ? `，其中 ${v.open} 筆還抱著` : ''}，你${v.mine >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.mine))} 元。同樣的錢、同樣的日子改買 0050，會${v.base >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.base))} 元。<b>${gapOf(v)}。</b>` : '還沒有可以比的紀錄。買進後的下一個交易日開始比。'}</div></div>
       <div class="gate"><b>經歷過大盤回檔一成以上</b><div>開始使用到現在，看到的最大回檔是 ${p1(dd)}。</div></div></div>
-    <p class="s" style="margin-top:14px">30 筆是最低門檻，不代表策略有效。族群大漲的時候，很多方法看起來都會賺。和 0050 比沒有算配息，開始使用前就有的股票和美股也不列入。</p>
+    <p class="s" style="margin-top:14px">30 筆是最低門檻，不代表策略有效。族群大漲的時候，很多方法看起來都會賺。和 0050 比的時候，兩邊都算進配息、手續費和稅。還抱著的也要算，不然把賺的賣掉、賠的留著，看起來就會很厲害。開始使用前就有的股票，從記進來那天開始比。期貨沒有算進來。</p>
     <h2 style="margin-top:32px">備份</h2><p>紀錄只在這個瀏覽器裡，清除瀏覽資料就會不見。換手機或電腦時，也用備份檔搬過去。</p><p style="margin-top:8px">想像 App 一樣打開，可以在手機瀏覽器的分享選單選「加入主畫面」。iPhone 上，主畫面打開的和 Safari 的紀錄是分開的，記得先下載備份，再到主畫面打開的那一個還原。</p><div class="chips" style="margin-top:12px;gap:8px"><button type="button" class="btn" onClick=${save}>下載備份</button><button type="button" class="btn alt" onClick=${() => document.getElementById('bk').click()}>從備份還原</button></div><input id="bk" type="file" accept="application/json,.json" hidden onChange=${read} /><p class="msg" role="status" style="margin-top:8px">${msg}</p></section>
     <section class="main"><h2>每一筆當時怎麼想${done.length ? html` <small>已結束的合計 <b class=${tone(tot)}>${signed(tot)}</b> 元</small>` : ''}</h2><div class="edge">
-      ${st.logs.map(l => { const a = all[l.code]; return html`<article key=${l.id} class="gate line" style="align-items:flex-start"><div style="flex:1 1 260px;overflow-wrap:anywhere"><b>${a ? a.name : l.code}${l.kind ? core.KIND[l.kind] : ''} ${f0(l.n)} 股</b><div>${l.why}</div><small>${md(l.date)} ${l.kind === 's' ? '賣' : '買'} ${money(a, l.cost)}，${l.kind === 's' ? '漲' : '跌'}到 ${money(a, l.stop)} ${l.kind === 's' ? '回補' : '賣'}${l.exit ? `。${md(l.exit.date)} ${l.kind === 's' ? '回補' : '賣'} ${money(a, l.exit.price)}` : ''}</small></div><b class=${l.exit ? tone(l.exit.res) : ''}>${l.exit ? signed(l.exit.res) + ' 元' : '持有中'}</b></article>`; })}
+      ${st.logs.map(l => { const a = all[l.code]; return html`<article key=${l.id} class="gate line" style="align-items:flex-start"><div style="flex:1 1 260px;overflow-wrap:anywhere"><b>${a ? a.name : l.code}${l.kind ? core.KIND[l.kind] : ''} ${f0(l.n)} 股</b><div>${l.why}</div><small>${md(l.date)} ${l.kind === 's' ? '賣' : '買'} ${money(a, l.cost)}，${l.kind === 's' ? '漲' : '跌'}到 ${money(a, l.stop)} ${l.kind === 's' ? '回補' : '賣'}${l.exit ? `。${md(l.exit.date)} ${l.kind === 's' ? '回補' : '賣'} ${money(a, l.exit.price)}` : ''}</small></div><div style="text-align:right">${l.exit ? html`<b class=${tone(l.exit.res)}>${signed(l.exit.res)} 元</b>` : html`<b>持有中</b>`}${v.each[l.id] ? html`<small style="display:block">${gapOf(v.each[l.id])}</small>` : ''}</div></article>`; })}
       ${!st.logs.length && html`<p style="padding:16px 0">還沒有紀錄。在「試算」按「記成持股」，這裡就會留下當時的理由。</p>`}</div></section></div>`;
 }
 
@@ -754,7 +762,7 @@ function LogBody({ x }) {
 try {
   const part = (n, or) => json(DATA_URL.replace('latest', n)).catch(() => json(`data/${n}.json`)).catch(e => { if (or) return or; throw e; });
   const mine = (() => { try { return !!JSON.parse(localStorage.getItem(KEY) || '{}').logs.length; } catch (e) { return false; } })(); // 有持股紀錄才需要除權息資料
-  [cat, mkt, news, futs, evs] = await Promise.all([json('data/catalog.json'), part('latest'), part('news', {}), part('futures', {}), mine ? part('events', {}) : {}]);
+  [cat, mkt, news, futs, evs, bench] = await Promise.all([json('data/catalog.json'), part('latest'), part('news', {}), part('futures', {}), mine ? part('events', {}) : {}, mine ? part('bench', {}) : {}]);
   spec = fut.specs(futs); off = new Set(futs.off || []);
   newest = latestOf();
   all = core.buildIndex(core.addNew(cat, mkt.tw)); core.prune(cat, mkt.tw);

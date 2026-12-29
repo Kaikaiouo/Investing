@@ -164,14 +164,26 @@ export function sell(logs, id, n, exit) {
   });
 }
 
-/** 結束的交易加起來，和同一段時間拿同樣的自有資金買 0050 比。沒有對照價的不算。 */
-export function versus(logs, ev) {
-  const grow = l => (ev || []).reduce((k, [d, f]) => d > l.date && d <= l.exit.date ? k * f : k, 1); // 0050 的配息和分割也要還原
-  const d = logs.filter(l => l.exit && l.bench && l.exit.bench);
-  const mine = d.reduce((s, l) => s + l.exit.res, 0);
-  const base = d.reduce((s, l) => s + own(l) * (l.exit.bench / (l.bench * grow(l)) - 1), 0);
-  return { n: d.length, mine, base };
+/** 每一筆和「同樣的錢、同樣的日子改買 0050」比。賣掉的和還抱著的都要算：只算賣掉的，賺的先賣、賠的留著，看起來就會很厲害。
+ *  兩邊都算進配息、手續費和稅。close(日期) 是那天 0050 的收盤，不給日期就是最新的；gain(l) 是還抱著的現在賣掉會賺多少，算不出來給 null。
+ *  day 是最新收盤的日期，那天以後才買的還沒有東西可以比，先不算。
+ *  開始使用前就有的，不知道買進那天的 0050，所以從記進來那天比起。from 是 { d 哪一天, b 那天的 0050, k 那天的淨值 ÷ 投入的錢 }。 */
+export function versus(logs, ev, close, gain, day = '9999') {
+  const out = { n: 0, open: 0, mine: 0, base: 0, each: {} };
+  for (const l of logs) {
+    const f = l.from, d0 = f ? f.d : l.date, d1 = l.exit && l.exit.date, res = l.exit ? l.exit.res : gain(l);
+    const b0 = f ? f.b : l.bench === null && l.asof ? null : close(d0) || l.bench, b1 = l.exit ? close(d1) || l.exit.bench : close();
+    if (!(b0 > 0) || !(b1 > 0) || res == null || !isFinite(res) || !l.exit && d0 >= day) continue;
+    const k = (ev || []).reduce((k, [d, r]) => d > d0 && (!d1 || d <= d1) ? k * r : k, 1), g = b1 / (b0 * k), put = own(l) * (f ? f.k : 1); // 0050 的配息和分割要還原
+    const mine = res - (put - own(l)), base = put * (g * (1 - FEE - 0.001) - 1 - FEE);
+    out.n++; if (!l.exit) out.open++;
+    out.mine += mine; out.base += base; out.each[l.id] = { mine, base };
+  }
+  return out;
 }
+
+/** 開始使用前就有的股票，記下現在的 0050，之後才比得出來。now 是現在的淨值，含已經領到的配息 */
+export const mark = (l, day, b, now) => l.exit || l.from || l.bench !== null || !l.asof || !(b > 0) || !(now > 0) ? l : { ...l, from: { d: day, b, k: now / own(l) } };
 
 /** 從第一次使用到現在，0050 從高點最多回檔多少 */
 export function drawdown(prev, price, ev, day) {
@@ -211,6 +223,7 @@ export function restore(o) {
   if (!ok(s.futCash)) s.futCash = null;
   s.plays = Array.isArray(s.plays) ? s.plays.filter(p => p && typeof p.code === 'string' && [p.buy, p.sell].every(l => Array.isArray(l) && l.every(v => v && typeof v.k === 'string')) && p.stat) : [];
   if (!Array.isArray(s.stars)) s.stars = [];
+  for (const l of s.logs) if (l.from && !(typeof l.from.d === 'string' && l.from.b > 0 && l.from.k > 0)) delete l.from;
   if (!s.px || typeof s.px !== 'object') s.px = {};
   return s;
 }
