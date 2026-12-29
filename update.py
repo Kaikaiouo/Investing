@@ -64,13 +64,13 @@ def get(url, tries=3, text=False):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     req = urllib.request.Request(url, headers=headers)
     log = SPENT.setdefault(url.split("/")[2], [0, 0, 0])
-    if log[2] >= 9:  # 這個來源今天一直斷，後面每一項只試一次，不要拖到整個更新超過時間
+    if log[2] >= 4:  # 這個來源今天一直斷，後面每一項只試一次，不要拖到整個更新超過時間
         tries = 1
     for n in range(tries):
         at = time.monotonic()
         log[0] += 1
         try:
-            with urllib.request.urlopen(req, timeout=60 if log[2] < 9 else 20) as r:
+            with urllib.request.urlopen(req, timeout=45 if log[2] < 4 else 20) as r:
                 body = r.read()
                 if r.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
