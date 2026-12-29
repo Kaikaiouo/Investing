@@ -688,19 +688,25 @@ def bench():
     save(f, dict(sorted(keep.items())))
 
 
-TURN = 110  # 每次輪流更新幾檔 S&P 500
+TURN = 110  # 每次最多更新幾檔 S&P 500
 
 
 def sp500():
-    """watchlist-us 以外的 S&P 500，每次輪一段，一天三次大約輪完一圈。"""
-    f = DATA / "catalog.json"
-    if not f.exists():
-        return []
-    own = set(listed("watchlist-us.txt"))
-    rest = sorted(p[0] for v in json.loads(f.read_text())["us"]["ind"].values() for p in v[0] if p[0] not in own)
-    now = dt.datetime.now(dt.timezone.utc)
-    k = (now.date().toordinal() * 3 + now.hour // 8) * TURN % max(1, len(rest))
-    return (rest + rest)[k:k + min(TURN, len(rest))]
+    """watchlist-us 以外的 S&P 500"""
+    f, own = DATA / "catalog.json", set(listed("watchlist-us.txt"))
+    return sorted(p[0] for v in json.loads(f.read_text())["us"]["ind"].values() for p in v[0] if p[0] not in own) if f.exists() else []
+
+
+def due_us(old, hurry):
+    """這次要抓哪些美股。已經是最新一天的不用再抓；其他的從最舊的開始，一次最多 TURN 檔。
+    hurry：這次有新的台股收盤，先讓它趕快出去，S&P 500 留給下一次。"""
+    try:
+        last = watch_us("SPY", (dt.date.today() - dt.timedelta(days=14)).isoformat())["date"]
+    except Exception:  # 不知道最新是哪一天，就當成全部都要抓
+        last = "9999"
+    age = lambda c: old.get(c, {}).get("date", "") if "h" in old.get(c, {}) else ""
+    todo = lambda codes: [c for c in codes if age(c) < last]
+    return todo(listed("watchlist-us.txt")) + ([] if hurry else sorted(todo(sp500()), key=age)[:TURN])
 
 
 def us():
@@ -899,7 +905,7 @@ def main():
     old_us = {c: v for c, v in old.get("us", {}).items() if isinstance(v, dict)}
     for c, (p, ch) in (got_us[1] if got_us else {}).items():
         usa[c] = {"date": got_us[0], "close": p, **stats(series[c]), "d1": ch}
-    fresh = watch(listed("watchlist-us.txt") + sp500(), watch_us, old_us, "美股追蹤清單", errors)
+    fresh = watch(due_us(old_us, day > old.get("date", "9999")), watch_us, old_us, "美股追蹤清單", errors)
     for c, v in [*old_us.items(), *fresh.items()]:
         if v["date"] >= usa.get(c, {}).get("date", ""):
             usa[c] = v

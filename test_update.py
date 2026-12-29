@@ -199,6 +199,22 @@ class Run(unittest.TestCase):
         d = self.latest()
         self.assertEqual((d["tw"]["2049"]["x"][1], "上市除權息預告" in d["errors"]), (3.5, True))
 
+    def test_us_skips_what_is_already_new(self):
+        """已經是最新一天的美股不重抓；有新的台股收盤時，S&P 500 先不抓，讓收盤價早點出去"""
+        seen = []
+        u.get = lambda url, tries=3, text=False: (seen.append(url), self.fake(url, tries, text))[1]
+        us = lambda: sorted({x.split("data_id=")[1].split("&")[0] for x in seen if "USStockPrice" in x})
+        u.main()
+        first = us()
+        self.assertTrue({"SPY", "VOO"} < set(first))
+        seen.clear(); u.main()
+        self.assertEqual(us(), ["SPY"])
+        old = {c: {**v, "date": "2026-12-18"} for c, v in self.latest()["us"].items()}
+        self.assertEqual((u.due_us(old, True), u.due_us(old, False)[0]), (["VOO"], "VOO"))
+        self.assertGreater(len(u.due_us(old, False)), 1)
+        self.down = {"USStockPrice"}
+        self.assertGreater(len(u.due_us(self.latest()["us"], False)), 1)  # 不知道最新是哪一天，就全部都抓
+
     def test_warnings_survive_one_bad_run(self):
         """不能融資融券、停止融券、處置中：斷線一次還是要提醒；已經過期的就不要再提醒"""
         keep, u.credit = u.credit, lambda tw: tw["2049"].update(cr=0) or tw["8272"].update(st=["2026-12-20", "2026-12-28"]) or tw["2330"].update(st=["2026-12-01", "2026-12-21"], adj=1) or True
