@@ -470,17 +470,17 @@ const DASH = { f: '9 5', t: '2 4', b: '14 4 2 4' };
 function Chart({ q, a, mine }) {
   const ref = useRef(null), [w, setW] = useState(640), [at, setAt] = useState(null);
   useEffect(() => { const ro = new ResizeObserver(() => ref.current && setW(ref.current.clientWidth)); ro.observe(ref.current); return () => ro.disconnect(); }, []);
-  const h = q.h, m = core.ma(h, 20), H = w < 700 ? 300 : 360, R = 104, B = 28, l = mine[0], n = h.length - 1;
+  const h = q.h, m = core.ma(h, 20), H = w < 700 ? 300 : 360, R = w < 700 ? 90 : 104, B = 28, l = mine[0], n = h.length - 1;
   const marks = l ? [['成本', l.cost, 'var(--mute)'], [l.kind === 's' ? '回補價' : '賣出價', l.stop, 'var(--ink)']] : [];
   const [show, setShow] = useKept('lines', { f: true, t: true, b: true });
   // 離股價太遠的成本線會把圖壓扁，就不畫
   const h1 = Math.min(...h), h2 = Math.max(...h), costs = Object.keys(WHO).map(k => [k, (q.lines && q.lines[k] || []).map(v => v && v > h1 * .6 && v < h2 * 1.4 ? v : null)]).filter(([, s]) => s.some(v => v)), drawn = costs.filter(([k]) => show[k]);
   const vals = [...h, ...m.filter(v => v != null), ...marks.map(k => k[1]), ...drawn.flatMap(([, s]) => s.filter(v => v))], lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || hi * .02) * .08;
-  const X = i => i / Math.max(1, n) * (w - R), Y = v => 12 + (hi + pad - v) / (hi - lo + pad * 2 || 1) * (H - B - 12);
-  const path = s => s.map((v, i) => v == null ? '' : `${i && s[i - 1] != null ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
-  const i = at == null ? n : at, move = e => { const b = ref.current.getBoundingClientRect(); setAt(Math.max(0, Math.min(n, Math.round((e.clientX - b.left) / (w - R) * n)))); };
   // 橫格線挑整數價位
   const raw = (hi - lo) / 4 || 1, mag = 10 ** Math.floor(Math.log10(raw)), gap = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw), grid = []; for (let v = Math.ceil(lo / gap) * gap; v <= hi + pad; v += gap) grid.push(v);
+  const L = Math.max(...grid.map(v => fp(+v.toPrecision(6)).length)) * 7.4 + 10, X = i => L + i / Math.max(1, n) * (w - R - L), Y = v => 12 + (hi + pad - v) / (hi - lo + pad * 2 || 1) * (H - B - 12);
+  const path = s => s.map((v, i) => v == null ? '' : `${i && s[i - 1] != null ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  const i = at == null ? n : at, move = e => { const b = ref.current.getBoundingClientRect(); setAt(Math.max(0, Math.min(n, Math.round((e.clientX - b.left - L) / (w - R - L) * n)))); };
   // 右邊的標籤彼此至少隔 18px
   const end = m[n], tags = [['收盤', h[n], 'var(--ink)'], ...(end != null ? [['月線', end, 'var(--mute)']] : []), ...marks, ...drawn.filter(([, s]) => s[n]).map(([k, s]) => [WHO[k] + '成本', s[n], 'var(--ink)'])].map(([k, v, c]) => ({ k, c, y: Y(v) })).sort((p, r) => p.y - r.y);
   tags.forEach((t, j) => { if (j) t.y = Math.max(t.y, tags[j - 1].y + 18); });
@@ -490,13 +490,13 @@ function Chart({ q, a, mine }) {
   return html`<section><div class="line"><h2 style="margin:0">最近 ${h.length} 個交易日</h2><span>${i === n ? md(q.date) : `${n - i} 個交易日前`}　收盤 <b class=${tone(i ? h[i] - h[i - 1] : 0)}>${money(a, h[i])}</b>${m[i] != null ? html`　<span style="color:var(--mute)">月線 ${money(a, m[i])}</span>` : ''}</span></div>
     ${costs.length > 0 && html`<div class="legend" role="group" aria-label="成本線">${costs.map(([k]) => html`<button type="button" aria-pressed=${String(!!show[k])} onClick=${() => setShow({ ...show, [k]: !show[k] })}><svg viewBox="0 0 34 8" aria-hidden="true"><path d="M0 4H34" stroke="currentColor" stroke-width="2" stroke-dasharray=${DASH[k]} /></svg>${WHO[k]}成本</button>`)}</div>`}
     <svg ref=${ref} class="chart" style=${`height:${H}px`} role="img" aria-label=${`收盤價走勢，最低 ${fp(Math.min(...h))}，最高 ${fp(Math.max(...h))}，現在 ${fp(h[n])}`} onPointerMove=${move} onPointerDown=${move} onPointerLeave=${() => setAt(null)}>
-      ${grid.map(v => html`<line x1="0" x2=${w - R} y1=${Y(v)} y2=${Y(v)} stroke="var(--hair)" /><text x="0" y=${Y(v) - 5} font-size="13" fill="var(--mute)">${fp(+v.toPrecision(6))}</text>`)}
-      ${marks.map(([k, v, c]) => html`<line x1="0" x2=${w - R} y1=${Y(v)} y2=${Y(v)} stroke=${c} stroke-dasharray="5 5" />`)}
+      ${grid.map(v => html`<line x1=${L} x2=${w - R} y1=${Y(v)} y2=${Y(v)} stroke="var(--hair)" /><text x="0" y=${Y(v) + 4.5} font-size="13" fill="var(--mute)">${fp(+v.toPrecision(6))}</text>`)}
+      ${marks.map(([k, v, c]) => html`<line x1=${L} x2=${w - R} y1=${Y(v)} y2=${Y(v)} stroke=${c} stroke-dasharray="5 5" />`)}
       <path d=${path(m)} fill="none" stroke="var(--edge)" stroke-width="2" />${drawn.map(([k, s]) => html`<path d=${path(s)} fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray=${DASH[k]} />`)}<path d=${path(h)} fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" />
       ${at != null && html`<line x1=${X(i)} x2=${X(i)} y1="6" y2=${H - B} stroke="var(--mute)" />`}<circle cx=${X(i)} cy=${Y(h[i])} r="6" fill=${`var(--${tone(i ? h[i] - h[i - 1] : 0) || 'ink'})`} stroke="var(--bg)" stroke-width="2" />
       ${g && html`<path d=${`M${g.x - 7} ${g.a}h14M${g.x - 7} ${g.b}h14M${g.x} ${g.a}V${g.b}`} fill="none" stroke="var(--key)" stroke-width="2" />${tall && !tags.some(t => Math.abs(t.y - (g.a + g.b) / 2) < 19) && html`<text x=${g.x + 12} y=${(g.a + g.b) / 2 + 6} font-size="17" font-weight="700" fill="var(--key)">${pct(g.d, 0)}</text>`}`}
       ${tags.map(t => html`<text x=${w - R + 27} y=${t.y + 5} font-size="14" fill=${t.c}>${t.k}</text>`)}
-      <text x="0" y=${H - 7} font-size="13" fill="var(--mute)">${md(q.h0)}</text><text x=${w - R} y=${H - 7} font-size="13" text-anchor="end" fill="var(--mute)">${md(q.date)}</text>
+      <text x=${L} y=${H - 7} font-size="13" fill="var(--mute)">${md(q.h0)}</text><text x=${w - R} y=${H - 7} font-size="13" text-anchor="end" fill="var(--mute)">${md(q.date)}</text>
     </svg>${!a.us && html`<p class="s">走勢、月線和漲跌幅都還原了除權息，所以剛配息的股票，數字會和沒有還原的看盤軟體不同。</p>`}</section>`;
 }
 
