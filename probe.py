@@ -1,13 +1,17 @@
-import json,time,urllib.request,datetime as dt
+import json,time,urllib.request,gzip,datetime as dt
 out={'時間':str(dt.datetime.now(dt.timezone(dt.timedelta(hours=8))))[:19]}
-for k,u in {'IND':'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261229&type=IND&response=json','IND昨':'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261228&type=IND&response=json','FMTQIK':'https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261229&response=json','5秒指數':'https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261229&response=json'}.items():
-    for n in range(3):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'invest-daily-update','Origin':'https://kaikaiouo.github.io'}),timeout=30) as r: b=r.read().decode('utf-8-sig','replace'); c=r.headers.get('Access-Control-Allow-Origin')
-            j=json.loads(b); o={'cors':c,'長度':len(b),'stat':j.get('stat'),'date':j.get('date')}
-            if 'tables' in j: t=j['tables'][0]; o['title']=t.get('title'); o['fields']=t.get('fields'); o['列']=[x for x in t['data'] if '發行量加權' in x[0]]
-            else: o['title']=j.get('title'); o['fields']=j.get('fields'); o['最後']=j.get('data',[])[-1:]
-            out[k]=o; break
+def g(u):
+    with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'invest-daily-update','Accept-Encoding':'gzip'}),timeout=45) as r: b=r.read(); b=gzip.decompress(b) if r.headers.get('Content-Encoding')=='gzip' else b
+    return json.loads(b.decode('utf-8-sig'))
+T={'openapi 上市收盤':lambda:[(x.get('Date'),x['ClosingPrice']) for x in g('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL') if x['Code']=='2330'],
+'openapi 上櫃收盤':lambda:[(x.get('Date'),x['Close']) for x in g('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes') if x['SecuritiesCompanyCode'] in('1815','8069')],
+'FinMind 1815':lambda:g('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=1815&start_date=2026-12-28')['data'],
+'FinMind 0050':lambda:g('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=0050&start_date=2026-12-28')['data'],
+'FinMind 大盤':lambda:g('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=TAIEX&start_date=2026-12-28')['data'],
+'融資':lambda:[x for x in g('https://openapi.twse.com.tw/v1/exchangeReport/MI_MARGN')][:1],
+'三大法人':lambda:g('https://www.twse.com.tw/rwd/zh/fund/T86?date=20261229&selectType=ALL&response=json').get('stat')}
+for k,f in T.items():
+    for n in range(2):
+        try: out[k]=f(); break
         except Exception as x: out[k]=f'{type(x).__name__}: {x}'[:120]; time.sleep(3)
-    time.sleep(1)
 json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=1)
