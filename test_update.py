@@ -41,6 +41,33 @@ class Parse(unittest.TestCase):
         self.assertEqual(u.restore(pts, None), pts)
 
 
+class Fetch(unittest.TestCase):
+    def test_gzip(self):
+        """壓縮過的和沒壓縮的都要讀得懂"""
+        import gzip, http.server, threading
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                b, z = "[{\"名稱\": \"台積電\"}]".encode(), "gzip" in self.headers.get("Accept-Encoding", "") and self.path == "/z"
+                b = gzip.compress(b) if z else b
+                self.send_response(200)
+                if z:
+                    self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def log_message(self, *a):
+                pass
+        s = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        try:
+            for p in ("z", "plain"):
+                self.assertEqual(u.get(f"http://127.0.0.1:{s.server_port}/{p}", tries=1), [{"名稱": "台積電"}])
+        finally:
+            s.shutdown()
+            s.server_close()
+
+
 class Disposal(unittest.TestCase):
     days = [f"D{i:02d}" for i in range(30)]
 
@@ -119,7 +146,7 @@ class Run(unittest.TestCase):
         if "MI_INDEX" in url:
             return {"tables": [{"title": "大盤"}, {"title": "每日收盤行情", "fields": ["證券代號", "收盤價"], "data": [["2330", "2,100"], ["2049", "380"], ["030001", "1"]]}]}
         if "afterTrading/otc" in url:
-            return {"tables": [{"fields": ["代號", "收盤 "], "data": [["8069", "200"], ["8272", "140"]]}]}
+            return {"tables": [{"date": url.split("date=")[1][:10], "fields": ["代號", "收盤 "], "data": [["8069", "200"], ["8272", "140"]]}]}
         if "DailyMarketReportFut" in url:
             row = lambda k, m, p, s="一般": {"Date": "20261221", "Contract": k, "ContractMonth(Week)": m, "SettlementPrice": p, "Last": "38306", "%": "2.52%", "OpenInterest": "9", "TradingSession": s}
             return [row("TX", "202701", "38287"), row("TX", "202701", "NULL", "盤後"), row("TX", "202612W4", "38200"), row("MTX", "202701", "38287"),
@@ -198,6 +225,24 @@ class Run(unittest.TestCase):
         u.main()
         d = self.latest()
         self.assertEqual((d["tw"]["2049"]["x"][1], "上市除權息預告" in d["errors"]), (3.5, True))
+
+    def test_otc_has_a_second_source(self):
+        """開放資料傳到一半斷掉的時候，改用官網的當日表；表是空的（還沒收盤）就往前一天找"""
+        keep, u.OTC_MIN = u.OTC_MIN, 1
+        fake, self.down = self.fake, {"tpex_mainboard_daily_close_quotes"}
+        u.get = lambda url, tries=3, text=False: {"tables": [{"date": "115/12/21", "fields": ["代號", "收盤 "], "data": []}]} if "afterTrading/otc?date=2026/12/21" in url and self.shut else fake(url, tries, text)
+        try:
+            self.shut = False
+            u.main()
+            d = self.latest()
+            self.assertEqual((d["tw"]["8272"]["date"], d["tw"]["8272"]["close"], "上櫃收盤" in d["errors"]), ("2026-12-21", 140, False))
+            self.shut = True
+            self.assertEqual(u.tpex(), ("2026-12-20", {"8069": 200.0, "8272": 140.0}))
+            self.down.add("afterTrading/otc")
+            with self.assertRaises(OSError):
+                u.tpex()
+        finally:
+            u.OTC_MIN = keep
 
     def test_us_skips_what_is_already_new(self):
         """已經是最新一天的美股不重抓；有新的台股收盤時，S&P 500 先不抓，讓收盤價早點出去"""

@@ -25,6 +25,7 @@
 """
 import csv
 import datetime as dt
+import gzip
 import io
 import json
 import os
@@ -54,14 +55,17 @@ CHART_DAYS = 60  # 走勢圖的交易日數
 
 
 def get(url, tries=3, text=False):
-    headers = {"User-Agent": "invest-daily-update", "Accept": "application/json"}
+    headers = {"User-Agent": "invest-daily-update", "Accept": "application/json", "Accept-Encoding": "gzip"}  # 壓縮以後，櫃買的收盤從 5.4 MB 變 0.4 MB，比較不會傳一半斷掉
     if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     req = urllib.request.Request(url, headers=headers)
     for n in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                body = r.read().decode("utf-8-sig")
+                body = r.read()
+                if r.headers.get("Content-Encoding") == "gzip":
+                    body = gzip.decompress(body)
+                body = body.decode("utf-8-sig")
                 return body if text else json.loads(body)
         except Exception:
             if n == tries - 1:
@@ -130,8 +134,18 @@ def twse():
 
 
 def tpex():
-    return quotes(get(f"{TPEX}/tpex_mainboard_daily_close_quotes"),
-                  ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
+    """開放資料抓不到，就改用官網的當日表，從今天往回找最近有資料的一天"""
+    try:
+        return quotes(get(f"{TPEX}/tpex_mainboard_daily_close_quotes"),
+                      ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
+    except Exception as e:
+        print(f"[換來源] 上櫃收盤改用官網：{type(e).__name__}: {e}"[:200], file=sys.stderr)
+        for back in range(7):
+            day, got = day_tpex(taipei() - dt.timedelta(days=back))
+            if day and len(got) >= OTC_MIN:
+                return day, got
+            time.sleep(PAUSE)
+        raise
 
 
 NUMERAL = {c: i for i, c in enumerate("零一二三四五六七八九十")}
@@ -407,8 +421,13 @@ def day_twse(day):
     return closes_of(t)
 
 
+OTC_MIN = 500  # 上櫃股票有八百多檔，比這個少就是還沒收盤或沒開盤
+
+
 def day_tpex(day):
-    return closes_of(get(f"{TPEX_WEB}/afterTrading/otc?date={day:%Y/%m/%d}&type=EW&response=json")["tables"][0])
+    """回傳 (表上寫的日期, {代號: 收盤價})"""
+    t = get(f"{TPEX_WEB}/afterTrading/otc?date={day:%Y/%m/%d}&type=EW&response=json")["tables"][0]
+    return iso(t["date"]) if t.get("date") else None, closes_of(t)
 
 
 def closes_of(t):
@@ -425,7 +444,7 @@ def backfill(days, limit=60):
         old = json.loads(f.read_text())["close"] if f.exists() else {}
         d = dt.date.fromisoformat(day)
         # 台積電和元太每天都有成交，拿來判斷那個市場有沒有存到
-        for probe, fetch in (("2330", day_twse), ("8069", day_tpex)):
+        for probe, fetch in (("2330", day_twse), ("8069", lambda d: day_tpex(d)[1])):
             if probe in old or left <= 0:
                 continue
             left -= 1
