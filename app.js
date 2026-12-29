@@ -1,7 +1,7 @@
 import { NAME, DATA_URL, RULES } from './config.js';
 import * as core from './core.js';
 import * as fut from './fut.js';
-import { Test, Fits, useProof } from './test.js';
+import { Test, Fits, Hits, useProof } from './test.js';
 import { Score } from './acct.js';
 import { fresh, one, want } from './fresh.js';
 import { Market, News } from './market.js';
@@ -43,7 +43,8 @@ let evs = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new 
 const latestOf = () => { const n = {}; for (const q of Object.values(mkt.us)) n[q.date] = (n[q.date] || 0) + 1; return { tw: mkt.date, us: Object.keys(n).sort((p, q) => n[q] - n[p])[0] || '' }; };
 const quote = c => (all[c] && all[c].us ? mkt.us : mkt.tw)[c];
 const stale = a => { const q = quote(a.code); return q && q.date < newest[a.us ? 'us' : 'tw'] ? md(q.date) : ''; };
-const tipOf = a => a.etf ? (a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || '') + TIP_ETF[a.g] : TIP_ETF[a.g]) : a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || PLAIN) : PLAIN;
+const tipOf = a => { const T = a.themes[0], theme = T && (a.us && TIP_US[T] || TIP[T]); // 題材只是其中一部分生意，產業有說明的話先講產業
+  if (a.etf) return (theme || '') + TIP_ETF[a.g]; if (!theme) return TIP[a.g] || PLAIN; return !a.us && TIP[a.g] && a.g !== T ? `${TIP[a.g]}它也算在「${T}」題材：${theme}` : theme; };
 const clsOf = a => [a.mk, a.g, ...a.themes.map(t => t + '題材')].join('，');
 const money = (a, v) => (a && a.us ? '$' : '') + fp(v);
 
@@ -102,6 +103,8 @@ function App() {
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
   const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
+  // 打開個股或試算時，這一檔沒有價格或還是舊的，就單獨現查
+  useEffect(() => { const a = all[code], q = quote(code); if ((r.v === 'stock' || r.v === 'calc') && a && (a.us ? !q || !q.h || q.date < want(Date.now(), true) : now && now.tw && stale(a))) x.more(code); }, [r.v, code, now]);
   const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, stop = (/停在 (\d{4}-\d\d-\d\d)/.exec((mkt.errors || {})['美股收盤'] || '') || [])[1], bad = Object.keys(mkt.errors || {}).filter(k => !(stop && k === '美股收盤'));
   return html`<div class="app">
     <div class="rail"><a class="name" href="#today">${NAME}</a>
@@ -296,14 +299,14 @@ function warnOf(l, q) {
 /* 分類 */
 function Cat(x) {
   const n = t => Object.values(all).filter(a => t(a) && (a.us || quote(a.code))).length;
-  return [`台股 ${f0(n(a => !a.us && !a.etf))} 檔，美股 ${f0(n(a => a.us && !a.etf))} 檔`, `另外有 ${n(a => a.etf && !a.us)} 檔台股 ETF 和 ${n(a => a.etf && a.us)} 檔常見的美股 ETF。`, html`<${Browse} x=${x} />`];
+  return ['選股', `台股 ${f0(n(a => !a.us && !a.etf))} 檔，美股 ${f0(n(a => a.us && !a.etf))} 檔，ETF ${n(a => a.etf)} 檔。`, html`<${Browse} x=${x} />`];
 }
 const count = (lens, v) => lens === 'ind' ? v[0].length + v[1].length : lens === 'etf' ? v.length : Object.values(v).flat().length;
 function Browse({ x }) {
-  const [m, setM] = useKept('m', 'tw'), [lens, setLens] = useKept('lens', 'theme'), [pick, setPick] = useKept('pick', '資安');
+  const [m, setM] = useKept('m', 'tw'), [lens, setLens] = useKept('lens', 'fit'), [pick, setPick] = useKept('pick', '資安');
   const us = m === 'us', first = l => l === 'theme' ? '資安' : l === 'ind' ? (us ? '資訊科技' : '半導體') : us ? '美股大盤' : '台股市值';
-  const head = html`<div class="mk" role="group" aria-label="市場">${[['tw', '台股'], ['us', '美股']].map(([k, t]) => html`<button type="button" aria-pressed=${String(m === k)} onClick=${() => { setM(k); setLens('theme'); setPick('資安'); }}>${t}</button>`)}</div>
-    <${Chips} label="分類方式" on=${lens} pick=${k => { setLens(k); setPick(first(k)); }} items=${[['theme', '題材'], ['ind', '產業'], ['etf', 'ETF'], ...(m === 'tw' ? [['chip', '籌碼'], ['fit', '符合買法']] : [])]} />`, hits = useChip(lens === 'fit' ? 'scan.json' : null);
+  const head = html`<div class="mk" role="group" aria-label="市場">${[['tw', '台股'], ['us', '美股']].map(([k, t]) => html`<button type="button" aria-pressed=${String(m === k)} onClick=${() => { setM(k); setLens(k === 'tw' ? 'fit' : 'theme'); setPick('資安'); }}>${t}</button>`)}</div>
+    <${Chips} label="分類方式" on=${lens} pick=${k => { setLens(k); setPick(first(k)); }} items=${[...(m === 'tw' ? [['fit', '符合買法']] : []), ['theme', '題材'], ['ind', '產業'], ['etf', 'ETF'], ...(m === 'tw' ? [['chip', '籌碼']] : [])]} />`, hits = useChip(lens === 'fit' ? 'scan.json' : null);
   if (lens === 'chip') return html`${head}<${ChipList} x=${x} />`;
   if (lens === 'fit') return html`${head}<${Fits} x=${x} d=${hits} />`;
   const D = cat[m][lens];
@@ -315,7 +318,7 @@ function Browse({ x }) {
   return html`${head}
     ${us && html`<p class="warn" style="margin:18px 0 0">美股目前有 ${f0(live)} 檔有一週內的收盤價，主要是題材股、常見 ETF 和 S&P 500。其他的點進去會現查。</p>`}
     <div class="map">${groups.map(([k, c]) => html`<button type="button" aria-pressed=${String(g === k)} style=${`flex:${c} 1 ${Math.max(k.length * 15 + 24, Math.min(c, 220) * 1.1)}px`} onClick=${() => setPick(k)}><span>${k}</span><b>${c}</b></button>`)}</div>
-    <section style="margin-top:32px"><h2 class="show" style="font-size:36px;margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p>
+    <section style="margin-top:32px"><h2 class="show big2" style="margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p>
     ${parts.map(([k, l]) => html`<h3 class="part">${k} <small>${l.length} 檔</small></h3><${Cells} list=${l} x=${x} />`)}</section>`;
 }
 /** 全部台股，看誰在買、股價和他們的成本差多少 */
@@ -359,7 +362,6 @@ function Stock(x) {
 function StockBody({ x }) {
   const deep = useChip(x.a.us ? null : `c/${x.a.code.slice(2, 4)}.json`), chipAll = useChip(x.a.us ? null : 'chips.json'), chip = deep && deep[x.a.code], sums = chipAll && chipAll.tw[x.a.code];
   const { a, q, st, put } = x, star = st.stars.includes(a.code), mine = x.sum.open.filter(l => l.code === a.code);
-  useEffect(() => { if (a.us ? !q || !q.h || q.date < want(Date.now(), true) : x.now && x.now.tw && stale(a)) x.more(a.code); }, [x.now]);
   const g = a.themes[0], peers = Object.values(all).filter(o => o !== a && o.us === a.us && (g ? o.themes.includes(g) : o.g === a.g && o.etf === a.etf)).slice(0, 12).map(o => o.code);
   // 成本線要和走勢對齊同一天。收盤價剛直接補過、籌碼還沒更新的那幾天，成本用上一次的
   const n = chip && chipAll && q && q.date > chipAll.date ? x.now ? Math.max(1, x.now.ix.filter(r => r[0] > chipAll.date).length) : 9 : 0, own = q && q.h && (!chip || q.h.length >= chip.c.length), H = own ? q.h : chip ? [...chip.c, ...(n ? [q.close] : [])] : null;
@@ -374,6 +376,7 @@ function StockBody({ x }) {
     </div>
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>
       <button type="button" class="btn alt" aria-pressed=${String(star)} onClick=${() => put(o => ({ stars: star ? o.stars.filter(c => c !== a.code) : [...o.stars, a.code] }))}>${star ? '取消關注' : '加入關注'}</button>${Object.values(spec).filter(v => v.code === a.code).slice(-1).map(v => html`<button type="button" class="btn alt" onClick=${() => go('fut', v.k)}>看個股期貨</button>`)}</div>
+    <${Hits} x=${x} a=${a} />
     ${line ? html`<${Chart} q=${line} a=${a} mine=${mine} />` : !a.us && deep === null ? html`<p style="height:360px" class="s">正在讀取走勢…</p>` : q && html`<p class="wash">這檔沒有走勢圖。${a.us ? '價格是現查的，免費的來源一小時最多查 300 次，查不到的話過一陣子再試。' : ''}</p>`}
     ${sums && html`<${Holders} a=${a} q=${q} v=${sums} s=${chip} d=${chipAll} />`}
     ${q && q.rv && html`<${Revenue} q=${q} />`}
@@ -482,7 +485,7 @@ function Chart({ q, a, mine }) {
 }
 
 /* 算部位 */
-function Calc(x) { return ['先決定賠多少，再決定買多少', '幾個限制裡最緊的那一個，就是你能買的上限。', html`<${CalcBody} key=${x.code} x=${x} />`]; }
+function Calc(x) { return ['先決定賠多少，再決定買多少', '幾個限制裡最緊的那一個，就是你能買的上限。', html`<${CalcBody} key=${x.code + (x.q ? '' : '?')} x=${x} />`]; }
 const Kinds = ({ on, pick }) => html`<div class="chips seg3" role="group" aria-label="怎麼買">${[['', '現股'], ['m', '融資'], ['s', '融券']].map(([k, t]) => html`<button type="button" aria-pressed=${String(on === k)} onClick=${() => pick(k)}>${t}</button>`)}</div>`;
 const RuleNote = () => html`<small>規定查證到 ${md(RULES.checked)}：融資最高 ${p0(RULES.margin)}，融券保證金最少 ${p0(RULES.short)}，追繳線 ${p0(RULES.line)}。後兩項是股市大跌時的暫時措施，隨時可能改回來，實際成數以券商為準。</small>`;
 function CalcBody({ x }) {

@@ -26,7 +26,7 @@ export const Chips = ({ items, on, pick, label, big }) => html`<div class=${'chi
 const got = {};
 export function useData(name) {
   const [d, set] = useState(got[name] || null);
-  useEffect(() => { let live = true; if (!got[name]) file(name).then(v => { got[name] = v; if (live) set(v); }, () => live && set(false)); return () => { live = false; }; }, []);
+  useEffect(() => { let live = true; if (got[name]) set(got[name]); else file(name).then(v => { got[name] = v; if (live) set(v); }, () => live && set(false)); return () => { live = false; }; }, []); // 畫好以後、這裡執行以前，別的元件可能剛好讀完，所以要再看一次
   return d;
 }
 /** 籌碼分支上的檔案：摘要全部股票一份，明細點進個股才讀 */
