@@ -18,7 +18,8 @@ export function Market(x) {
         <div class="three"><div><small>離一年高點</small><b>−${n1(ix.hi)}%</b></div><div><small><${Term} w="年線" t="離年線" /></small><b>${pct(L ? (L.c.at(-1) / L.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div></div>
       <${Do} x=${x} d=${d} over=${over} /></div>
     ${idle ? html`<p class="hint">把持股記到<a href="#hold">我的</a>，這裡每天會告訴你有沒有跌到賣出價、快被處置、投信在連買還是連賣。</p>` : html`<div class="cols own"><section class="half"><h2>你的劇本</h2><${Plays} x=${x} /></section><section class="half">${x.mine}</section></div>`}
-    <div class="folds"><div><${Where} d=${d} ix=${ix} /><${Drive} d=${d} /></div><div><${Gap} d=${d} /><${Cost} d=${d} />${d.flow && html`<${Money} d=${d} />`}<${Works} over=${over} /></div></div>
+    ${L !== d.line && html`<p class="s" style="margin-top:28px">上面的大盤已經是 ${md(x.now.ix.at(-1)[0])} 收盤。下面和各國的比較還是 ${md(d.date)} 的，晚上才會更新。</p>`}
+    <div class="folds"><div><${Where} d=${d} ix=${d.mk[0]} /><${Drive} d=${d} /></div><div><${Gap} d=${d} /><${Cost} d=${d} />${d.flow && html`<${Money} d=${d} />`}<${Works} over=${over} /></div></div>
     <p class="s" style="margin-top:26px">資料到台股 ${md(d.date)}、美股 ${md(d.mk[3].d)}。機會是用 ${v.from.slice(0, 4)} 年以來每一天統計的，不保證以後也一樣。韓國、日本、中國和歐洲用美國掛牌的 ETF 代表，已經換成美元。${Object.keys(d.errors || {}).length ? html`<b>這次有 ${Object.keys(d.errors).length} 項資料沒有更新，用的是上一次的。</b>` : ''}</p>`];
 }
 

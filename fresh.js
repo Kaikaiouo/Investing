@@ -29,7 +29,8 @@ export function add(q, day, close, diff, gap) {
   if (!q || q.date >= day || !(close > 0)) return q;
   const ref = diff == null ? q.close : close - diff, f = ref / q.close, k = (gap ? f < .6 || f > 1.67 : Math.abs(f - 1) > .002) ? f : 1, h = q.h ? [...q.h.map(v => r2(v * k)), close].slice(-60) : null, back = n => h && h.length > n ? r2((close / h.at(-1 - n) - 1) * 100) : null;
   // 沒有每天收盤價的，月線用估的，晚上會換成正式的
-  return { ...q, date: day, close, d1: Math.round((close / ref - 1) * 1000) / 10, h: h || undefined, h0: q.h && q.h.length >= 60 ? '' : q.h0, ma5: h && h.length > 4 ? r2(mean(h.slice(-5))) : null, ma20: h && h.length > 19 ? r2(mean(h.slice(-20))) : q.ma20 ? r2(q.ma20 * k + (close - q.ma20 * k) / 20) : null, d5: back(5), d20: back(20) };
+  const x = close / (f < .6 || f > 1.67 ? ref : q.close), pe = q.pe && q.pe.map((v, i) => v && i < 3 ? r2(i === 1 ? v / x : v * x) : v); // 本益比、殖利率、淨值比跟著新的股價換算
+  return { ...q, date: day, close, ...(pe ? { pe } : {}), d1: Math.round((close / ref - 1) * 1000) / 10, h: h || undefined, h0: q.h && q.h.length >= 60 ? '' : q.h0, ma5: h && h.length > 4 ? r2(mean(h.slice(-5))) : null, ma20: h && h.length > 19 ? r2(mean(h.slice(-20))) : q.ma20 ? r2(q.ma20 * k + (close - q.ma20 * k) / 20) : null, d5: back(5), d20: back(20) };
 }
 /** 大盤一年走勢接上新的日子 */
 export function extend(L, list) {

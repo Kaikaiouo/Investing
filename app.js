@@ -383,18 +383,21 @@ function Stock(x) {
 }
 function StockBody({ x }) {
   const deep = useChip(x.a.us ? null : `c/${x.a.code.slice(2, 4)}.json`), chipAll = useChip(x.a.us ? null : 'chips.json'), chip = deep && deep[x.a.code], sums = chipAll && chipAll.tw[x.a.code];
-  const { a, q, st, put } = x, star = st.stars.includes(a.code), mine = x.sum.open.filter(l => l.code === a.code);
-  const g = a.themes[0], peers = Object.values(all).filter(o => o !== a && o.us === a.us && (g ? o.themes.includes(g) : o.g === a.g && o.etf === a.etf)).slice(0, 12).map(o => o.code);
+  const { a, st, put } = x, star = st.stars.includes(a.code), mine = x.sum.open.filter(l => l.code === a.code);
+  let q = x.q; const g = a.themes[0], peers = Object.values(all).filter(o => o !== a && o.us === a.us && (g ? o.themes.includes(g) : o.g === a.g && o.etf === a.etf)).slice(0, 12).map(o => o.code);
   // 成本線要和走勢對齊同一天。收盤價剛直接補過、籌碼還沒更新的那幾天，成本用上一次的
-  const n = chip && chipAll && q && q.date > chipAll.date ? x.now ? Math.max(1, x.now.ix.filter(r => r[0] > chipAll.date).length) : 9 : 0, own = q && q.h && (!chip || q.h.length >= chip.c.length), H = own ? q.h : chip ? [...chip.c, ...(n ? [q.close] : [])] : null;
+  const n = chip && chipAll && q && q.date > chipAll.date ? x.now ? Math.max(1, x.now.ix.filter(r => r[0] > chipAll.date).length) : 9 : 0, own = q && q.h && (!chip || q.h.length >= chip.c.length), last = chip && chip.c.at(-1), ref = n === 1 && q.d1 != null ? q.close / (1 + q.d1 / 100) / last : 1, cut = Math.abs(ref - 1) > .004 ? ref : 1, // 今天剛好除權息：前面的價格一起換算，走勢才不會像大跌
+    H = own ? q.h : chip ? [...chip.c.map(v => v && v * cut), ...(n ? [q.close] : [])] : null;
   const fit = v => { if (!v) return v; const l = [...v, ...Array(own ? n : n ? 1 : 0).fill(v.at(-1))]; return l.length >= H.length ? l.slice(-H.length) : [...Array(H.length - l.length).fill(null), ...l]; };
   const line = chip && chipAll && n < 4 && (!q || q.date >= chipAll.date) ? { h: H, h0: own ? q.h0 : chip.d0, date: q ? q.date : chipAll.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : fit(chip[k + 'c'])])) } : q && q.h ? q : null;
+  // 剛補收盤價的，漲跌幅用走勢自己算；連走勢都不夠長，才是新上市
+  const back = k => line && line.h.length > k && line.h.at(-1 - k) ? Math.round((line.h.at(-1) / line.h.at(-1 - k) - 1) * 1000) / 10 : null; if (q && !a.us && n) q = { ...q, d5: q.d5 ?? back(5), d20: q.d20 ?? back(20) };
   const pe = q && q.pe, d = dev(a), ex = exOf(q);
   const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], [html`<${Term} w="月線" t="離月線" />`, d == null ? null : d * 100, 2], ...(pe ? [[html`<${Term} w="本益比" />`, pe[0] ? fp(pe[0]) : '虧損或沒有'], [html`<${Term} w="股價淨值比" />`, pe[2] ? fp(pe[2]) : '沒有'], [html`<${Term} w="殖利率" t=${pe[3] ? '殖利率（含配股）' : '殖利率'} />`, pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
   return html`
     <div class=${'quote ' + (q && q.d1 > 0 ? 'u' : q && q.d1 < 0 ? 'd' : '')}><div>
       ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${ex ? html`<br /><b>${ex.t}，${ex.s}。</b>當天股價會先扣掉，不是下跌。` : ''}${stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
-      ${q && html`<div class="stats">${facts.map(([k, v, t]) => html`<div><span class="s">${k}</span><b class=${t === 2 ? 'ref' : t ? tone(v) : ''}>${v == null ? '累積中' : t ? pct(v) : v}</b></div>`)}</div>`}
+      ${q && html`<div class="stats">${facts.map(([k, v, t]) => html`<div><span class="s">${k}</span><b class=${t === 2 ? 'ref' : t ? tone(v) : ''}>${v == null ? !a.us && !deep ? '讀取中' : '累積中' : t ? pct(v) : v}</b></div>`)}</div>`}
     </div>
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>
       <button type="button" class="btn alt" aria-pressed=${String(star)} onClick=${() => put(o => ({ stars: star ? o.stars.filter(c => c !== a.code) : [...o.stars, a.code] }))}>${star ? '取消關注' : '加入關注'}</button>${Object.values(spec).filter(v => v.code === a.code).slice(-1).map(v => html`<button type="button" class="btn alt" onClick=${() => go('fut', v.k)}>看個股期貨</button>`)}</div>

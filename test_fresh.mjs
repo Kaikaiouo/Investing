@@ -19,6 +19,7 @@ test('接上新的收盤：漲跌、五日、二十日和月線都重算，其�
 test('除權息和分割當天，照官方參考價算，不會變成大跌', () => {
   const n = add(q, '2026-12-29', 95, 0); assert.equal(n.d1, 0); assert.equal(n.h.at(-2), 95); assert.equal(n.ma20, 95); const s = add(q, '2026-12-29', 26, 1); assert.equal(s.d1, 4); assert.equal(s.h[0], 25);
 });
+test('本益比、殖利率、淨值比跟著新的股價換算', () => { const n = add({ ...q, close: 3475, pe: [55.9, 1.54, 11.92, 0] }, '2026-12-29', 3675, 200); assert.deepEqual(n.pe, [59.12, 1.46, 12.61, 0]); assert.equal(add(q, '2026-12-29', 110, 10).pe, undefined); });
 test('中間缺了幾天：前面的價格不亂換算，但分割還是要', () => { const n = add(q, '2026-12-30', 88, -2, true); assert.equal(n.d1, -2.2); assert.equal(n.h.at(-2), 100); assert.equal(n.h0, ''); assert.equal(add(q, '2026-12-30', 26, 1, true).h[0], 25); });
 test('沒有每天收盤價的，月線用估的，五日和二十日留白', () => { const n = add({ ...q, h: undefined }, '2026-12-29', 110, 10); assert.equal(n.ma20, 100.5); assert.equal(n.d5, null); assert.equal(n.d20, null); });
 test('大盤走勢接上新的日子：年線重算，換邊就從第一天數', () => {
