@@ -734,11 +734,16 @@ function LogBody({ x }) {
       <div class="gate"><b>扣掉成本後贏過 0050</b><div>${v.n ? html`${v.n} 筆台股交易，你${v.mine >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.mine))} 元。同樣的錢同期間買 0050 會${v.base >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.base))} 元。` : '還沒有可以比的交易。'}</div></div>
       <div class="gate"><b>經歷過大盤回檔一成以上</b><div>開始使用到現在，看到的最大回檔是 ${p1(dd)}。</div></div></div>
     <p class="s" style="margin-top:14px">30 筆是最低門檻，不代表策略有效。族群大漲的時候，很多方法看起來都會賺。和 0050 比沒有算配息，開始使用前就有的股票和美股也不列入。</p>
-    <h2 style="margin-top:32px">備份</h2><p>紀錄只在這個瀏覽器裡，清除瀏覽資料就會不見。換手機或電腦時，也用備份檔搬過去。</p><div class="chips" style="margin-top:12px;gap:8px"><button type="button" class="btn" onClick=${save}>下載備份</button><button type="button" class="btn alt" onClick=${() => document.getElementById('bk').click()}>從備份還原</button></div><input id="bk" type="file" accept="application/json,.json" hidden onChange=${read} /><p class="msg" role="status" style="margin-top:8px">${msg}</p></section>
+    <h2 style="margin-top:32px">備份</h2><p>紀錄只在這個瀏覽器裡，清除瀏覽資料就會不見。換手機或電腦時，也用備份檔搬過去。</p><p style="margin-top:8px">想像 App 一樣打開，可以在手機瀏覽器的分享選單選「加入主畫面」。iPhone 上，主畫面打開的和 Safari 的紀錄是分開的，記得先下載備份，再到主畫面打開的那一個還原。</p><div class="chips" style="margin-top:12px;gap:8px"><button type="button" class="btn" onClick=${save}>下載備份</button><button type="button" class="btn alt" onClick=${() => document.getElementById('bk').click()}>從備份還原</button></div><input id="bk" type="file" accept="application/json,.json" hidden onChange=${read} /><p class="msg" role="status" style="margin-top:8px">${msg}</p></section>
     <section class="main"><h2>每一筆當時怎麼想${done.length ? html` <small>已結束的合計 <b class=${tone(tot)}>${signed(tot)}</b> 元</small>` : ''}</h2><div class="edge">
       ${st.logs.map(l => { const a = all[l.code]; return html`<article key=${l.id} class="gate line" style="align-items:flex-start"><div style="flex:1 1 260px;overflow-wrap:anywhere"><b>${a ? a.name : l.code}${l.kind ? core.KIND[l.kind] : ''} ${f0(l.n)} 股</b><div>${l.why}</div><small>${md(l.date)} ${l.kind === 's' ? '賣' : '買'} ${money(a, l.cost)}，${l.kind === 's' ? '漲' : '跌'}到 ${money(a, l.stop)} ${l.kind === 's' ? '回補' : '賣'}${l.exit ? `。${md(l.exit.date)} ${l.kind === 's' ? '回補' : '賣'} ${money(a, l.exit.price)}` : ''}</small></div><b class=${l.exit ? tone(l.exit.res) : ''}>${l.exit ? signed(l.exit.res) + ' 元' : '持有中'}</b></article>`; })}
       ${!st.logs.length && html`<p style="padding:16px 0">還沒有紀錄。在「試算」按「記成持股」，這裡就會留下當時的理由。</p>`}</div></section></div>`;
 }
+
+// 加到手機主畫面時用的名字和圖示。名字跟著 config.js，改一個地方就好
+{ const at = f => new URL(f, location.href).href.split('#')[0], put = (tag, o) => document.head.append(Object.assign(document.createElement(tag), o));
+  put('meta', { name: 'apple-mobile-web-app-title', content: NAME });
+  put('link', { rel: 'manifest', href: 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: NAME, short_name: NAME, start_url: at('./'), scope: at('./'), display: 'standalone', background_color: '#ffffff', theme_color: '#000000', icons: [180, 512].map(n => ({ src: at(`icon-${n}.png`), sizes: `${n}x${n}`, type: 'image/png' })) })) }); }
 
 try {
   const part = (n, or) => json(DATA_URL.replace('latest', n)).catch(() => json(`data/${n}.json`)).catch(e => { if (or) return or; throw e; });
