@@ -85,6 +85,9 @@ function App() {
     try { localStorage.setItem(KEY, JSON.stringify(n)); setSaveOk(true); } catch (e) { setSaveOk(false); }
     return n;
   });
+  // 有紀錄就請瀏覽器不要自動清掉。Firefox 會跳出視窗問，所以不主動要求
+  const kept = st.logs.length + st.futs.length + st.plays.length > 0;
+  useEffect(() => { if (kept && navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); }, [kept]);
   // 網站的行情比較舊的時候，直接向交易所補今天的收盤
   const [now, setNow] = useState(null), [, setTick] = useState(0);
   useEffect(() => { fresh(mkt, all, [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
@@ -180,6 +183,9 @@ const ym = v => +v.slice(5) + ' 月';
 /** 已經公告、還沒到的除權息。x 是 [日期, 每股現金, 每股配幾股, 每股可以認幾股]，沒公告金額是 null。days 是幾天內才說 */
 const exOf = (q, days = 99) => { const v = q && q.x; if (!v || v[0] < today() || Date.parse(v[0]) - Date.parse(today()) > days * 864e5) return null; const [d, cash, stock, buy] = v;
   return { d, cash, t: `${md(d)} 除${cash !== 0 ? '息' : ''}${stock || buy ? '權' : ''}`, s: [cash === null ? '金額還沒公告' : cash ? `每股 ${fp(+cash.toFixed(3))} 元` : '', stock ? `每千股配 ${fp(Math.round(stock * 1e4) / 10)} 股` : '', buy ? '有現金增資' : ''].filter(Boolean).join('，') }; };
+/** 紀錄只在瀏覽器裡。Safari 會清掉七天沒互動的網站存的東西，加到主畫面的不會（WebKit 的規定） */
+const alone = navigator.standalone || matchMedia('(display-mode: standalone)').matches, safari = !alone && /Apple/.test(navigator.vendor) && /Version\/[\d.]+.*Safari/.test(navigator.userAgent);
+const sinceSave = st => st.saved ? Math.floor((Date.parse(today()) - Date.parse(st.saved)) / 864e5) : null;
 /** 0050 那天的收盤，休市就往前找。不給日期是最新的 */
 const close50 = day => { const q = mkt.tw['0050']; if (!day || q && day >= q.date) return q ? q.close : null; const d = Object.keys(bench).filter(k => k <= day).pop(); return d ? bench[d] : null; };
 /** 你和 0050 差多少，一句話 */
@@ -677,6 +683,7 @@ function HoldBody({ x }) {
   const t = sum.top, over = t && t[1] > sum.cap, seg = ['var(--ink);color:var(--bg)', 'var(--dot)', 'none;box-shadow:inset 0 0 0 2px var(--ink)'], hit = t ? sum.net[t[0]] * shock / 100 : 0, wide = Math.max(sum.total, sum.open.reduce((v, l) => v + Math.max(0, sum.w(l)), 0));
   const capIn = e => { setCap(e.target.value); const n = parseFloat(e.target.value); if (n > 0) put({ capital: n }); };
   return html`
+    ${safari && st.logs.length > 0 && !(sinceSave(st) < 7 && st.saved) && html`<p class="warn">這些紀錄只在這個 Safari 裡，七天沒點開這個網站就可能被自動清掉。${st.saved ? `上次備份是 ${md(st.saved)}。` : ''}<a href="#log">先備份</a>，或把網站加到主畫面。</p>`}
     ${sum.cash < 0 && html`<p class="warn">持股用掉的錢比你設的本金多 ${f0(-sum.cash)} 元。請調高下面的本金。</p>`}
     ${sum.open.length > 0 && html`<div class="seg">${sum.open.map((l, i) => html`<div style=${`width:${Math.max(0, sum.w(l)) / wide * 100}%;background:${seg[i % 3]}`} title=${all[l.code] ? all[l.code].name : l.code}><span>${all[l.code] ? all[l.code].name : l.code}</span><b>${Math.round(sum.w(l) / sum.total * 100)}%</b></div>`)}${sum.cash > 0 && html`<div style=${`width:${sum.cash / sum.total * 100}%;background:var(--pan2)`}><span>現金</span><b>${Math.round(sum.cash / sum.total * 100)}%</b></div>`}</div>`}
     ${x.vs.n > 0 && html`<section style="margin-bottom:32px"><h2>${gapOf(x.vs)}</h2><div class="tiles">${[['你的每一筆', x.vs.mine, x.vs.open === x.vs.n ? '都還抱著' : `${x.vs.n} 筆，賣掉的也算`], ['同一天改買 0050', x.vs.base, '同樣的錢']].map(([t, v, s]) => html`<div><small>${t}</small><b class=${tone(v)}>${signed(v)}</b><small>${s}</small></div>`)}</div><p class="s" style="margin-top:10px">兩邊都算進配息、手續費和稅。開始使用前就有的，從記進來那天開始比。<a href="#log">看每一筆</a></p></section>`}
@@ -741,14 +748,17 @@ function AddOld({ x }) {
 function Log(x) { return ['賺錢以後，先確認不是運氣', '記下每一筆的理由和結果，累積夠了再決定要不要分享。', html`<${LogBody} x=${x} />`]; }
 function LogBody({ x }) {
   const { st, put } = x, [msg, setMsg] = useState(''), done = st.logs.filter(l => l.exit), v = x.vs, dd = st.bench ? st.bench.max : 0, tot = done.reduce((s, l) => s + l.exit.res, 0);
-  const save = () => { const u = URL.createObjectURL(new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' })), e = document.createElement('a'); e.href = u; e.download = `invest-backup-${today()}.json`; e.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); setMsg('備份檔已經下載。'); };
+  const save = async () => { const f = new File([JSON.stringify(st, null, 1)], `invest-backup-${today()}.json`, { type: 'application/json' }), ok = t => { put({ saved: today() }); setMsg(t); };
+    // 手機上用分享選單，可以存到「檔案」或傳給自己；不支援的就直接下載
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return ok('備份檔已經存好。'); } catch (e) { if (e.name === 'AbortError') return; } }
+    const u = URL.createObjectURL(f), e = document.createElement('a'); e.href = u; e.download = f.name; e.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); ok('備份檔已經下載。'); };
   const read = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try { const o = core.restore(JSON.parse(await file.text())); if (st.logs.length && !confirm(`會用備份裡的 ${o.logs.length} 筆紀錄，取代現在的 ${st.logs.length} 筆。確定嗎？`)) return; put(o); setMsg(`已還原 ${o.logs.length} 筆紀錄。`); } catch (err) { setMsg('讀不懂這個檔案，現在的紀錄沒有變。'); } };
   return html`<div class="cols"><section class="half"><h2>分享給朋友以前</h2><div class="edge">
       <div class="gate"><div class="line"><b>做完至少 30 筆交易</b><b>${done.length} / 30</b></div><div class="prog"><i style=${`width:${Math.min(100, done.length / 30 * 100)}%`}></i></div></div>
       <div class="gate"><b>連還抱著的一起算，贏過 0050</b><div>${v.n ? html`${v.n} 筆${v.open === v.n ? '都還抱著' : v.open ? `，其中 ${v.open} 筆還抱著` : ''}，你${v.mine >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.mine))} 元。同樣的錢、同樣的日子改買 0050，會${v.base >= 0 ? '賺' : '賠'} ${f0(Math.abs(v.base))} 元。<b>${gapOf(v)}。</b>` : '還沒有可以比的紀錄。買進後的下一個交易日開始比。'}</div></div>
       <div class="gate"><b>經歷過大盤回檔一成以上</b><div>開始使用到現在，看到的最大回檔是 ${p1(dd)}。</div></div></div>
     <p class="s" style="margin-top:14px">30 筆是最低門檻，不代表策略有效。族群大漲的時候，很多方法看起來都會賺。和 0050 比的時候，兩邊都算進配息、手續費和稅。還抱著的也要算，不然把賺的賣掉、賠的留著，看起來就會很厲害。開始使用前就有的股票，從記進來那天開始比。期貨沒有算進來。</p>
-    <h2 style="margin-top:32px">備份</h2><p>紀錄只在這個瀏覽器裡，清除瀏覽資料就會不見。換手機或電腦時，也用備份檔搬過去。</p><p style="margin-top:8px">想像 App 一樣打開，可以在手機瀏覽器的分享選單選「加入主畫面」。iPhone 上，主畫面打開的和 Safari 的紀錄是分開的，記得先下載備份，再到主畫面打開的那一個還原。</p><div class="chips" style="margin-top:12px;gap:8px"><button type="button" class="btn" onClick=${save}>下載備份</button><button type="button" class="btn alt" onClick=${() => document.getElementById('bk').click()}>從備份還原</button></div><input id="bk" type="file" accept="application/json,.json" hidden onChange=${read} /><p class="msg" role="status" style="margin-top:8px">${msg}</p></section>
+    <h2 style="margin-top:32px">備份</h2><p>${st.saved ? html`<b>上次備份是 ${md(st.saved)}。</b>` : st.logs.length ? html`<b>還沒有備份過。</b>` : ''}紀錄只在這個瀏覽器裡，清除瀏覽資料就會不見。${safari ? 'Safari 還會自動清掉七天沒點開的網站存的東西，所以記得備份，或加入主畫面。' : ''}換手機或電腦時，也用備份檔搬過去。</p><p style="margin-top:8px">想像 App 一樣打開，可以在手機瀏覽器的分享選單選「加入主畫面」，這樣紀錄也不會被自動清掉。iPhone 上，主畫面打開的和 Safari 的紀錄是分開的，記得先備份，再到主畫面打開的那一個還原。</p><div class="chips" style="margin-top:12px;gap:8px"><button type="button" class="btn" onClick=${save}>下載備份</button><button type="button" class="btn alt" onClick=${() => document.getElementById('bk').click()}>從備份還原</button></div><input id="bk" type="file" accept="application/json,.json" hidden onChange=${read} /><p class="msg" role="status" style="margin-top:8px">${msg}</p></section>
     <section class="main"><h2>每一筆當時怎麼想${done.length ? html` <small>已結束的合計 <b class=${tone(tot)}>${signed(tot)}</b> 元</small>` : ''}</h2><div class="edge">
       ${st.logs.map(l => { const a = all[l.code]; return html`<article key=${l.id} class="gate line" style="align-items:flex-start"><div style="flex:1 1 260px;overflow-wrap:anywhere"><b>${a ? a.name : l.code}${l.kind ? core.KIND[l.kind] : ''} ${f0(l.n)} 股</b><div>${l.why}</div><small>${md(l.date)} ${l.kind === 's' ? '賣' : '買'} ${money(a, l.cost)}，${l.kind === 's' ? '漲' : '跌'}到 ${money(a, l.stop)} ${l.kind === 's' ? '回補' : '賣'}${l.exit ? `。${md(l.exit.date)} ${l.kind === 's' ? '回補' : '賣'} ${money(a, l.exit.price)}` : ''}</small></div><div style="text-align:right">${l.exit ? html`<b class=${tone(l.exit.res)}>${signed(l.exit.res)} 元</b>` : html`<b>持有中</b>`}${v.each[l.id] ? html`<small style="display:block">${gapOf(v.each[l.id])}</small>` : ''}</div></article>`; })}
       ${!st.logs.length && html`<p style="padding:16px 0">還沒有紀錄。在「試算」按「記成持股」，這裡就會留下當時的理由。</p>`}</div></section></div>`;

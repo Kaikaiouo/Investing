@@ -209,7 +209,7 @@ export function search(all, q, max = 8) {
   return out.sort((x, y) => x[0] - y[0]).slice(0, max).map(x => x[1]);
 }
 
-export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null, plays: [] };
+export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null, plays: [], saved: null };
 
 /** 讀備份或瀏覽器裡的紀錄。格式不對就丟錯，不要默默吃掉。 */
 export function restore(o) {
