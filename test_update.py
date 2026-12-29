@@ -199,6 +199,25 @@ class Run(unittest.TestCase):
         d = self.latest()
         self.assertEqual((d["tw"]["2049"]["x"][1], "上市除權息預告" in d["errors"]), (3.5, True))
 
+    def test_warnings_survive_one_bad_run(self):
+        """不能融資融券、停止融券、處置中：斷線一次還是要提醒；已經過期的就不要再提醒"""
+        keep, u.credit = u.credit, lambda tw: tw["2049"].update(cr=0) or tw["8272"].update(st=["2026-12-20", "2026-12-28"]) or tw["2330"].update(st=["2026-12-01", "2026-12-21"], adj=1) or True
+        try:
+            u.main()
+        finally:
+            u.credit = keep
+        self.assertEqual(self.latest()["tw"]["8272"]["flag"], "處置")
+        self.down, u.taipei = {"MARGN", "bulletin/disposal"}, lambda: u.dt.date(2026, 12, 22)
+        u.main()
+        d = self.latest()
+        tw = d["tw"]
+        self.assertTrue({"信用交易名單", "注意與處置"} <= set(d["errors"]))
+        self.assertEqual((tw["2049"]["cr"], tw["8272"]["st"], tw["2330"]["adj"], "st" in tw["2330"]), (0, ["2026-12-20", "2026-12-28"], 1, False))
+        self.assertEqual((tw["8272"]["flag"], tw["8272"]["p"]["t"]), ("處置", "2026-12-28"))
+        u.taipei = lambda: u.dt.date(2026, 12, 29)
+        u.main()
+        self.assertFalse({"p", "st"} & set(self.latest()["tw"]["8272"]))
+
     def test_dividend_is_not_a_fall(self):
         self.ex = [["115年12月21日", "2049", "400.00", "380.00"]]
         u.main()
@@ -283,7 +302,7 @@ class Run(unittest.TestCase):
         d = self.latest()
         self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "除權息", "公司名單", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息", "上櫃除權息預告"})
         self.assertEqual(set(d["seen"]), {"上市"})
-        self.assertNotIn("p", d["tw"]["8272"])
+        self.assertEqual((d["tw"]["8272"]["p"]["t"], "w" in d["tw"]["8272"]), ("2026-12-28", False))  # 還沒結束的處置照樣提醒，累計次數會算錯所以不顯示
         self.assertIn("NVDA", d["us"])
         self.assertIn("2330", d["tw"])
         self.assertEqual(d["tw"]["8272"]["close"], 150)

@@ -263,7 +263,7 @@ def triggers(series, group, market=None, pe=None):
 
 
 def credit(tw):
-    """在 tw 加上：cr=0 不能信用交易、adj=1 融資成數被調降、st=[起, 迄] 停止融券的期間"""
+    """在 tw 加上：cr=0 不能信用交易、adj=1 融資成數被調降、st=[起, 迄] 停止融券的期間。全部抓到才會動到 tw"""
     a = {r["股票代號"].strip() for r in get(f"{TWSE}/exchangeReport/MI_MARGN")}
     b = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_mainboard_margin_balance")}
     if len(a) < 500 or len(b) < 300:
@@ -274,14 +274,15 @@ def credit(tw):
     stop = [(r["Code"], r["StartDate"], r["EndDate"]) for r in get(f"{TWSE}/exchangeReport/BFI84U")]
     stop += [(r["SecuritiesCompanyCode"], r["ShortSaleSuspensionStartDate"], r["ShortSaleSuspensionEndDate"])
              for r in get(f"{TPEX}/tpex_margin_trading_term")]
+    stop = {c.strip(): [iso(f), iso(t)] for c, f, t in stop if f.strip() and iso(t) >= today}
     for c in tw:
         if c not in a and c not in b:
             tw[c]["cr"] = 0
         if c in cut:
             tw[c]["adj"] = 1
-    for c, f, t in stop:
-        if c.strip() in tw and f.strip() and iso(t) >= today:
-            tw[c.strip()]["st"] = [iso(f), iso(t)]
+        if c in stop:
+            tw[c]["st"] = stop[c]
+    return True
 
 
 def growth(now, base):
@@ -764,7 +765,7 @@ def industries():
     return kind, side
 
 
-def mark(tw, series, days, day, today, errors):
+def mark(tw, series, days, day, today, errors, old={}):
     """把注意累計 w、處置 p、觸發價 tr 寫進 tw，回傳 {市場: 注意公告到哪一天}，抓不到的市場不會出現。"""
     seen, why = warned(today)
     jail = {}
@@ -799,6 +800,9 @@ def mark(tw, series, days, day, today, errors):
         if w["k"] == 1:
             mine.add(c)
     kind, side = industries()
+    for c, v in old.items():  # 這次抓不到的市場，還沒結束的處置沿用上次的
+        if c in tw and side.get(c) not in seen and v.get("p") and v["p"]["t"] >= today.isoformat():
+            tw[c].update(p=v["p"], flag="處置")
     for c, both in triggers({c: s for c, s in series.items() if tw.get(c, {}).get("date") == day}, kind, side, {c: v["pe"][0] for c, v in tw.items() if v.get("pe")}).items():
         tw[c]["tr"] = both
 
@@ -868,7 +872,9 @@ def main():
         if c not in have:
             was = old_tw.get(c, {}).get("new")
             tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
-    attempt("信用交易名單", lambda: credit(tw), None)
+    if not attempt("信用交易名單", lambda: credit(tw), None):  # 抓不到就沿用上次的，不要因為一次斷線就少了提醒
+        for c in tw:
+            tw[c].update({k: v for k, v in old_tw.get(c, {}).items() if k in ("cr", "adj") or k == "st" and v[1] >= today.isoformat()})
     soon = ahead(today, errors)
     for c in tw:
         v = soon.get(c) or old_tw.get(c, {}).get("x")  # 抓不到就先用上次的
@@ -884,7 +890,7 @@ def main():
                 v = [*v[:3], 1]  # 交易所的殖利率把股票股利也算進去，有配股的要標出來
             if v:
                 tw[c][key] = v
-    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors), {})  # 要先有本益比
+    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors, old_tw), {})  # 要先有本益比
     attempt("重大訊息", lambda: news(today), None)
     attempt("0050 收盤", bench, None)
     attempt("期貨", futures, None)
