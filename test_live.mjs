@@ -36,3 +36,7 @@ test('金鑰不對就停；問太多次先停下來；查無這檔就跳過，�
 test('收盤以後問到每一檔都有收盤價就停', async () => {
   const a = run({ t: '2026-12-30T13:40:00', reply: () => Q({ isClose: true }) }); await nap(); assert.equal(a.asked.length, 2); assert.equal(a.last().q['2330'].end, true); a.p.kick('2330'); await nap(); assert.equal(a.asked.length, 2); a.p.stop();
 });
+test('大盤代號查不到，就從清單找加權指數，不會拿到報酬指數', async () => {
+  const seen = [], got = []; const p = start({ key: 'k', off: new Set(), codes: () => [IX], say: s => got.push(s), now: () => at('2026-12-30T10:32:00'), see: () => true, get: async u => { seen.push(u.split('/').pop()); if (u.includes('tickers')) return { ok: true, json: async () => ({ data: [{ symbol: 'IR0001', name: '發行量加權股價報酬指數' }, { symbol: 'T00', name: '發行量加權股價指數' }] }) }; return u.endsWith(IX) ? { ok: false, status: 404 } : { ok: true, json: async () => Q() }; } });
+  await nap(); assert.equal(seen.length, 2); p.kick(IX); await nap(); assert.equal(seen[2], 'T00'); assert.equal(got.at(-1).q[IX].p, 103); p.stop();
+});

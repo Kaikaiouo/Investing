@@ -31,6 +31,11 @@ export async function quote(key, code, get = fetch) {
   if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { code: r.status });
   return read(await r.json());
 }
+/** 大盤的代號查不到時，從富果的指數清單找。報酬指數是另一個，不能拿來用 */
+export async function findIndex(key, get = fetch) {
+  const r = await get(API + 'tickers?type=INDEX&exchange=TWSE', { headers: { 'X-API-KEY': key }, cache: 'no-store' }); if (!r.ok) return '';
+  const hit = ((await r.json()).data || []).find(d => /加權/.test(d.name) && !/報酬|未含|小型|電子|金融/.test(d.name)); return hit ? hit.symbol : '';
+}
 export const why = e => e.code === 401 || e.code === 403 ? '富果不接受這把金鑰。請確認複製完整，而且是「行情」的金鑰。' : e.code === 429 ? '這把金鑰一分鐘內問太多次了，等一分鐘再試。' : e.code ? `富果回覆錯誤（${e.code}），請稍後再試。` : '連不上富果。請檢查網路，再試一次。';
 
 /**
@@ -38,14 +43,14 @@ export const why = e => e.code === 401 || e.code === 403 ? '富果不接受這�
  * 只有盤中、而且這個分頁正在看的時候才問。收盤後問到每一檔都有收盤價就停。
  */
 export function start({ key, codes, say, off, get = (...a) => fetch(...a), now = () => Date.now(), see = () => document.visibilityState !== 'hidden' }) {
-  const st = { q: {}, s: 'wait', at: 0, gap: GAP, n: 0 }, none = new Set(), late = {}; let timer = 0, alive = true, busy = false, asked = [], hold = 0;
+  const st = { q: {}, s: 'wait', at: 0, gap: GAP, n: 0 }, none = new Set(), late = {}; let ix = IX, timer = 0, alive = true, busy = false, asked = [], hold = 0;
   const room = () => (asked = asked.filter(t => now() - t < 6e4)).length, fin = c => { const v = st.q[c]; return none.has(c) || (late[c] || 0) >= 3 || v && v.end && v.day === clock(now()).day; };
   const todo = () => { const p = phase(now(), off); return p === 'open' ? codes().filter(c => !none.has(c)).slice(0, MOST) : p === 'done' ? codes().filter(c => !fin(c)).slice(0, MOST) : []; };
   const tell = () => { if (alive) say({ ...st, q: { ...st.q } }); };
   const some = async (list, cap) => {
     let ok = 0, err = null; const done = phase(now(), off) === 'done';
     const one = async c => { if (err || !alive || room() >= cap) return; asked.push(now());
-      try { const v = await quote(key, c, get); if (v) { st.q[c] = v; ok++; } if (done) late[c] = (late[c] || 0) + 1; } catch (e) { if (e.code === 404) none.add(c); else err = e; } };
+      try { const v = await quote(key, c === IX ? ix : c, get); if (v) { st.q[c] = v; ok++; } if (done) late[c] = (late[c] || 0) + 1; } catch (e) { if (e.code !== 404) err = e; else if (c === IX && ix === IX) { asked.push(now()); ix = await findIndex(key, get).catch(() => '') || ''; if (!ix) none.add(c); } else none.add(c); } };
     for (let i = 0; i < list.length && !err; i += 5) await Promise.all(list.slice(i, i + 5).map(one));
     if (ok) st.at = now(); if (err) { st.s = err.code === 401 || err.code === 403 ? 'bad' : err.code === 429 ? 'slow' : 'down'; if (st.s === 'slow') hold = now() + 6e4; if (st.s === 'bad') st.q = {}; } else if (ok || !list.length) st.s = 'on';
     tell();

@@ -50,9 +50,10 @@ const get = async (u, how, min) => {
 /**
  * 檢查要不要補，要就補好放進 mkt。codes 是持有、關注和劇本裡的代號。網頁開著的時候每分鐘叫一次，問過的幾分鐘內不重複問。
  * 回傳 {tw: 補到哪一天, ix: [[日期, 大盤]], us: 補了幾檔美股, n: 這次有幾項是新的}，was 是上一次的，會接下去；沒有新的是 null。
+ * from 是網站的大盤到哪一天。個股和大盤是前後兩批整理的，中間那幾分鐘日期會不一樣。
  */
-export async function fresh(mkt, all, codes, now = Date.now(), was = null, off = null) {
-  const base = mkt.base = mkt.base || mkt.date, got = { tw: was ? was.tw : '', ix: was ? was.ix : [], us: was ? was.us : 0, n: 0 }, due = want(now, false, off), dueUS = want(now, true);
+export async function fresh(mkt, all, codes, now = Date.now(), was = null, off = null, from = '') {
+  const base = from || (mkt.base = mkt.base || mkt.date), got = { tw: was ? was.tw : '', ix: was ? was.ix : [], us: was ? was.us : 0, n: 0 }, due = want(now, false, off), dueUS = want(now, true);
   if ((got.ix.length ? got.ix.at(-1)[0] : base) < due) try {
     const month = d => get(`${TWSE}TAIEX/MI_5MINS_HIST?date=${d.replace(/-/g, '')}&response=json`, 'json', 5).then(index);
     let l = await month(due); if (!l.length || l[0][0].slice(0, 7) > base.slice(0, 7)) l = [...await month(base), ...l]; l = l.filter(r => r[0] > base); if (l.length > got.ix.length) { got.ix = l; got.n++; }

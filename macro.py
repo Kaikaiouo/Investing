@@ -526,6 +526,8 @@ def main():
     out["heads"] = [x for d in sorted(arch, reverse=True)[:3] for x in reversed(arch[d])][:12]
     out["errors"] = errors
     u.save(OUT, out)
+    ver = u.DATA / "ver.json"
+    u.save(ver, {**read(ver, {}), "m": out["updated"]})
     u.save(ENV, env(h))
     try:
         hap, fut = read(HAPPEN, {}), read(u.DATA / "futures.json", {})

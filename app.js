@@ -41,17 +41,17 @@ const PLAIN = '先看月營收和近四季獲利有沒有成長、營業現金�
 
 let evs = {}, bench = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
 // 開著的網頁每五分鐘看一次有沒有剛整理好的新資料。沒在操作、也沒填過東西就自己換上，不然先問
-let idleAt = Date.now(), typed = false, verAt = Date.now();
+let idleAt = Date.now(), typed = false, verAt = Date.now(), macroAt = '';
 for (const e of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(e, () => { idleAt = Date.now(); }, { passive: true });
 addEventListener('input', () => { typed = true; });
 const reload = () => { try { sessionStorage.setItem('invest.y', JSON.stringify([location.hash, scrollY, Date.now()])); } catch (e) {} location.reload(); };
 async function newer() {
   if (Date.now() - verAt < 3e5) return false; verAt = Date.now();
   try {
-    const r = await fetch(DATA_URL.replace('latest', 'ver'), { cache: 'no-cache' }), { t } = await r.json(); if (!(Date.parse(t) > Date.parse(mkt.updated))) return false;
-    const was = JSON.parse(sessionStorage.getItem('invest.ver') || 'null'), n = was && was.t === t ? was.n : 0; if (n > 1) return false; // 檔案還沒同步好，重新整理也沒用
+    const r = await fetch(DATA_URL.replace('latest', 'ver'), { cache: 'no-cache' }), { t, m } = await r.json(); if (!(Date.parse(t) > Date.parse(mkt.updated) || macroAt && Date.parse(m) > Date.parse(macroAt))) return false;
+    const was = JSON.parse(sessionStorage.getItem('invest.ver') || 'null'), k = t + m, n = was && was.k === k ? was.n : 0; if (n > 1) return false; // 檔案還沒同步好，重新整理也沒用
     if (typed || Date.now() - idleAt < 45e3) return true;
-    sessionStorage.setItem('invest.ver', JSON.stringify({ t, n: n + 1 })); reload();
+    sessionStorage.setItem('invest.ver', JSON.stringify({ k, n: n + 1 })); reload();
   } catch (e) {} return false;
 }
 /** 台股和美股的行情各到哪一天。美股用最多檔的那一天，不然現查一檔比較新的，其他的就全變成舊的 */
@@ -107,9 +107,9 @@ function App() {
   const kept = st.logs.length + st.futs.length + st.plays.length > 0;
   useEffect(() => { if (kept && navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); }, [kept]);
   // 網站的行情比較舊的時候，直接向交易所補今天的收盤
-  const [now, setNow] = useState(null), [, setTick] = useState(0), busy = useRef(false), seen = useRef(null);
+  const [now, setNow] = useState(null), [, setTick] = useState(0), busy = useRef(false), seen = useRef(null), ixAt = useRef('');
   const mineCodes = [...new Set([...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)])].filter(c => all[c]);
-  const more = useRef(null); more.current = () => { if (busy.current) return; busy.current = true; (mineCodes.some(c => all[c].us) ? usHist() : Promise.resolve()).then(() => fresh(mkt, all, mineCodes, Date.now(), seen.current, off)).then(r => { if (r) { newest = latestOf(); seen.current = r; setNow(r); } }, () => {}).then(() => { busy.current = false; }); };
+  const more = useRef(null); more.current = () => { if (busy.current) return; busy.current = true; (mineCodes.some(c => all[c].us) ? usHist() : Promise.resolve()).then(() => fresh(mkt, all, mineCodes, Date.now(), seen.current, off, ixAt.current)).then(r => { if (r) { newest = latestOf(); seen.current = r; setNow(r); } }, () => {}).then(() => { busy.current = false; }); };
   // 網頁開著的時候每分鐘看一次，切回這個分頁時也看。問過的幾分鐘內不會重複問
   const [ready, setReady] = useState(false), [ph, setPh] = useState(() => live.phase(Date.now(), off));
   useEffect(() => { const run = () => { if (document.visibilityState === 'hidden') return; setPh(live.phase(Date.now(), off)); more.current(); newer().then(v => v && setReady(true)); }; more.current(); const t = setInterval(run, 6e4); document.addEventListener('visibilitychange', run); return () => { clearInterval(t); document.removeEventListener('visibilitychange', run); }; }, []);
@@ -130,7 +130,7 @@ function App() {
   const vs = core.versus(logs, evs['0050'], close50, l => shut(l.code) ? core.realized(l, l.n, shut(l.code), rate(l.code), all[l.code], mrate, today()) : null, (mkt.tw['0050'] || {}).date);
   const code = r.code || last.current;
   const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, px, liveOf, lv, ph, key, setKey, rate, sum, vs, stamp, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
-  const own1 = code && (r.v === 'stock' || r.v === 'calc') && !all[code].us ? [code] : [], ixDay = now && now.ix.length ? now.ix.at(-1)[0] : mkt.base || mkt.date;
+  const own1 = code && (r.v === 'stock' || r.v === 'calc') && !all[code].us ? [code] : [], ixDay = now && now.ix.length ? now.ix.at(-1)[0] : ixAt.current || mkt.date;
   ask.current = () => { const d = live.clock(Date.now()).day; return [...new Set([...own1, ...mineCodes.filter(c => !all[c].us)])].filter(c => !quote(c) || quote(c).date < d).concat(ixDay < d ? [live.IX] : []).sort((a, b) => (b === live.IX) - (a === live.IX)); };
   useEffect(() => { if (!key) { setLv(null); return; } const p = poll.current = live.start({ key, off, codes: () => ask.current(), say: setLv }); return () => { p.stop(); poll.current = null; }; }, [key]);
   useEffect(() => { if (poll.current && own1.length) poll.current.kick(code); }, [r.v, code]);
@@ -140,6 +140,8 @@ function App() {
   const [us, setUs] = useState(false), one1 = r.v === 'stock' || r.v === 'calc', needUs = one1 ? !!(all[code] && all[code].us) : r.v === 'cat' || r.v === 'map';
   useEffect(() => { if (needUs && !us) usHist().then(() => setUs(true)); }, [needUs]); x.us = us;
   x.macro = useData('macro'); // 下面每一頁是普通函式，裡面不能用 use 開頭的，不然換頁時順序會亂掉、整頁壞掉
+  if (x.macro && x.macro.line) { ixAt.current = String(x.macro.line.d.at(-1)).replace(/(....)(..)(..)/, '$1-$2-$3'); macroAt = x.macro.updated; }
+  useEffect(() => { if (x.macro) more.current(); }, [!!x.macro]);
   const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log, live: Live }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
   // 打開個股或試算時，這一檔沒有價格或還是舊的，就單獨現查

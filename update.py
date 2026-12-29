@@ -55,23 +55,34 @@ EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new", "inst5", "x"}  # 每�
 CHART_DAYS = 60  # 走勢圖的交易日數
 
 
+SPENT = {}  # 每個來源：[問幾次, 花幾秒, 失敗幾次]。存在 data/took.json，哪個來源變慢一看就知道
+
+
 def get(url, tries=3, text=False):
     headers = {"User-Agent": "invest-daily-update", "Accept": "application/json", "Accept-Encoding": "gzip"}  # 壓縮以後，櫃買的收盤從 5.4 MB 變 0.4 MB，比較不會傳一半斷掉
     if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     req = urllib.request.Request(url, headers=headers)
+    log = SPENT.setdefault(url.split("/")[2], [0, 0, 0])
+    if log[2] >= 9:  # 這個來源今天一直斷，後面每一項只試一次，不要拖到整個更新超過時間
+        tries = 1
     for n in range(tries):
+        at = time.monotonic()
+        log[0] += 1
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=60 if log[2] < 9 else 20) as r:
                 body = r.read()
                 if r.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
                 body = body.decode("utf-8-sig")
                 return body if text else json.loads(body)
         except Exception:
+            log[2] += 1
             if n == tries - 1:
                 raise
             time.sleep(5 * (n + 1))
+        finally:
+            log[1] = round(log[1] + time.monotonic() - at, 1)
 
 
 def num(v):
@@ -954,7 +965,9 @@ def main():
     save(DATA / "us-h.json", {c: [v["h0"], v["h"]] for c, v in usa.items() if v.get("h")})
     usa = {c: {k: x for k, x in v.items() if k not in ("h", "h0")} for c, v in usa.items()}
     stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    save(DATA / "ver.json", {"t": stamp})  # 開著的網頁每幾分鐘看一次這個小檔案，就知道有沒有新的
+    ver = DATA / "ver.json"  # 開著的網頁每幾分鐘看一次這個小檔案，就知道有沒有新的。t 是行情，m 是大盤（macro.py 寫的）
+    save(ver, {**(json.loads(ver.read_text()) if ver.exists() else {}), "t": stamp})
+    save(DATA / "took.json", SPENT)
     save(DATA / "latest.json", {
         "date": day, "updated": stamp,
         "errors": errors, "seen": upto, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})

@@ -44,3 +44,12 @@ test('打開一檔沒有價格的美股：現查，順便有走勢', async () =>
   globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ data: rows }) }); const m = { us: {}, tw: {} }; assert.equal(await one(m, 'ZZZ', true), true); assert.equal(m.us.ZZZ.close, 179); assert.equal(await one(m, '9999'), false);
   globalThis.fetch = async () => ({ ok: true, text: async () => '{"data":[]}' }); assert.equal(await one(m, 'NONE', true), false); assert.equal(m.us.NONE, undefined); globalThis.fetch = real;
 });
+test('網頁開著一直問：上櫃晚一點才有也補得到，問過的不重複；個股已經是今天、大盤還沒整理好，只補大盤', async () => {
+  const real = globalThis.fetch, asked = []; let otc = []; const j = o => ({ ok: true, text: async () => typeof o === 'string' ? o : JSON.stringify(o) });
+  globalThis.fetch = async u => { u = String(u); asked.push(u); if (u.includes('MI_5MINS_HIST')) return j({ data: [['115/12/28', '1', '1', '1', '37,870.34'], ['115/12/29', '1', '1', '1', '38,000.00']] }); if (u.includes('STOCK_DAY_ALL')) return j(CSV); return j({ data: otc }); };
+  const m = { date: '2026-12-28', tw: { '0050': { ...q, close: 88.85 }, 6488: { ...q, close: 50 } }, us: {} }, all = { '0050': {}, 6488: {} }, t = at('2026-12-29T14:21:00');
+  const a = await fresh(m, all, ['6488'], t); assert.equal(m.tw[6488].date, '2026-12-28'); assert.equal(a.tw, '2026-12-29'); const k = asked.length; otc = [{ date: '2026-12-29', close: 55, spread: 5 }];
+  const b = await fresh(m, all, ['6488'], t, a); assert.equal(m.tw[6488].close, 55); assert.equal(asked.length, k + 1); assert.deepEqual(b.ix, a.ix); assert.equal(await fresh(m, all, ['6488'], t, b), null); assert.equal(asked.length, k + 1);
+  const n = { date: '2026-12-29', tw: {}, us: {} }, c = await fresh(n, {}, [], t, null, null, '2026-12-28'); assert.deepEqual([c.tw, c.ix], ['', [['2026-12-29', 38000]]]); assert.equal(await fresh(n, {}, [], t, null, null, '2026-12-29'), null);
+  assert.equal(await fresh({ date: '2026-12-31', tw: {}, us: {} }, {}, [], at('2027-01-01T15:00:00'), null, new Set(['2027-01-01'])), null); globalThis.fetch = real;
+});

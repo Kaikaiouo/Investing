@@ -30,7 +30,7 @@ jobs:
     needs: due
     if: ${{ needs.due.outputs.go == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45 # 平常五分鐘。來源很慢的那次花了二十分鐘（2026-12-29）
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,7 +73,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/macro.json data/macro-hist.json data/env.json data/valuation.json data/heads.json data/calendar.ics
+          git add data/ver.json data/macro.json data/macro-hist.json data/env.json data/valuation.json data/heads.json data/calendar.ics
           git diff --cached --quiet || (git commit -m "大盤更新 $(date -u +%F)" && for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1)
 
   # 籌碼另外跑，壞掉也不影響行情。平常幾分鐘；改了程式那次會一路往回補歷史
