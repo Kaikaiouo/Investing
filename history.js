@@ -5,7 +5,9 @@ import { align, restore } from './bt.js';
 
 const API = 'https://api.finmindtrade.com/api/v4/data', FROM = '2008-01-01';
 const iso = n => `${String(n).slice(0, 4)}-${String(n).slice(4, 6)}-${String(n).slice(6)}`;
-const read = async u => { const r = await fetch(u); if (!r.ok) throw new Error('net'); return r.json(); };
+/** index.html 在程式還沒載完的時候就先去拿資料，放在 early 裡。有就用那一份，用過就丟，之後照常重新讀 */
+export const take = async (u, o) => { const e = globalThis.early && globalThis.early[u]; if (e) { delete globalThis.early[u]; const r = await e.catch(() => null); if (r && r.ok) return r; } return fetch(u, o); };
+const read = async u => { const r = await take(u); if (!r.ok) throw new Error('net'); return r.json(); };
 const own = {}; // 自己的檔案，一次就好
 export const file = n => own[n] = own[n] || read(DATA_URL.replace('latest', n)).catch(() => read(`data/${n}.json`)).catch(e => { delete own[n]; throw e; });
 

@@ -197,7 +197,11 @@ class Run(unittest.TestCase):
         return [{"symbol": "NVDA", "lastsale": "$119.13", "pctchange": "-3.632%", "marketCap": "2859120000000.00"}]
 
     def latest(self):
-        return json.loads((u.DATA / "latest.json").read_text())
+        d, h = json.loads((u.DATA / "latest.json").read_text()), json.loads((u.DATA / "us-h.json").read_text())
+        self.assertFalse(any("h" in v for v in d["us"].values()))  # 走勢另外放，主檔才不會太大
+        for c, (h0, x) in h.items():
+            d["us"][c].update(h=x, h0=h0)
+        return d
 
     def test_full_run(self):
         u.main()

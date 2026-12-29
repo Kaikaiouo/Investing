@@ -19,6 +19,7 @@
   data/daily-us/              美股，同上
   data/exright.json           除權息、減資、分割的調整比例 {代號: {日期: 參考價 ÷ 前一日收盤}}
   data/latest.json            給網頁讀的整理結果
+  data/us-h.json              美股最近 60 天的收盤 {代號: [第一天, [收盤…]]}。佔一半大小，多數頁面用不到，所以分開放
   data/news.json              公司重大訊息，累積 14 天
   data/bench.json             0050 每天的收盤（沒有還原）
   data/futures.json           台指期和個股期貨的保證金、結算價，還有休市日（期交所 OpenAPI、證交所）
@@ -854,6 +855,9 @@ def main():
             return default
 
     old = json.loads((DATA / "latest.json").read_text()) if (DATA / "latest.json").exists() else {}
+    for c, (h0, h) in (json.loads((DATA / "us-h.json").read_text()) if (DATA / "us-h.json").exists() else {}).items():
+        if c in old.get("us", {}):
+            old["us"][c].update(h=h, h0=h0)
     a, b = attempt("上市收盤", twse, None), attempt("上櫃收盤", tpex, None)
     if not a and not b:
         sys.exit("上市和上櫃都抓不到，保留昨天的資料不動。")
@@ -932,6 +936,8 @@ def main():
     last = max((v["date"] for v in usa.values()), default="2000-01-01")
     limit = (dt.date.fromisoformat(last) - dt.timedelta(days=7)).isoformat()
     usa = {c: v for c, v in usa.items() if v["date"] >= limit}
+    save(DATA / "us-h.json", {c: [v["h0"], v["h"]] for c, v in usa.items() if v.get("h")})
+    usa = {c: {k: x for k, x in v.items() if k not in ("h", "h0")} for c, v in usa.items()}
     save(DATA / "latest.json", {
         "date": day, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "errors": errors, "seen": upto, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})

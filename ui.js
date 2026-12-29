@@ -1,6 +1,6 @@
 // 每一頁共用的格式和小元件
 import { html, render, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
-import { file } from './history.js';
+import { file, take } from './history.js';
 import { CHIP_URL } from './config.js';
 export { html, render, useState, useEffect, useRef, useMemo };
 
@@ -47,7 +47,7 @@ export function useWidth(first = 0) {
 const ROOMY = typeof matchMedia === 'function' && matchMedia('(min-width:1100px)').matches;
 export const Fold = ({ t, open, shut, children }) => html`<details class="fold" open=${open || ROOMY && !shut}><summary><h2>${t}</h2></summary>${children}</details>`;
 
-export async function json(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); }
+export async function json(u) { const r = await take(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); }
 
 /** 名詞解釋。詞下面有虛線，點一下跳出一句白話，再點任何地方就關掉 */
 export const WORDS = {

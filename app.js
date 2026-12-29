@@ -41,6 +41,9 @@ const PLAIN = '先看月營收和近四季獲利有沒有成長、營業現金�
 let evs = {}, bench = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
 /** 台股和美股的行情各到哪一天。美股用最多檔的那一天，不然現查一檔比較新的，其他的就全變成舊的 */
 const latestOf = () => { const n = {}; for (const q of Object.values(mkt.us)) n[q.date] = (n[q.date] || 0) + 1; return { tw: mkt.date, us: Object.keys(n).sort((p, q) => n[q] - n[p])[0] || '' }; };
+// 美股的走勢佔很大，用到的時候才讀。兩個檔案不是同一次整理的就不接，之後會單獨現查
+let hist = null;
+const usHist = () => hist = hist || part('us-h', {}).then(h => { for (const c in h) { const q = mkt.us[c]; if (q && !q.h && h[c][1].at(-1) === q.close) Object.assign(q, { h0: h[c][0], h: h[c][1] }); } });
 const quote = c => (all[c] && all[c].us ? mkt.us : mkt.tw)[c];
 const stale = a => { const q = quote(a.code); return q && q.date < newest[a.us ? 'us' : 'tw'] ? md(q.date) : ''; };
 const tipOf = a => { const T = a.themes[0], theme = T && (a.us && TIP_US[T] || TIP[T]); // 題材只是其中一部分生意，產業有說明的話先講產業
@@ -90,7 +93,7 @@ function App() {
   useEffect(() => { if (kept && navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); }, [kept]);
   // 網站的行情比較舊的時候，直接向交易所補今天的收盤
   const [now, setNow] = useState(null), [, setTick] = useState(0);
-  useEffect(() => { fresh(mkt, all, [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
+  useEffect(() => { const own = [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]; (own.some(c => all[c] && all[c].us) ? usHist() : Promise.resolve()).then(() => fresh(mkt, all, own)).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
   useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date), logs: o.logs.map(stamp) })); }, [now]);
 
   const fx = st.fx || (mkt.fx ? mkt.fx.usd : 32);
@@ -109,8 +112,10 @@ function App() {
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
   const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
+  const [us, setUs] = useState(false), one1 = r.v === 'stock' || r.v === 'calc', needUs = one1 ? !!(all[code] && all[code].us) : r.v === 'cat' || r.v === 'map';
+  useEffect(() => { if (needUs && !us) usHist().then(() => setUs(true)); }, [needUs]); x.us = us;
   // 打開個股或試算時，這一檔沒有價格或還是舊的，就單獨現查
-  useEffect(() => { const a = all[code], q = quote(code); if ((r.v === 'stock' || r.v === 'calc') && a && (a.us ? !q || !q.h || q.date < want(Date.now(), true) : now && now.tw && stale(a))) x.more(code); }, [r.v, code, now]);
+  useEffect(() => { const a = all[code], q = quote(code); if (one1 && a && (a.us ? us && (!q || !q.h || q.date < want(Date.now(), true)) : now && now.tw && stale(a))) x.more(code); }, [r.v, code, now, us]);
   const age = (Date.now() - new Date(mkt.date + 'T00:00:00+08:00')) / 864e5, stop = (/停在 (\d{4}-\d\d-\d\d)/.exec((mkt.errors || {})['美股收盤'] || '') || [])[1], bad = Object.keys(mkt.errors || {}).filter(k => !(stop && k === '美股收盤'));
   return html`<div class="app">
     <div class="rail"><a class="name" href="#today">${NAME}</a>
@@ -393,7 +398,7 @@ function StockBody({ x }) {
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>
       <button type="button" class="btn alt" aria-pressed=${String(star)} onClick=${() => put(o => ({ stars: star ? o.stars.filter(c => c !== a.code) : [...o.stars, a.code] }))}>${star ? '取消關注' : '加入關注'}</button>${Object.values(spec).filter(v => v.code === a.code).slice(-1).map(v => html`<button type="button" class="btn alt" onClick=${() => go('fut', v.k)}>看個股期貨</button>`)}</div>
     <${Hits} x=${x} a=${a} />
-    ${line ? html`<${Chart} q=${line} a=${a} mine=${mine} />` : !a.us && deep === null ? html`<p style="height:360px" class="s">正在讀取走勢…</p>` : q && html`<p class="wash">這檔沒有走勢圖。${a.us ? '價格是現查的，免費的來源一小時最多查 300 次，查不到的話過一陣子再試。' : ''}</p>`}
+    ${line ? html`<${Chart} q=${line} a=${a} mine=${mine} />` : (a.us ? !x.us : deep === null) ? html`<p style="height:360px" class="s">正在讀取走勢…</p>` : q && html`<p class="wash">這檔沒有走勢圖。${a.us ? '價格是現查的，免費的來源一小時最多查 300 次，查不到的話過一陣子再試。' : ''}</p>`}
     ${sums && html`<${Holders} a=${a} q=${q} v=${sums} s=${chip} d=${chipAll} />`}
     ${q && q.rv && html`<${Revenue} q=${q} />`}
     ${q && !a.us && html`<${Jail} q=${q} a=${a} />`}
@@ -764,13 +769,13 @@ function LogBody({ x }) {
       ${!st.logs.length && html`<p style="padding:16px 0">還沒有紀錄。在「試算」按「記成持股」，這裡就會留下當時的理由。</p>`}</div></section></div>`;
 }
 
+function part(n, or) { return json(DATA_URL.replace('latest', n)).catch(() => json(`data/${n}.json`)).catch(e => { if (or) return or; throw e; }); }
 // 加到手機主畫面時用的名字和圖示。名字跟著 config.js，改一個地方就好
 { const at = f => new URL(f, location.href).href.split('#')[0], put = (tag, o) => document.head.append(Object.assign(document.createElement(tag), o));
   put('meta', { name: 'apple-mobile-web-app-title', content: NAME });
   put('link', { rel: 'manifest', href: 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: NAME, short_name: NAME, start_url: at('./'), scope: at('./'), display: 'standalone', background_color: '#ffffff', theme_color: '#000000', icons: [180, 512].map(n => ({ src: at(`icon-${n}.png`), sizes: `${n}x${n}`, type: 'image/png' })) })) }); }
 
 try {
-  const part = (n, or) => json(DATA_URL.replace('latest', n)).catch(() => json(`data/${n}.json`)).catch(e => { if (or) return or; throw e; });
   const mine = (() => { try { return !!JSON.parse(localStorage.getItem(KEY) || '{}').logs.length; } catch (e) { return false; } })(); // 有持股紀錄才需要除權息資料
   [cat, mkt, news, futs, evs, bench] = await Promise.all([json('data/catalog.json'), part('latest'), part('news', {}), part('futures', {}), mine ? part('events', {}) : {}, mine ? part('bench', {}) : {}]);
   spec = fut.specs(futs); off = new Set(futs.off || []);
