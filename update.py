@@ -611,7 +611,7 @@ def series_of(rows, key):
 
 
 def watch_us(c, start):
-    return series_of(finmind("USStockPrice", c, start), "Close")
+    return series_of(finmind("USStockPrice", c.replace(".", "-"), start), "Close")
 
 
 def watch(codes, one, old, label, errors):

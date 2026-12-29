@@ -28,7 +28,7 @@ const done = {}; // 這次打開網頁以來算好的
 export function load(a, end) {
   const key = a.code + end;
   return done[key] = done[key] || (async () => {
-    const [E, A, px, fl] = await Promise.all([file('env'), a.us ? {} : file('adjust'), ask(a.us ? 'USStockPrice' : 'TaiwanStockPrice', a.code, end), a.us ? [] : ask('TaiwanStockInstitutionalInvestorsBuySell', a.code, end)]);
+    const [E, A, px, fl] = await Promise.all([file('env'), a.us ? {} : file('adjust'), ask(a.us ? 'USStockPrice' : 'TaiwanStockPrice', a.us ? a.code.replace('.', '-') : a.code, end), a.us ? [] : ask('TaiwanStockInstitutionalInvestorsBuySell', a.code, end)]);
     const S = make(a, px, fl, E, A[a.code]); if (!S || S.d.at(-1) < end || !a.us && fl.length && fl.at(-1).date < end) delete done[key];
     return S;
   })().catch(e => { delete done[key]; throw e; });
