@@ -1,20 +1,17 @@
-import json,time,urllib.request,gzip,datetime as dt
+import json,time,urllib.request,datetime as dt
 out={'時間':str(dt.datetime.now(dt.timezone(dt.timedelta(hours=8))))[:19]}
-def g(u):
-    with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'invest-daily-update','Accept-Encoding':'gzip'}),timeout=45) as r: b=r.read(); b=gzip.decompress(b) if r.headers.get('Content-Encoding')=='gzip' else b
-    return json.loads(b.decode('utf-8-sig'))
-W='https://www.twse.com.tw/rwd/zh'; X='https://www.tpex.org.tw/www/zh-tw'
-T={'上市 openapi':lambda:[(x.get('Date'),x['ClosingPrice']) for x in g('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL') if x['Code']=='2330'],
-'上櫃 openapi':lambda:[(x.get('Date'),x['Close']) for x in g('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes') if x['SecuritiesCompanyCode'] in('1815','6488')],
-'上櫃官網':lambda:[r[:5] for r in g(X+'/afterTrading/otc?date=2026/12/29&type=EW&response=json')['tables'][0]['data'] if r[0] in('1815','6488')],
-'上市除權息':lambda:[r[:6] for r in g(W+'/exRight/TWT49U?startDate=20261229&endDate=20261229&response=json').get('data',[])][:4],
-'上櫃除權息':lambda:str(g(X+'/bulletin/exDailyQ?startDate=2026/12/29&endDate=2026/12/29&response=json'))[:500],
-'本益比 openapi':lambda:[x for x in g('https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL') if x['Code']=='2330'],
-'三大法人':lambda:g(W+'/fund/T86?date=20261229&selectType=ALL&response=json').get('stat'),
-'FinMind 1815':lambda:[(r['date'],r['close']) for r in g('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=1815&start_date=2026-12-28')['data']]}
-for k,f in T.items():
-    for n in range(2):
-        try: out[k]=f(); break
-        except Exception as x: out[k]=f'{type(x).__name__}: {x}'[:120]; time.sleep(3)
-    time.sleep(1)
+O='https://kaikaiouo.github.io'
+U={'證交所即時 個股+大盤':'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Ctse_2330.tw%7Cotc_1815.tw&json=1&delay=0',
+'證交所 每5秒指數':'https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_INDEX?response=json','證交所 每5秒委託成交':'https://www.twse.com.tw/rwd/zh/afterTrading/MI_5MINS?response=json',
+'富果 REST':'https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/2330','期交所即時':'https://mis.taifex.com.tw/futures/api/getQuoteList','FinMind 即時':'https://api.finmindtrade.com/api/v4/taiwan_stock_tick_snapshot?data_id=2330'}
+for k,u in U.items():
+    for m in ('GET','OPTIONS'):
+        h={'User-Agent':'Mozilla/5.0','Origin':O}
+        if m=='OPTIONS': h.update({'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'x-api-key'})
+        try:
+            r=urllib.request.urlopen(urllib.request.Request(u,headers=h,method=m),timeout=20); st=r.status; b=r.read(500).decode('utf-8','replace')
+        except urllib.error.HTTPError as e: r=e; st=e.code; b=e.read(300).decode('utf-8','replace')
+        except Exception as e: out[f'{k} {m}']=f'{type(e).__name__}: {e}'[:120]; continue
+        out[f'{k} {m}']={'狀態':st,'允許網頁讀':r.headers.get('Access-Control-Allow-Origin'),'允許標頭':r.headers.get('Access-Control-Allow-Headers'),'內容':b[:260] if m=='GET' else ''}
+        time.sleep(.5)
 json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=1)
