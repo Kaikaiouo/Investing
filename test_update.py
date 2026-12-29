@@ -275,13 +275,13 @@ class Run(unittest.TestCase):
 
     def test_warnings_survive_one_bad_run(self):
         """不能融資融券、停止融券、處置中：斷線一次還是要提醒；已經過期的就不要再提醒"""
-        keep, u.credit = u.credit, lambda tw: tw["2049"].update(cr=0) or tw["8272"].update(st=["2026-12-20", "2026-12-28"]) or tw["2330"].update(st=["2026-12-01", "2026-12-21"], adj=1) or True
+        keep, u.credit = u.credit, lambda tw: tw["2049"].update(cr=0) or tw["8272"].update(st=["2026-12-20", "2026-12-28"]) or tw["2330"].update(st=["2026-12-01", "2026-12-21"], adj=1) or {}
         try:
             u.main()
         finally:
             u.credit = keep
         self.assertEqual(self.latest()["tw"]["8272"]["flag"], "處置")
-        self.down, u.taipei = {"MARGN", "bulletin/disposal"}, lambda: u.dt.date(2026, 12, 22)
+        self.down, u.taipei = {"MARGN", "margin_trading_adjust", "BFI84U", "bulletin/disposal"}, lambda: u.dt.date(2026, 12, 22)
         u.main()
         d = self.latest()
         tw = d["tw"]
@@ -291,6 +291,21 @@ class Run(unittest.TestCase):
         u.taipei = lambda: u.dt.date(2026, 12, 29)
         u.main()
         self.assertFalse({"p", "st"} & set(self.latest()["tw"]["8272"]))
+
+    def test_credit_lists_fail_one_by_one(self):
+        """三份名單分開抓，只有斷線的那一份沿用上次的"""
+        fake = lambda url, tries=3, text=False: ([{"股票代號": str(1000 + i)} for i in range(600)] if "MI_MARGN" in url else [{"SecuritiesCompanyCode": str(8000 + i)} for i in range(400)] if "margin_balance" in url
+            else [{"Code": "1001", "StartDate": "1151220", "EndDate": "1151231"}] if "BFI84U" in url else [{"SecuritiesCompanyCode": "8001", "ShortSaleSuspensionStartDate": "", "ShortSaleSuspensionEndDate": ""}] if "trading_term" in url else self.boom())
+        keep, u.get, u.taipei = u.get, fake, lambda: u.dt.date(2026, 12, 21)
+        try:
+            tw = {"1001": {}, "8001": {}, "9999": {}}
+            miss = u.credit(tw)
+        finally:
+            u.get = keep
+        self.assertEqual((list(miss), tw), (["adj"], {"1001": {"st": ["2026-12-20", "2026-12-31"]}, "8001": {}, "9999": {"cr": 0}}))
+
+    def boom(self):
+        raise OSError("斷線")
 
     def test_dividend_is_not_a_fall(self):
         self.ex = [["115年12月21日", "2049", "400.00", "380.00"]]

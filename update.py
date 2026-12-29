@@ -146,31 +146,26 @@ def twse():
 
 
 def tpex():
-    """開放資料常常比官網晚好幾個小時（12/29 下午三點半還是前一天的），所以不是今天的就再問官網的當日表，取比較新的。
-    開放資料抓不到，就用官網的，從今天往回找最近有資料的一天"""
+    """先問官網的當日表：當天下午就有，檔案也小。從今天往回找最近有資料的一天。
+    官網斷線才用開放資料：常常晚好幾個小時，檔案有 5 MB，慢的時候要一分鐘（12/29 量的）"""
     got, why = ("", {}), None
-    try:
-        got = quotes(get(f"{TPEX}/tpex_mainboard_daily_close_quotes"),
-                     ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
-    except Exception as e:
-        why = e
-        print(f"[換來源] 上櫃收盤改用官網：{type(e).__name__}: {e}"[:200], file=sys.stderr)
     for back in range(7):
-        day = taipei() - dt.timedelta(days=back)
-        if day.isoformat() <= got[0]:
-            break
         try:
-            d, px = day_tpex(day)
+            d, px = day_tpex(taipei() - dt.timedelta(days=back))
             if d and len(px) >= OTC_MIN:
                 got = d, px
                 break
         except Exception as e:
-            why = why or e
-            if got[0]:  # 開放資料有，只是舊一點，就先用
-                break
+            why = e
+            print(f"[換來源] 上櫃收盤改用開放資料：{type(e).__name__}: {e}"[:200], file=sys.stderr)
+            break
         time.sleep(PAUSE)
     if not got[0]:
-        raise why or RuntimeError("上櫃收盤兩個來源都沒有")
+        try:
+            got = quotes(get(f"{TPEX}/tpex_mainboard_daily_close_quotes"),
+                         ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
+        except Exception as e:
+            raise why or e
     print("上櫃來源日期", got[0], len(got[1]))
     return got
 
@@ -304,26 +299,37 @@ def triggers(series, group, market=None, pe=None):
 
 
 def credit(tw):
-    """在 tw 加上：cr=0 不能信用交易、adj=1 融資成數被調降、st=[起, 迄] 停止融券的期間。全部抓到才會動到 tw"""
-    a = {r["股票代號"].strip() for r in get(f"{TWSE}/exchangeReport/MI_MARGN")}
-    b = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_mainboard_margin_balance")}
-    if len(a) < 500 or len(b) < 300:
-        raise ValueError(f"可信用交易名單不完整：上市 {len(a)}，上櫃 {len(b)}")
-    today = taipei().isoformat()
-    cut = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_margin_trading_adjust")
-           if not r["TradeResumptionDate"].strip() or iso(r["TradeResumptionDate"]) > today}
-    stop = [(r["Code"], r["StartDate"], r["EndDate"]) for r in get(f"{TWSE}/exchangeReport/BFI84U")]
-    stop += [(r["SecuritiesCompanyCode"], r["ShortSaleSuspensionStartDate"], r["ShortSaleSuspensionEndDate"])
-             for r in get(f"{TPEX}/tpex_margin_trading_term")]
-    stop = {c.strip(): [iso(f), iso(t)] for c, f, t in stop if f.strip() and iso(t) >= today}
-    for c in tw:
-        if c not in a and c not in b:
-            tw[c]["cr"] = 0
-        if c in cut:
-            tw[c]["adj"] = 1
-        if c in stop:
-            tw[c]["st"] = stop[c]
-    return True
+    """在 tw 加上：cr=0 不能信用交易、adj=1 融資成數被調降、st=[起, 迄] 停止融券的期間。
+    三項分開抓，斷了一項不影響另外兩項。回傳 {沒抓到的欄位: 原因}"""
+    today, miss = taipei().isoformat(), {}
+
+    def able():
+        a = {r["股票代號"].strip() for r in get(f"{TWSE}/exchangeReport/MI_MARGN")}
+        b = {r["SecuritiesCompanyCode"].strip() for r in get(f"{TPEX}/tpex_mainboard_margin_balance")}
+        if len(a) < 500 or len(b) < 300:
+            raise ValueError(f"名單不完整：上市 {len(a)}，上櫃 {len(b)}")
+        return {c: 0 for c in tw if c not in a and c not in b}
+
+    def cut():
+        return {r["SecuritiesCompanyCode"].strip(): 1 for r in get(f"{TPEX}/tpex_margin_trading_adjust")
+                if not r["TradeResumptionDate"].strip() or iso(r["TradeResumptionDate"]) > today}
+
+    def stop():
+        rows = [(r["Code"], r["StartDate"], r["EndDate"]) for r in get(f"{TWSE}/exchangeReport/BFI84U")]
+        rows += [(r["SecuritiesCompanyCode"], r["ShortSaleSuspensionStartDate"], r["ShortSaleSuspensionEndDate"])
+                 for r in get(f"{TPEX}/tpex_margin_trading_term")]
+        return {c.strip(): [iso(f), iso(t)] for c, f, t in rows if f.strip() and iso(t) >= today}
+
+    for key, fn in (("cr", able), ("adj", cut), ("st", stop)):
+        try:
+            got = fn()
+        except Exception as e:
+            miss[key] = f"{type(e).__name__}: {e}"
+            print(f"[失敗] 信用交易 {key}：{miss[key]}"[:300], file=sys.stderr)
+            continue
+        for c in got.keys() & tw.keys():
+            tw[c][key] = got[c]
+    return miss
 
 
 def growth(now, base):
@@ -927,9 +933,11 @@ def main():
         if c not in have:
             was = old_tw.get(c, {}).get("new")
             tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
-    if not attempt("信用交易名單", lambda: credit(tw), None):  # 抓不到就沿用上次的，不要因為一次斷線就少了提醒
+    miss = credit(tw)
+    if miss:  # 抓不到的就沿用上次的，不要因為一次斷線就少了提醒
+        errors["信用交易名單"] = "；".join(f"{k} {v}" for k, v in miss.items())[:300]
         for c in tw:
-            tw[c].update({k: v for k, v in old_tw.get(c, {}).items() if k in ("cr", "adj") or k == "st" and v[1] >= today.isoformat()})
+            tw[c].update({k: v for k, v in old_tw.get(c, {}).items() if k in miss and (k != "st" or v[1] >= today.isoformat())})
     soon = ahead(today, errors)
     for c in tw:
         v = soon.get(c) or old_tw.get(c, {}).get("x")  # 抓不到就先用上次的
