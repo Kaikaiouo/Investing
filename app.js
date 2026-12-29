@@ -5,7 +5,7 @@ import { Test, Fits, Hits, useProof } from './test.js';
 import { Score } from './acct.js';
 import { fresh, one, want } from './fresh.js';
 import { Market, News } from './market.js';
-import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json } from './ui.js';
+import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json, Term, Gloss } from './ui.js';
 
 const KEY = 'invest.v1';
 const TIP = {
@@ -127,7 +127,7 @@ function App() {
         ${body}
       </main>
       <footer>${now && now.tw ? html`<p>這個網站的每日整理還沒跑完，所以收盤價是剛剛直接向證交所拿的，到 ${md(now.tw)}。上櫃股票只更新你持有、關注和劇本裡的。籌碼、營收和全市場掃描要等晚上。</p>` : ''}${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股每天整理的有 ${Object.keys(mkt.us).length} 檔，其他的點進去會現查。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
-    </div></div>`;
+    </div><${Gloss} /></div>`;
 }
 
 /** 每項資料的來源和日期，讓人可以自己去對 */
@@ -384,7 +384,7 @@ function StockBody({ x }) {
   const fit = v => { if (!v) return v; const l = [...v, ...Array(own ? n : n ? 1 : 0).fill(v.at(-1))]; return l.length >= H.length ? l.slice(-H.length) : [...Array(H.length - l.length).fill(null), ...l]; };
   const line = chip && chipAll && n < 4 && (!q || q.date >= chipAll.date) ? { h: H, h0: own ? q.h0 : chip.d0, date: q ? q.date : chipAll.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : fit(chip[k + 'c'])])) } : q && q.h ? q : null;
   const pe = q && q.pe, d = dev(a), ex = exOf(q);
-  const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], ['離月線', d == null ? null : d * 100, 2], ...(pe ? [['本益比', pe[0] ? fp(pe[0]) : '虧損或沒有'], ['股價淨值比', pe[2] ? fp(pe[2]) : '沒有'], [pe[3] ? '殖利率（含配股）' : '殖利率', pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
+  const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], [html`<${Term} w="月線" t="離月線" />`, d == null ? null : d * 100, 2], ...(pe ? [[html`<${Term} w="本益比" />`, pe[0] ? fp(pe[0]) : '虧損或沒有'], [html`<${Term} w="股價淨值比" />`, pe[2] ? fp(pe[2]) : '沒有'], [html`<${Term} w="殖利率" t=${pe[3] ? '殖利率（含配股）' : '殖利率'} />`, pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
   return html`
     <div class=${'quote ' + (q && q.d1 > 0 ? 'u' : q && q.d1 < 0 ? 'd' : '')}><div>
       ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${ex ? html`<br /><b>${ex.t}，${ex.s}。</b>當天股價會先扣掉，不是下跌。` : ''}${stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
@@ -443,7 +443,7 @@ function Holders({ a, q, v, s, d }) {
   const best = rows.filter(([, c]) => solid(c)), m = v.m;
   const title = best.length ? best.map(([k, c]) => `${WHO[k]}約 ${est(c.cost)}`).join('，') : '最近沒有人持續買進';
   return html`<section class="part0" style="margin-top:36px"><h2>${best.length ? '估計成本：' : '籌碼：'}${title}</h2>
-    ${rows.map(([k, c]) => { const ok = solid(c), gap = ok && px ? (px / c.cost - 1) * 100 : null; return html`<div class="who"><div><h3>${WHO[k]}</h3><small>${k === 'b' ? `持有 ${f0(c.lv)} 張以上` : runOf(c) || '沒有連續買賣'}</small></div>
+    ${rows.map(([k, c]) => { const ok = solid(c), gap = ok && px ? (px / c.cost - 1) * 100 : null; return html`<div class="who"><div><h3><${Term} w=${WHO[k]} /></h3><small>${k === 'b' ? `持有 ${f0(c.lv)} 張以上` : runOf(c) || '沒有連續買賣'}</small></div>
       <div>${ok ? html`<small>估計成本</small><b class="n">${est(c.cost)}</b>` : html`<small>估計成本</small><b>估不出來</b>`}</div>
       <div>${gap == null ? '' : html`<small>股價比成本</small><${Pill} v=${gap} />`}</div>
       <div class="flow">${s && (k === 'b' ? s.b && s.b.length > 1 && html`<${Flow} v=${s.b.slice(1).map((r, i) => r[1] - s.b[i][1])} label="大戶每週持股增減" />` : html`<${Flow} v=${s[k]} label=${WHO[k] + '每天買賣超'} />`)}</div>

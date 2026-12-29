@@ -338,3 +338,8 @@ th,td{padding-right:7px;font-size:15px}.stats{gap:12px 14px;grid-template-column
 @media(max-width:560px){.sets.many{grid-template-columns:1fr;gap:6px}.sets.many>button:not(.btn){display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:50px!important}.sets.many small{flex:none;font-size:14px}
 .rulebox .chips.sets{grid-template-columns:1fr 1fr}.sets:not(.many)>button:last-child:nth-child(odd),.two.pick>button:last-child:nth-child(odd){grid-column:1/-1}}
 @media(min-width:1200px){.rulebox .sets>button:last-child:nth-child(odd){grid-column:1/-1}}
+/* 名詞解釋 */
+.term{padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:inherit;text-decoration:underline dotted 1px;text-underline-offset:4px;cursor:help}
+.gloss{position:fixed;z-index:40;left:16px;right:16px;bottom:88px;max-width:420px;padding:16px 20px;border-radius:var(--r);background:var(--pop);color:var(--on-pop);box-shadow:0 0 0 3px var(--bg);line-height:1.6}.gloss p{margin:4px 0 0}
+@media(min-width:900px){.gloss{left:auto;right:32px;bottom:32px}}
+

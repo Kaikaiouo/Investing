@@ -48,3 +48,29 @@ const ROOMY = typeof matchMedia === 'function' && matchMedia('(min-width:1100px)
 export const Fold = ({ t, open, shut, children }) => html`<details class="fold" open=${open || ROOMY && !shut}><summary><h2>${t}</h2></summary>${children}</details>`;
 
 export async function json(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); }
+
+/** 名詞解釋。詞下面有虛線，點一下跳出一句白話，再點任何地方就關掉 */
+export const WORDS = {
+  年線: '過去 240 個交易日收盤價的平均，大約一年。站在上面，代表這一年進場的人平均是賺的。',
+  月線: '過去 20 個交易日收盤價的平均，大約一個月。',
+  '0050': '元大台灣50，一檔 ETF。買它等於一次買進台灣市值最大的 50 家公司，台積電佔的比重最高。',
+  本益比: '股價是一年每股獲利的幾倍。20 倍就是照現在的獲利，要賺 20 年才等於股價。和同產業、和自己的過去比才有意義。',
+  股價淨值比: '股價是每股淨值的幾倍。淨值是公司的資產扣掉負債以後，屬於股東的部分。',
+  殖利率: '一年配的股利除以股價。用的是已經配過的，以後不一定照樣配，而且配息那天股價也會扣掉。',
+  外資: '國外的投資機構，買賣金額最大。有很多是為了避險或套利，所以買超不一定是看好。',
+  投信: '國內的基金公司，拿大家買基金和 ETF 的錢去買股票。ETF 換股時也會大量買賣，不一定是看好或看壞。',
+  大戶: '持有 400 張以上的人，股價不到 50 元的算 1,000 張以上。公司的大股東也在裡面，不一定是短線進出的人。',
+  費半: '費城半導體指數，30 家在美國掛牌的半導體公司。台股裡半導體的比重高，所以常常一起動。',
+  'VIX 恐慌指數': '用美國標普 500 的選擇權價格，算出大家預期接下來一個月會波動多大。越高代表越害怕。',
+  淨空單: '做空的期貨口數比做多的多，多出來的部分。股價跌的時候做空會賺，但也常用來替手上的股票避險。',
+  淨多單: '做多的期貨口數比做空的多，多出來的部分。'
+};
+let tell = () => {};
+export const Term = ({ w, t }) => WORDS[w] ? html`<button type="button" class="term" onClick=${e => { e.preventDefault(); e.stopPropagation(); tell(w); }}>${t || w}</button>` : t || w;
+export function Gloss() {
+  const [w, set] = useState(null);
+  useEffect(() => { tell = set; }, []);
+  useEffect(() => { if (!w) return; const off = () => set(null), key = e => { if (e.key === 'Escape') off(); }; addEventListener('click', off); addEventListener('keydown', key); addEventListener('hashchange', off);
+    return () => { removeEventListener('click', off); removeEventListener('keydown', key); removeEventListener('hashchange', off); }; }, [w]);
+  return html`<div class="gloss" role="status" hidden=${!w}>${w && html`<b>${w}</b><p>${WORDS[w]}</p>`}</div>`;
+}
