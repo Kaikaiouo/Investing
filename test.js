@@ -121,12 +121,15 @@ function Proof({ a, rule, w }) {
   const D = a.etf ? d.etf : d.stock, whole = D.rules[keyOf(rule.buy)], list = whole ? [[rule.buy, whole]] : rule.buy.map(c => [[c], D.rules[keyOf([c])]]).filter(r => r[1]);
   const T = (d[a.etf ? 'tradeEtf' : 'trade'] || {})[keyOf(rule.buy) + '>' + keyOf(rule.sell)]; // 同一組買法和賣法，很多檔一起跑的結果
   if (!list.length) return html`<div class="proof"><h2>放到 ${D.n} 檔一起看</h2><p>這個數字的組合沒有事先算過。換成常用的天數或百分比，就看得到。</p></div>`;
-  return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${whole && pick(a, rule.buy, whole) ? `：${G[gradeOf(a, d, rule.buy)]}` : ''}</h2>
+  const v0 = whole && pick(a, rule.buy, whole), rest = html`
     ${list.map(([buy, r]) => { const v = pick(a, buy, r), far = pick(a, buy, r, 60), g = grades(v, far); if (!v) return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：</b>`}${d.from} 年以來發生 ${f0(r.n)} 次，${r.n < 100 ? '太少了' : '但都集中在少數幾個月，等於沒幾次'}，看不出準不準。</p>`; const vs = a.etf || buy.every(wide) ? '平常' : '同一天的其他熱門股'; return html`<p>${whole ? '' : html`<b>${buy.map(bt.sayOf).join('，')}：${G[g]}。</b>`}${d.from} 年以來發生 ${f0(r.n)} 次。買進後 20 天，平均比${vs}${v[0] < 0 ? '少' : '多'} <b class=${tone(v[0])}>${Math.abs(v[0]).toFixed(1)}%</b>（2012 到 2019 年 ${pct(v[2])}，2020 年以後 ${pct(v[3])}）${far && far[0] != null ? `；60 天${far[0] < 0 ? '少' : '多'} ${Math.abs(far[0]).toFixed(1)}%` : ''}。${g !== 'flat' && g !== 'bad' && v[0] < .6 ? '不過一次買賣的成本大約就要 0.6%，差距這麼小，不適合常常進出。' : g === 'flat' && Math.abs(v[0]) >= 1 ? '不過每次的結果差很多，這個差距還不能當真。' : ''}</p>`; })}
     ${T ? html`<p>照你選的賣法，${f0(T[0])} 次平均每次 <b class=${tone(T[1])}>${pct(T[1])}</b>（扣掉費用），抱 ${T[4]} 個交易日。${ten(T[2] / 100)}會賺，100 次裡約有 5 次賠超過 ${Math.abs(T[3]).toFixed(0)}%。換算成抱一樣久，每 20 天 ${pct(T[5])}，隨便一天買是 ${pct(T[6])}。</p>` : ''}
     ${whole && w ? html`<p><b>現在大盤在年線${w.over ? '上' : '下'}面。</b>過去只看這種時候，發生 ${f0(w.n)} 次，20 天${w.v[0] < 0 ? '少' : '多'} <b class=${tone(w.v[0])}>${Math.abs(w.v[0]).toFixed(1)}%</b>${w.far && w.far[0] != null ? `，60 天${w.far[0] < 0 ? '少' : '多'} ${Math.abs(w.far[0]).toFixed(1)}%` : ''}：${G[w.g]}。</p>` : ''}
     ${all && hold ? html`<p><b>整個帳戶都這樣做，一年平均 ${pct(all.year * 100)}，一直抱 0050 是 ${pct(hold.year * 100)}。</b>${all.year < hold.year ? '所以不適合當主要的做法。' : ''}<a href="#score">看成績單</a></p>` : ''}
-    ${!whole && list.length > 1 ? html`<p class="s">這幾個條件合在一起的，沒有事先算過，所以分開列。</p>` : ''}<p class="s">${a.etf ? '台股 ETF，不含槓桿、反向和債券。' : D.part ? '資料還在補，目前先算成交最熱的這些，其他和已經下市的還沒算進來，數字會再變。' : '每年只看年初成交最熱的 150 檔，包含後來下市的。'}單一檔的次數少，容易剛好好看或難看，這裡比較可靠。</p></div>`;
+    ${!whole && list.length > 1 ? html`<p class="s">這幾個條件合在一起的，沒有事先算過，所以分開列。</p>` : ''}<p class="s">${a.etf ? '台股 ETF，不含槓桿、反向和債券。' : D.part ? '資料還在補，目前先算成交最熱的這些，其他和已經下市的還沒算進來，數字會再變。' : '每年只看年初成交最熱的 150 檔，包含後來下市的。'}單一檔的次數少，容易剛好好看或難看，這裡比較可靠。</p>`;
+  const tile = (t, v, s) => html`<div><small>${t}</small><b class=${tone(v)}>${pct(v)}</b><small>${s}</small></div>`;
+  return html`<div class="proof"><h2>放到 ${D.n} 檔${a.etf ? ' ETF ' : '熱門股'}一起看${v0 ? `：${G[gradeOf(a, d, rule.buy)]}` : ''}</h2>
+    ${v0 ? html`<div class="tiles">${tile(`20 天比${a.etf || rule.buy.every(wide) ? '平常' : '其他熱門股'}`, v0[0], `${f0(whole.n)} 次`)}${w ? tile('只看現在這種大盤', w.v[0], `年線${w.over ? '上' : '下'}面，${f0(w.n)} 次`) : ''}${all && hold ? tile('整個帳戶一年', all.year * 100, `一直抱 0050 ${pct(hold.year * 100)}`) : ''}</div><details><summary>詳細數字和怎麼比的</summary>${rest}</details>` : rest}</div>`;
 }
 /** ETF 和大盤類的條件和平常比，個股的條件和同一天的別檔比 */
 const pick = (a, buy, r, h = 20) => a.etf || buy.every(wide) ? r['m' + h] : r['x' + h];
