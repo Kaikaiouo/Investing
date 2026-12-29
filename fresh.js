@@ -1,7 +1,7 @@
 // 每天的行情由 GitHub 整理，但它的排程常常晚好幾個小時。網站的收盤價比「應該有的日子」舊的時候，打開網頁就直接向來源補：
-// 上市股票和大盤問證交所（官方，允許網頁直接讀），兩個請求就是整個市場；上櫃和美股問 FinMind，只問持有、關注和劇本裡的。
+// 上市股票和大盤問證交所（官方，允許網頁直接讀），兩個請求就是整個市場，兩個各補各的（12/29 實測：14:21 兩個都有當天的，「每日市場成交資訊」那張還沒有）；上櫃和美股問 FinMind，只問持有、關注和劇本裡的。
 // 補的只有收盤價和漲跌。籌碼、營收和全市場掃描，還是等每天的整理。
-const TWSE = 'https://www.twse.com.tw/rwd/zh/afterTrading/', FIN = 'https://api.finmindtrade.com/api/v4/data', MOST = 15; // 波克夏 B 股我們叫 BRK.B，FinMind 叫 BRK-B
+const TWSE = 'https://www.twse.com.tw/rwd/zh/', FIN = 'https://api.finmindtrade.com/api/v4/data', MOST = 15; // 波克夏 B 股我們叫 BRK.B，FinMind 叫 BRK-B
 const iso = s => { const m = /^(\d{2,3})\/?(\d\d)\/?(\d\d)$/.exec(s); return m ? `${+m[1] + 1911}-${m[2]}-${m[3]}` : ''; }, num = s => { const v = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(v) ? v : null; };
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length, r2 = v => Math.round(v * 100) / 100;
 
@@ -38,8 +38,13 @@ export function extend(L, list) {
   return { ...o, d: o.d.slice(-250), c: o.c.slice(-250), m: o.m.slice(-250) };
 }
 
-const get = async (u, how) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r[how](); };
-const recent = (k, min) => { try { const t = +sessionStorage.getItem(k); if (Date.now() - t < min * 6e4) return true; sessionStorage.setItem(k, Date.now()); } catch (e) {} return false; };
+/** 讀外面的資料。min 分鐘內重新整理就用剛才那一份，不重複問；剛失敗過也先不再問 */
+const get = async (u, how, min) => {
+  const k = 'net:' + u, keep = b => { try { sessionStorage.setItem(k, JSON.stringify({ t: Date.now(), b })); } catch (e) {} }; let b;
+  try { const s = JSON.parse(sessionStorage.getItem(k)); if (s && Date.now() - s.t < min * 6e4) b = s.b; } catch (e) {}
+  if (b === undefined) { try { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); b = await r.text(); } catch (e) { keep(null); throw e; } keep(b); }
+  if (b === null) throw new Error('剛失敗過'); return how === 'json' ? JSON.parse(b) : b;
+};
 
 /**
  * 檢查要不要補，要就補好放進 mkt。codes 是持有、關注和劇本裡的代號。
@@ -47,19 +52,18 @@ const recent = (k, min) => { try { const t = +sessionStorage.getItem(k); if (Dat
  */
 export async function fresh(mkt, all, codes, now = Date.now()) {
   const got = { tw: '', ix: [], us: 0 }, due = want(now), dueUS = want(now, true), last = mkt.date;
-  if (last < due && !recent('fresh.tw', 5)) try {
-    const month = d => get(`${TWSE}FMTQIK?date=${d.replace(/-/g, '')}&response=json`, 'json').then(index);
-    got.ix = await month(due); if (!got.ix.length || got.ix[0][0].slice(0, 7) > last.slice(0, 7)) got.ix = [...await month(last), ...got.ix];
-    got.ix = got.ix.filter(r => r[0] > last);
-    if (got.ix.length) {
-      const all_ = parse(await get(`${TWSE}STOCK_DAY_ALL?response=json`, 'text')); // 名字是 json，給的是 CSV
-      if (all_.day > last) { for (const c in all_.rows) if (mkt.tw[c]) mkt.tw[c] = add(mkt.tw[c], all_.day, ...all_.rows[c], got.ix.length > 1); got.tw = mkt.date = all_.day; }
-    }
-  } catch (e) {}
+  if (last < due) {
+    const month = d => get(`${TWSE}TAIEX/MI_5MINS_HIST?date=${d.replace(/-/g, '')}&response=json`, 'json', 5).then(index);
+    try { got.ix = await month(due); if (!got.ix.length || got.ix[0][0].slice(0, 7) > last.slice(0, 7)) got.ix = [...await month(last), ...got.ix]; got.ix = got.ix.filter(r => r[0] > last); } catch (e) { got.ix = []; }
+    try {
+      const all_ = parse(await get(`${TWSE}afterTrading/STOCK_DAY_ALL?response=json`, 'text', 5)); // 名字是 json，給的是 CSV
+      if (all_.day > last) { const days = new Set([...got.ix.map(r => r[0]), all_.day]).size; for (const c in all_.rows) if (mkt.tw[c]) mkt.tw[c] = add(mkt.tw[c], all_.day, ...all_.rows[c], days > 1); got.tw = mkt.date = all_.day; }
+    } catch (e) {}
+  }
   const mine = [...new Set(codes)].filter(c => all[c]), otc = got.tw ? mine.filter(c => !all[c].us && mkt.tw[c] && mkt.tw[c].date < got.tw) : [], us = mine.filter(c => all[c].us && mkt.us[c] && mkt.us[c].date < dueUS);
-  const ask = (set, c, from) => get(`${FIN}?${new URLSearchParams({ dataset: set, data_id: c, start_date: from })}`, 'json').then(j => (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1));
+  const ask = (set, c, from) => get(`${FIN}?${new URLSearchParams({ dataset: set, data_id: c, start_date: from })}`, 'json', set === 'USStockPrice' ? 30 : 5).then(j => (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1));
   for (const c of otc.slice(0, MOST)) try { for (const r of await ask('TaiwanStockPrice', c, mkt.tw[c].date)) mkt.tw[c] = add(mkt.tw[c], r.date, r.close, r.spread); } catch (e) { break; }
-  if (us.length && !recent('fresh.us', 30)) for (const c of us.slice(0, MOST)) try { let old = null; for (const r of await ask('USStockPrice', c.replace('.', '-'), mkt.us[c].date)) { if (r.date > mkt.us[c].date) { mkt.us[c] = add(mkt.us[c], r.date, r.Close, old ? r.Close - old : null); got.us++; } old = r.Close; } } catch (e) { break; }
+  if (us.length) for (const c of us.slice(0, MOST)) try { let old = null; for (const r of await ask('USStockPrice', c.replace('.', '-'), mkt.us[c].date)) { if (r.date > mkt.us[c].date) { mkt.us[c] = add(mkt.us[c], r.date, r.Close, old ? r.Close - old : null); got.us++; } old = r.Close; } } catch (e) { break; }
   return got.tw || got.us || got.ix.length ? got : null;
 }
 
@@ -71,10 +75,10 @@ export function quoteOf(rows) {
 }
 /** 打開一檔股票，它沒有價格或還是舊的時候，單獨補這一檔。上櫃接上新的幾天；美股整段重新拿，順便有走勢圖。補到了回傳 true */
 export async function one(mkt, code, us) {
-  const set = us ? mkt.us : mkt.tw, q = set[code]; if (!us && !q || recent('fresh.' + code, 5)) return false;
+  const set = us ? mkt.us : mkt.tw, q = set[code]; if (!us && !q) return false;
   const from = us ? new Date(Date.now() - 110 * 864e5).toISOString().slice(0, 10) : q.date;
   try {
-    const j = await get(`${FIN}?${new URLSearchParams({ dataset: us ? 'USStockPrice' : 'TaiwanStockPrice', data_id: us ? code.replace('.', '-') : code, start_date: from })}`, 'json'), rows = (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1);
+    const j = await get(`${FIN}?${new URLSearchParams({ dataset: us ? 'USStockPrice' : 'TaiwanStockPrice', data_id: us ? code.replace('.', '-') : code, start_date: from })}`, 'json', 5), rows = (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1);
     if (us) { const n = quoteOf(rows.map(r => [r.date, r.Close])); if (n && (!q || n.date >= q.date)) set[code] = { ...q, ...n }; } else for (const r of rows) set[code] = add(set[code], r.date, r.close, r.spread);
   } catch (e) { return false; }
   return set[code] !== q;

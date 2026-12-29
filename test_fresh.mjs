@@ -26,16 +26,20 @@ test('大盤走勢接上新的日子：年線重算，換邊就從第一天數',
   assert.equal(n.d.length, 250); assert.equal(n.d.at(-1), 20261229); assert.equal(n.m.at(-2), Math.round((239 * 100 + 90) / 240 * 10) / 10); assert.equal(n.stay, 1); assert.equal(extend(L, [['2026-12-28', 90]]).stay, 8); assert.equal(extend(n, [['2026-12-28', 5]]).c.at(-1), 200);
 });
 test('網站比較舊才去問；上市一次補齊，上櫃只補自己的', async () => {
-  const asked = [], real = globalThis.fetch, reply = (u) => { asked.push(u); const j = o => ({ ok: true, json: async () => o, text: async () => o });
-    if (u.includes('FMTQIK')) return j({ data: [['115/12/28', '1', '1', '1', '37,870.34', '0'], ['115/12/29', '1', '1', '1', '38,000.00', '0']] }); if (u.includes('STOCK_DAY_ALL')) return j(CSV); return j({ data: [{ date: '2026-12-28', close: 50, spread: 0 }, { date: '2026-12-29', close: 55, spread: 5 }] }); };
+  let late = false; const asked = [], real = globalThis.fetch, reply = (u) => { asked.push(u); const j = o => ({ ok: true, text: async () => typeof o === 'string' ? o : JSON.stringify(o) });
+    if (u.includes('MI_5MINS_HIST')) return late ? j({ data: [['115/12/28', '1', '1', '1', '37,870.34']] }) : j({ data: [['115/12/28', '1', '1', '1', '37,870.34'], ['115/12/29', '1', '1', '1', '38,000.00']] }); if (u.includes('STOCK_DAY_ALL')) return j(CSV); return j({ data: [{ date: '2026-12-28', close: 50, spread: 0 }, { date: '2026-12-29', close: 55, spread: 5 }] }); };
   globalThis.fetch = async u => reply(String(u)); const mk = () => ({ date: '2026-12-28', tw: { '0050': { ...q, close: 88.85 }, 6488: { ...q, close: 50 }, 5274: { ...q } }, us: {} }), all = { '0050': {}, 6488: {}, 5274: {} };
   let m = mk(); assert.equal(await fresh(m, all, ['6488'], at('2026-12-29T10:00:00')), null); assert.equal(asked.length, 0); // 還沒收盤，不用問
   const r = await fresh(m, all, ['6488', '0050'], at('2026-12-29T15:00:00')); assert.equal(r.tw, '2026-12-29'); assert.deepEqual(r.ix, [['2026-12-29', 38000]]); assert.equal(m.date, '2026-12-29'); assert.equal(m.tw['0050'].close, 90); assert.equal(m.tw[6488].close, 55); assert.equal(m.tw[6488].d1, 10); assert.equal(m.tw[5274].date, '2026-12-28'); assert.equal(asked.length, 3);
+  late = true; m = mk(); const s = await fresh(m, all, [], at('2026-12-29T14:21:00')); assert.deepEqual([s.tw, s.ix, m.tw['0050'].close], ['2026-12-29', [], 90]); // 大盤那張表還沒有今天的，個股照樣要補
+  globalThis.fetch = async u => { if (String(u).includes('STOCK_DAY_ALL')) throw new Error('斷線'); return reply(String(u)); }; late = false; m = mk(); const v = await fresh(m, all, [], at('2026-12-29T14:21:00')); assert.deepEqual([v.tw, v.ix, m.date], ['', [['2026-12-29', 38000]], '2026-12-28']); // 反過來也是
+  const box = {}; globalThis.sessionStorage = { getItem: k => box[k] ?? null, setItem: (k, w) => { box[k] = w; } }; globalThis.fetch = async u => reply(String(u)); asked.length = 0;
+  for (const _ of [1, 2]) { m = mk(); const w = await fresh(m, all, ['6488'], at('2026-12-29T15:00:00')); assert.deepEqual([w.tw, m.tw[6488].close], ['2026-12-29', 55]); } assert.equal(asked.length, 3); delete globalThis.sessionStorage; // 五分鐘內重新整理：一樣有今天的，但不再問一次
   globalThis.fetch = async () => { throw new Error('斷線'); }; m = mk(); assert.equal(await fresh(m, all, ['6488'], at('2026-12-29T15:00:00')), null); assert.equal(m.date, '2026-12-28'); globalThis.fetch = real; // 補不到就維持原樣
 });
 test('打開一檔沒有價格的美股：現查，順便有走勢', async () => {
   const day = i => new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10), rows = Array.from({ length: 80 }, (_, i) => ({ date: day(i), Close: 100 + i })), real = globalThis.fetch;
   const q1 = quoteOf(rows.map(r => [r.date, r.Close])); assert.equal(q1.close, 179); assert.equal(q1.h.length, 60); assert.equal(q1.h0, day(20)); assert.equal(q1.ma20, 169.5); assert.equal(q1.d1, .6); assert.equal(quoteOf([['2026-01-01', 5]]), null);
-  globalThis.fetch = async () => ({ ok: true, json: async () => ({ data: rows }) }); const m = { us: {}, tw: {} }; assert.equal(await one(m, 'ZZZ', true), true); assert.equal(m.us.ZZZ.close, 179); assert.equal(await one(m, '9999'), false);
-  globalThis.fetch = async () => ({ ok: true, json: async () => ({ data: [] }) }); assert.equal(await one(m, 'NONE', true), false); assert.equal(m.us.NONE, undefined); globalThis.fetch = real;
+  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ data: rows }) }); const m = { us: {}, tw: {} }; assert.equal(await one(m, 'ZZZ', true), true); assert.equal(m.us.ZZZ.close, 179); assert.equal(await one(m, '9999'), false);
+  globalThis.fetch = async () => ({ ok: true, text: async () => '{"data":[]}' }); assert.equal(await one(m, 'NONE', true), false); assert.equal(m.us.NONE, undefined); globalThis.fetch = real;
 });
