@@ -3,7 +3,8 @@ import * as core from './core.js';
 import * as fut from './fut.js';
 import { Test, Fits, Hits, useProof } from './test.js';
 import { Score } from './acct.js';
-import { fresh, one, want } from './fresh.js';
+import { fresh, one, want, add } from './fresh.js';
+import * as live from './live.js';
 import { Market, News } from './market.js';
 import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json, Term, Gloss, useData } from './ui.js';
 
@@ -39,6 +40,20 @@ const TIP_ETF = {
 const PLAIN = '先看月營收和近四季獲利有沒有成長、營業現金流是不是正的，再看現在的股價離月線多遠。';
 
 let evs = {}, bench = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
+// 開著的網頁每五分鐘看一次有沒有剛整理好的新資料。沒在操作、也沒填過東西就自己換上，不然先問
+let idleAt = Date.now(), typed = false, verAt = Date.now();
+for (const e of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(e, () => { idleAt = Date.now(); }, { passive: true });
+addEventListener('input', () => { typed = true; });
+const reload = () => { try { sessionStorage.setItem('invest.y', JSON.stringify([location.hash, scrollY, Date.now()])); } catch (e) {} location.reload(); };
+async function newer() {
+  if (Date.now() - verAt < 3e5) return false; verAt = Date.now();
+  try {
+    const r = await fetch(DATA_URL.replace('latest', 'ver'), { cache: 'no-cache' }), { t } = await r.json(); if (!(Date.parse(t) > Date.parse(mkt.updated))) return false;
+    const was = JSON.parse(sessionStorage.getItem('invest.ver') || 'null'), n = was && was.t === t ? was.n : 0; if (n > 1) return false; // 檔案還沒同步好，重新整理也沒用
+    if (typed || Date.now() - idleAt < 45e3) return true;
+    sessionStorage.setItem('invest.ver', JSON.stringify({ t, n: n + 1 })); reload();
+  } catch (e) {} return false;
+}
 /** 台股和美股的行情各到哪一天。美股用最多檔的那一天，不然現查一檔比較新的，其他的就全變成舊的 */
 const latestOf = () => { const n = {}; for (const q of Object.values(mkt.us)) n[q.date] = (n[q.date] || 0) + 1; return { tw: mkt.date, us: Object.keys(n).sort((p, q) => n[q] - n[p])[0] || '' }; };
 // 美股的走勢佔很大，用到的時候才讀。兩個檔案不是同一次整理的就不接，之後會單獨現查
@@ -60,7 +75,7 @@ const TABS = [
   ['today', '今日', [['today', '大盤'], ['news', '消息'], ['map', '個股分布']], 'M4 20V11M9 20V6M14 20v-6M19 20V9'],
   ['cat', '選股', [['cat', ''], ['stock', '']], 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L20.5 20.5'],
   ['test', '試算', [['test', '回測'], ['score', '成績單'], ['calc', '股票'], ['fut', '期貨']], 'M6 3.5h12v17H6zM9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
-  ['hold', '我的', [['hold', '股票'], ['myfut', '期貨'], ['log', '紀錄與備份']], 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6']
+  ['hold', '我的', [['hold', '股票'], ['myfut', '期貨'], ['log', '紀錄與備份'], ['live', '']], 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6']
 ];
 const VIEWS = TABS.flatMap(t => t[2].map(v => v[0]));
 const route = () => { const [v, code] = decodeURIComponent(location.hash.slice(1)).split('/'); return { v: VIEWS.includes(v) ? v : 'today', code: v !== 'fut' && all[code] ? code : null, k: v === 'fut' && spec[code] ? code : null }; };
@@ -92,28 +107,40 @@ function App() {
   const kept = st.logs.length + st.futs.length + st.plays.length > 0;
   useEffect(() => { if (kept && navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); }, [kept]);
   // 網站的行情比較舊的時候，直接向交易所補今天的收盤
-  const [now, setNow] = useState(null), [, setTick] = useState(0);
-  useEffect(() => { const own = [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]; (own.some(c => all[c] && all[c].us) ? usHist() : Promise.resolve()).then(() => fresh(mkt, all, own)).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
+  const [now, setNow] = useState(null), [, setTick] = useState(0), busy = useRef(false), seen = useRef(null);
+  const mineCodes = [...new Set([...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)])].filter(c => all[c]);
+  const more = useRef(null); more.current = () => { if (busy.current) return; busy.current = true; (mineCodes.some(c => all[c].us) ? usHist() : Promise.resolve()).then(() => fresh(mkt, all, mineCodes, Date.now(), seen.current, off)).then(r => { if (r) { newest = latestOf(); seen.current = r; setNow(r); } }, () => {}).then(() => { busy.current = false; }); };
+  // 網頁開著的時候每分鐘看一次，切回這個分頁時也看。問過的幾分鐘內不會重複問
+  const [ready, setReady] = useState(false), [ph, setPh] = useState(() => live.phase(Date.now(), off));
+  useEffect(() => { const run = () => { if (document.visibilityState === 'hidden') return; setPh(live.phase(Date.now(), off)); more.current(); newer().then(v => v && setReady(true)); }; more.current(); const t = setInterval(run, 6e4); document.addEventListener('visibilitychange', run); return () => { clearInterval(t); document.removeEventListener('visibilitychange', run); }; }, []);
+  // 盤中即時價：有金鑰才問，只問看得到的。官方收盤價到了就不再用
+  const [key, setKey] = useState(live.loadKey), [lv, setLv] = useState(null), ask = useRef(null), poll = useRef(null);
+  const liveOf = c => { const v = lv && lv.q[c], q = quote(c); return v && all[c] && !all[c].us && (!q || v.day > q.date) ? v : null; };
   useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date), logs: o.logs.map(stamp) })); }, [now]);
 
   const fx = st.fx || (mkt.fx ? mkt.fx.usd : 32);
-  const price = c => quote(c) ? quote(c).close : st.px[c] || 0;
+  // px 是現在的成交價；price 用來算持股值多少，除權息當天會換回還沒除的價格，才能和還沒換算的成本一起算；shut 只看收盤
+  const shut = c => quote(c) ? quote(c).close : st.px[c] || 0, px = c => (liveOf(c) || { p: shut(c) }).p, price = c => { const v = liveOf(c); return v ? v.p * v.k : shut(c); };
   const rate = c => all[c] && all[c].us ? fx : 1;
   const line = st.line || RULES.line, mrate = st.mrate == null ? RULES.rate : st.mrate;
   // 開始使用前就有的股票不知道是哪天買的，所以記下現在的 0050，從這一天開始比
-  const stamp = l => { const q = mkt.tw['0050'], a = core.adjust(l, evs[l.code], newest.tw), p = price(l.code); return q && p ? core.mark(l, q.date, q.close, core.worth(a, a.n * p * rate(l.code), mrate, today()) + (a.div || 0)) : l; };
+  const stamp = l => { const q = mkt.tw['0050'], a = core.adjust(l, evs[l.code], newest.tw), p = shut(l.code); return q && p ? core.mark(l, q.date, q.close, core.worth(a, a.n * p * rate(l.code), mrate, today()) + (a.div || 0)) : l; };
   const logs = st.logs.map(l => core.adjust(l, evs[l.code], newest.tw)), sum = core.summary({ ...st, logs }, price, rate, c => core.groupOf(all[c]), mrate, today());
   const acct = core.account(sum.open, sum.val, line);
-  const vs = core.versus(logs, evs['0050'], close50, l => price(l.code) ? core.realized(l, l.n, price(l.code), rate(l.code), all[l.code], mrate, today()) : null, (mkt.tw['0050'] || {}).date);
+  const vs = core.versus(logs, evs['0050'], close50, l => shut(l.code) ? core.realized(l, l.n, shut(l.code), rate(l.code), all[l.code], mrate, today()) : null, (mkt.tw['0050'] || {}).date);
   const code = r.code || last.current;
-  const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, rate, sum, vs, stamp, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
-  x.mine = html`<${Mine} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
+  const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, px, liveOf, lv, ph, key, setKey, rate, sum, vs, stamp, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
+  const own1 = code && (r.v === 'stock' || r.v === 'calc') && !all[code].us ? [code] : [], ixDay = now && now.ix.length ? now.ix.at(-1)[0] : mkt.base || mkt.date;
+  ask.current = () => { const d = live.clock(Date.now()).day; return [...new Set([...own1, ...mineCodes.filter(c => !all[c].us)])].filter(c => !quote(c) || quote(c).date < d).concat(ixDay < d ? [live.IX] : []).sort((a, b) => (b === live.IX) - (a === live.IX)); };
+  useEffect(() => { if (!key) { setLv(null); return; } const p = poll.current = live.start({ key, off, codes: () => ask.current(), say: setLv }); return () => { p.stop(); poll.current = null; }; }, [key]);
+  useEffect(() => { if (poll.current && own1.length) poll.current.kick(code); }, [r.v, code]);
+  x.mine = html`<${Mine} x=${x} />`; x.pulse = html`<${Pulse} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
   const tab = TABS.find(t => t[2].some(v => v[0] === r.v)), fc = futAcct(st);
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
   const [us, setUs] = useState(false), one1 = r.v === 'stock' || r.v === 'calc', needUs = one1 ? !!(all[code] && all[code].us) : r.v === 'cat' || r.v === 'map';
   useEffect(() => { if (needUs && !us) usHist().then(() => setUs(true)); }, [needUs]); x.us = us;
   x.macro = useData('macro'); // 下面每一頁是普通函式，裡面不能用 use 開頭的，不然換頁時順序會亂掉、整頁壞掉
-  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log }[r.v](x);
+  const [title, sub, body] = { today: Market, news: News, map: Today, cat: Cat, stock: Stock, test: Test, score: Score, calc: Calc, fut: Fut, hold: Hold, myfut: MyFut, log: Log, live: Live }[r.v](x);
   useEffect(() => { document.title = `${title} ${NAME}`; }, [title]);
   // 打開個股或試算時，這一檔沒有價格或還是舊的，就單獨現查
   useEffect(() => { const a = all[code], q = quote(code); if (one1 && a && (a.us ? us && (!q || !q.h || q.date < want(Date.now(), true)) : now && now.tw && stale(a))) x.more(code); }, [r.v, code, now, us]);
@@ -121,25 +148,27 @@ function App() {
   return html`<div class="app">
     <div class="rail"><a class="name" href="#today">${NAME}</a>
       <nav aria-label="主選單">${TABS.map(([v, t, subs, icon]) => html`<a href=${'#' + v} aria-current=${t === tab[1] ? 'page' : null}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${icon} /></svg><span>${t}</span>${v === 'hold' && todo > 0 && html`<i class="dot"><span class="sr">有 ${todo} 件事要處理</span></i>`}</a>`)}</nav>
-      <div class="state">台股收盤 <b>${md(newest.tw)}</b><br />美股收盤 <b>${md(newest.us)}</b><br />美元 <b>${fx}</b></div></div>
+      <div class="state">${lv && lv.s === 'on' && lv.at && Object.keys(lv.q).some(c => c === live.IX || liveOf(c)) ? html`台股即時 <b>${live.hm(lv.at)}</b>` : html`台股收盤 <b>${md(newest.tw)}</b>`}<br />美股收盤 <b>${md(newest.us)}</b><br />美元 <b>${fx}</b></div></div>
     <div class="col">
       <div class="top"><${Find} view=${r.v} /><button type="button" class="mode" onClick=${flip}>${dark ? '淺色' : '深色'}</button></div>
       <main key=${r.v}>
+        ${ready && html`<p class="hint line"><span>有剛整理好的新資料。</span><button type="button" class="btn sm" onClick=${reload}>換上新的</button></p>`}
         ${age > 5 && html`<p class="warn">行情停在 ${md(mkt.date)}，已經超過五天沒有更新。遇到長假是正常的，不然請到 GitHub 的 Actions 看哪裡出錯。</p>`}
         ${!saveOk && html`<p class="warn">這個瀏覽器目前沒辦法儲存或讀取紀錄。重要的紀錄請先另外記下來。</p>`}
-        ${tab[2].some(v => v[1]) && html`<div class="sub">${tab[2].map(([v, t]) => html`<a href=${'#' + v} aria-current=${r.v === v ? 'page' : null}>${t}</a>`)}</div>`}
+        ${tab[2].some(v => v[1]) && html`<div class="sub">${tab[2].filter(v => v[1]).map(([v, t]) => html`<a href=${'#' + v} aria-current=${r.v === v ? 'page' : null}>${t}</a>`)}</div>`}
         ${r.v === 'stock' && html`<button type="button" class="back" onClick=${() => steps.current > 0 ? history.back() : go('cat')}>返回</button>`}
         ${sub && html`<div class="head"><h1>${title}</h1><p>${sub}</p></div>`}
         ${body}
       </main>
-      <footer>${now && now.tw ? html`<p>這個網站的每日整理還沒跑完，所以收盤價是剛剛直接向證交所拿的，到 ${md(now.tw)}。上櫃股票只更新你持有、關注和劇本裡的。籌碼、營收和全市場掃描要等晚上。</p>` : ''}${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股每天整理的有 ${Object.keys(mkt.us).length} 檔，其他的點進去會現查。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
+      <footer>${now && now.tw ? html`<p>這個網站的每日整理還沒跑完，所以收盤價是剛剛直接向證交所拿的，到 ${md(now.tw)}。上櫃股票只更新你持有、關注和劇本裡的。籌碼、營收和全市場掃描要等晚上。</p>` : ''}${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股每天整理的有 ${Object.keys(mkt.us).length} 檔，其他的點進去會現查。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} x=${x} /></footer>
     </div><${Gloss} /></div>`;
 }
 
 /** 每項資料的來源和日期，讓人可以自己去對 */
-function Sources() {
+function Sources({ x }) {
   const us = Object.values(mkt.us).reduce((o, v) => (o[v.date] = (o[v.date] || 0) + 1, o), {}), rv = Object.values(mkt.tw).reduce((m, v) => v.rv && v.rv[0] > m ? v.rv[0] : m, '');
   const rows = [['台股收盤、漲跌', '證交所、櫃買中心', md(mkt.date), '官方。漲跌幅每天和官方公布的價差核對，不同就用官方的'],
+    ['盤中即時股價', '富果', x.lv && x.lv.at ? live.hm(x.lv.at) : x.key ? '開盤後' : '沒有開啟', '證交所和櫃買中心授權。用你自己申請的金鑰，只給你自己看'],
     ['除權息、減資、分割', '證交所、櫃買中心公布的參考價和預告', md(mkt.date), '官方。持股的股數和成本會跟著換算。美股分割不會自動換算，要自己改'],
     ['外資、投信、融資', '證交所、櫃買中心', '每天晚上', '官方。成本是用這些推估的，不是官方數字'],
     ['大戶持股', '集保結算所', '每週一次', '官方。成本是推估的'],
@@ -291,13 +320,48 @@ function Rulers({ x, pool, f, label, jaw, m }) {
     <p class="s" style="margin-top:14px">${f === 'jail' ? '這裡是處置中，以及再被列一次注意就可能處置的股票。' : f === 'thin' ? '這裡是離月線超過兩成，或 20 天漲超過三成，但最近一個月營收比去年同月少的股票。單月營收常有起伏，請到個股頁看今年累計。' : '顏色最重的長條，是已經超過游標的股票。離月線越遠，回檔時跌得可能越深。'}</p></section>`;
 }
 
+/** 價格是幾點幾分的。沒有金鑰的話，盤中才提醒可以開；always 是持股頁，平常也留一個入口 */
+function Pulse({ x, always }) {
+  const { key, ph } = x, lv = x.lv || { q: {}, s: 'wait' }, say = (t, go) => html`<p class="pulse">${t}${go && html`<a href="#live">${go}</a>`}</p>`;
+  if (!key) return ph === 'open' ? say(`現在是盤中，這裡還是 ${md(newest.tw)} 的收盤。`, '開啟即時股價') : always ? say('', '開啟盤中即時股價') : null;
+  const some = Object.values(lv.q).length > 0;
+  if (lv.s === 'bad') return say('富果不接受你的金鑰，所以沒有即時價。', '重新設定');
+  if (ph === 'open' && lv.s === 'slow') return say(`這把金鑰一分鐘內問太多次，一分鐘後再試。${some ? `先顯示 ${live.hm(lv.at)} 的價格。` : ''}`);
+  if (ph === 'open' && lv.s === 'down') return say(`連不上富果，會自己再試。${some ? `先顯示 ${live.hm(lv.at)} 的價格。` : ''}`);
+  if (ph === 'open' && lv.at) return html`<p class="pulse"><i></i>即時，${live.hm(lv.at)} 更新，每 ${lv.gap} 秒一次</p>`;
+  if (ph === 'done' && some && Object.keys(lv.q).some(c => c !== live.IX && x.liveOf(c))) return say('今天收盤了。官方的收盤價大約兩點多會補上。');
+  return always && (ph === 'pre' || ph === 'shut') ? say('開盤後會自動更新，不用重新整理。') : null;
+}
+
+/** 即時股價的設定。金鑰由使用者自己申請、自己貼上，只存在這個瀏覽器 */
+function Live(x) { return ['盤中即時股價', '開盤時間自動更新，不用重新整理。', html`<${LiveBody} x=${x} />`]; }
+function LiveBody({ x }) {
+  const [v, setV] = useState(''), [msg, setMsg] = useState(''), [wait, setWait] = useState(false), n = Object.keys(x.lv ? x.lv.q : {}).filter(c => c !== live.IX).length;
+  const on = async () => {
+    const k = v.trim(); if (!k) return setMsg('先貼上金鑰。'); setWait(true); setMsg('正在試這把金鑰…');
+    try { const q = await live.quote(k, '2330'); setV(''); setMsg(`可以用了。${q ? `台積電 ${md(q.day)} ${live.hm(q.t)} 的價格是 ${fp(q.p)} 元。` : ''}${live.saveKey(k) ? '' : '但這個瀏覽器不讓網站存資料，關掉以後要重新貼。'}`); x.setKey(k); }
+    catch (e) { setMsg(live.why(e)); } setWait(false);
+  };
+  const out = () => { live.saveKey(''); x.setKey(''); setMsg('已經移除。股價回到每天收盤更新。'); };
+  return html`<div class="cols"><section class="half">
+    ${x.key ? html`<h2>已經開啟</h2><p>${x.ph === 'open' ? (x.lv && x.lv.at ? `正在更新 ${n} 檔，每 ${x.lv.gap} 秒一次。` : '正在連線。') : '現在不是開盤時間，開盤後會自動開始。'}</p>${x.ph === 'open' && x.lv && ['bad', 'slow', 'down'].includes(x.lv.s) && x.pulse}<p style="margin-top:16px"><button type="button" class="btn alt" onClick=${out}>移除金鑰</button></p>`
+    : html`<h2>第一次要做的事</h2><ol class="steps"><li>到<a href="https://developer.fugle.tw/account/keys" target="_blank" rel="noopener">富果的金鑰申請頁</a>，註冊並登入。免費方案就夠用。</li><li>新增一把「行情」的金鑰，複製起來。不要用下單交易的金鑰。</li><li>貼到下面。</li></ol>
+      <label class="f" style="margin-top:18px"><span>富果的行情金鑰</span><input id="lkey" type="password" autocomplete="off" spellcheck="false" value=${v} onInput=${e => { setV(e.target.value); setMsg(''); }} onKeyDown=${e => e.key === 'Enter' && on()} /></label>
+      <p style="margin-top:14px"><button type="button" class="btn" disabled=${wait} onClick=${on}>開始使用</button></p>`}
+    <p class="msg" role="status" style="margin-top:12px">${msg}</p></section>
+  <section class="half wash"><h2>會即時更新的</h2><p>大盤、你持有和關注的台股、劇本裡的，還有你正在看的那一檔。最多 ${live.MOST} 檔。你的賺賠、離賣出價多遠、信用帳戶的維持率也會跟著算。</p>
+    <h2 style="margin-top:22px">不會的</h2><p>美股、期貨、籌碼和全市場的分布圖。劇本和訊號也照舊看收盤價，盤中碰到不算。</p>
+    <h2 style="margin-top:22px">金鑰放在哪裡</h2><p>只存在這個瀏覽器，只傳給富果，不會放進備份檔。換一支手機要再貼一次。富果規定一個人一個帳號，資料也不能轉給別人，所以朋友要用，請他申請自己的。</p></section></div>`;
+}
+
 /** 今日頁右邊：持股的提醒，和還能再買多少 */
 function Mine({ x }) {
   const ch = useChip(x.sum.open.length ? 'chips.json' : null);
   const top = x.sum.top;
-  return html`<div><h2>跟你持股有關的事</h2><div class="edge">
+  return html`<div><h2>你的股票</h2><div class="edge">
     ${x.acct && x.acct.called && html`<a class="row" href="#hold"><b class="oc">整戶維持率 ${p0(x.acct.ratio)}，低於追繳線 ${p0(x.line)}</b><br />請馬上和券商確認要補多少。</a>`}
-    ${x.sum.open.map(l => { const p = x.price(l.code) || l.cost, q = quote(l.code), a = all[l.code], hit = hitStop(l, p), out = l.kind === 's' ? '回補價' : '賣出價'; return html`<button type="button" class="row" onClick=${() => go('stock', l.code)}><b>${a ? a.name : l.code}</b>${l.kind ? html` <small>${core.KIND[l.kind]}</small>` : ''} ${q && q.d1 != null && html`<${Pill} v=${q.d1} />`}<br />${hit ? html`<span class="oc">已經${l.kind === 's' ? '漲' : '跌'}到你設的${out} ${money(a, l.stop)}。</span>` : `離你設的${out}還有 ${p1(Math.abs(1 - l.stop / p))}。`}${warnOf(l, q)}${(e => e ? html`<b>${e.t}，${e.s}${e.cash && !l.kind ? `，${f0(l.n)} 股約領 ${f0(l.n * e.cash)} 元` : ''}。</b>` : '')(exOf(q, 14))}${ch && ['f', 't'].map(k => { const c = chipOf(ch.tw[l.code], k); return c && Math.abs(c.run) >= 3 ? `${WHO[k]}${runOf(c)}。` : ''; })}</button>`; })}
+    ${x.sum.open.map(l => { const p = x.price(l.code) || l.cost, q = quote(l.code), v = x.liveOf(l.code) || q, a = all[l.code], hit = hitStop(l, p), out = l.kind === 's' ? '回補價' : '賣出價'; return html`<button type="button" class="row" onClick=${() => go('stock', l.code)}><b>${a ? a.name : l.code}</b>${l.kind ? html` <small>${core.KIND[l.kind]}</small>` : ''} ${v && v.d1 != null && html`<${Pill} v=${v.d1} />`}<br />${hit ? html`<span class="oc">已經${l.kind === 's' ? '漲' : '跌'}到你設的${out} ${money(a, l.stop)}。</span>` : `離你設的${out}還有 ${p1(Math.abs(1 - l.stop / p))}。`}${warnOf(l, q)}${(e => e ? html`<b>${e.t}，${e.s}${e.cash && !l.kind ? `，${f0(l.n)} 股約領 ${f0(l.n * e.cash)} 元` : ''}。</b>` : '')(exOf(q, 14))}${ch && ['f', 't'].map(k => { const c = chipOf(ch.tw[l.code], k); return c && Math.abs(c.run) >= 3 ? `${WHO[k]}${runOf(c)}。` : ''; })}</button>`; })}
+    ${x.st.stars.filter(c => all[c] && !x.held(c) && (x.liveOf(c) || quote(c))).slice(0, 12).map(c => { const v = x.liveOf(c) || quote(c); return html`<button type="button" class="row" onClick=${() => go('stock', c)}><b>${all[c].name}</b> <small>關注</small> <${Pill} v=${v.d1} /><br />${x.liveOf(c) && !v.end ? '現在' : `${md(v.day || v.date)} 收盤`} ${money(all[c], x.px(c))}</button>`; })}
     <${FutNote} x=${x} />
     ${!x.sum.open.length && html`<p style="padding:14px 0">還沒有持股。先到「試算」看可以買幾股，或在「我的」加入你已經有的。</p>`}</div>
     <div class="wash" style="margin-top:26px;padding:20px 22px"><div>${top ? top[0] + '還能再買' : '單一題材最多買'}</div><div style="font-size:36px;line-height:1.3"><b>${f0(Math.max(0, Math.min(top ? x.sum.room(top[0]) : x.sum.cap, x.sum.cash)))}</b> 元</div><div class="s">${top ? `目前佔總資產 ${p1(top[1] / x.sum.total)}，` : ''}你設的上限是 ${x.st.limit}%${x.sum.cash < (top ? x.sum.room(top[0]) : x.sum.cap) ? `，但現金只剩 ${f0(Math.max(0, x.sum.cash))} 元` : ''}</div></div>
@@ -392,11 +456,12 @@ function StockBody({ x }) {
   const line = chip && chipAll && n < 4 && (!q || q.date >= chipAll.date) ? { h: H, h0: own ? q.h0 : chip.d0, date: q ? q.date : chipAll.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : fit(chip[k + 'c'])])) } : q && q.h ? q : null;
   // 剛補收盤價的，漲跌幅用走勢自己算；連走勢都不夠長，才是新上市
   const back = k => line && line.h.length > k && line.h.at(-1 - k) ? Math.round((line.h.at(-1) / line.h.at(-1 - k) - 1) * 1000) / 10 : null; if (q && !a.us && n) q = { ...q, d5: q.d5 ?? back(5), d20: q.d20 ?? back(20) };
-  const pe = q && q.pe, d = dev(a), ex = exOf(q);
-  const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], [html`<${Term} w="月線" t="離月線" />`, d == null ? null : d * 100, 2], ...(pe ? [[html`<${Term} w="本益比" />`, pe[0] ? fp(pe[0]) : '虧損或沒有'], [html`<${Term} w="股價淨值比" />`, pe[2] ? fp(pe[2]) : '沒有'], [html`<${Term} w="殖利率" t=${pe[3] ? '殖利率（含配股）' : '殖利率'} />`, pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
+  const ex = exOf(q), v = x.liveOf(a.code), nowQ = v && q ? add(q, v.day, v.p, v.p - v.ref, Math.abs(v.was / q.close - 1) > .001) : q; // 盤中先當成今天就收在這裡，五日、二十日、月線才會和股價對得上
+  const pe = nowQ && nowQ.pe, d = nowQ && nowQ.ma20 ? nowQ.close / nowQ.ma20 - 1 : null;
+  const facts = q ? [['5 日', nowQ.d5, 1], ['20 日', nowQ.d20, 1], [html`<${Term} w="月線" t="離月線" />`, d == null ? null : d * 100, 2], ...(pe ? [[html`<${Term} w="本益比" />`, pe[0] ? fp(pe[0]) : '虧損或沒有'], [html`<${Term} w="股價淨值比" />`, pe[2] ? fp(pe[2]) : '沒有'], [html`<${Term} w="殖利率" t=${pe[3] ? '殖利率（含配股）' : '殖利率'} />`, pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
   return html`
-    <div class=${'quote ' + (q && q.d1 > 0 ? 'u' : q && q.d1 < 0 ? 'd' : '')}><div>
-      ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${ex ? html`<br /><b>${ex.t}，${ex.s}。</b>當天股價會先扣掉，不是下跌。` : ''}${stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
+    <div class=${'quote ' + (nowQ && nowQ.d1 > 0 ? 'u' : nowQ && nowQ.d1 < 0 ? 'd' : '')}><div>
+      ${q ? html`<div class="price">${money(a, x.px(a.code))}<${Pill} v=${v ? v.d1 : q.d1} /></div><div class="s" style="margin-top:10px">${v ? `${v.end ? '今天收盤' : '盤中 ' + live.hm(v.t)}，最高 ${fp(v.hi)}，最低 ${fp(v.lo)}。${md(q.date)} 收 ${fp(q.close)}` : `${md(q.date)} 收盤`}${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${ex ? html`<br /><b>${ex.t}，${ex.s}。</b>當天股價會先扣掉，不是下跌。` : ''}${!v && x.ph === 'open' && !a.us ? x.pulse : ''}${!v && stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
       ${q && html`<div class="stats">${facts.map(([k, v, t]) => html`<div><span class="s">${k}</span><b class=${t === 2 ? 'ref' : t ? tone(v) : ''}>${v == null ? !a.us && !deep ? '讀取中' : '累積中' : t ? pct(v) : v}</b></div>`)}</div>`}
     </div>
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>
@@ -514,7 +579,7 @@ function Calc(x) { return ['先決定賠多少，再決定買多少', '幾個限
 const Kinds = ({ on, pick }) => html`<div class="chips seg3" role="group" aria-label="怎麼買">${[['', '現股'], ['m', '融資'], ['s', '融券']].map(([k, t]) => html`<button type="button" aria-pressed=${String(on === k)} onClick=${() => pick(k)}>${t}</button>`)}</div>`;
 const RuleNote = () => html`<small>規定查證到 ${md(RULES.checked)}：融資最高 ${p0(RULES.margin)}，融券保證金最少 ${p0(RULES.short)}，追繳線 ${p0(RULES.line)}。後兩項是股市大跌時的暫時措施，隨時可能改回來，實際成數以券商為準。</small>`;
 function CalcBody({ x }) {
-  const { a, q, st, put, sum, line } = x, now = x.price(a.code), can = !a.us;
+  const { a, q, st, put, sum, line } = x, now = x.px(a.code), lq = x.liveOf(a.code), can = !a.us;
   const [kind, setKind] = useState(''), [rs, setRs] = useState({ m: String(RULES.margin * 100), s: String(RULES.short * 100) });
   const plan = kept.size && kept.size.code === a.code ? kept.size : null; // 從回測頁的劇本過來，停損和理由先帶入
   const [px, setPx] = useState(now ? String(now) : ''), [own, setOwn] = useState(''), [k, setK] = useState(plan && plan.stop ? 'plan' : q && q.ma20 && q.ma20 < q.close ? 'ma' : 'p10'), [why, setWhy] = useState(plan ? plan.why : ''), [msg, setMsg] = useState('');
@@ -537,8 +602,8 @@ function CalcBody({ x }) {
     ${can && html`<div><${Kinds} on=${kind} pick=${v => { setKind(v); setK('p10'); setMsg(''); }} />
       ${kind && html`<div class="two" style="margin-top:12px"><label class="f"><span>${kind === 'm' ? '融資成數' : '保證金成數'}（%）</span><input id="rr" type="number" inputmode="decimal" min="1" step="any" value=${rs[kind]} onInput=${e => setRs({ ...rs, [kind]: e.target.value })} /></label></div><${RuleNote} />`}
       ${kind && q && q.cr === 0 && html`<p class="warn" style="margin:10px 0 0">這檔目前不在可以融資融券的名單裡。</p>`}${kind === 'm' && q && q.adj && html`<p class="warn" style="margin:10px 0 0">這檔的融資成數被調降過，請先問券商能借幾成。</p>`}
-      ${short && html`<p class="warn" style="margin:10px 0 0">目前禁止在平盤以下放空，賣出價不能低於前一天收盤${now ? `（${fp(now)}）` : ''}。${q && q.st ? `而且 ${md(q.st[0])} 到 ${md(q.st[1])} 停止融券。` : ''}股價可以一直漲，所以融券的虧損沒有上限。</p>`}</div>`}
-    <label class="f"><span>${act}價格（${a.us ? '美元' : '元'}）</span>${stale(a) && html`<small class="oc">先帶入的是 ${stale(a)} 的舊價格，請改成現價。</small>`}<input id="px" type="number" inputmode="decimal" min="0" step="any" value=${px} onInput=${e => { setPx(e.target.value); setMsg(''); }} /></label>
+      ${short && html`<p class="warn" style="margin:10px 0 0">目前禁止在平盤以下放空，賣出價不能低於前一天收盤${now ? `（${fp(lq ? lq.ref : now)}）` : ''}。${q && q.st ? `而且 ${md(q.st[0])} 到 ${md(q.st[1])} 停止融券。` : ''}股價可以一直漲，所以融券的虧損沒有上限。</p>`}</div>`}
+    <label class="f"><span>${act}價格（${a.us ? '美元' : '元'}）</span>${lq ? html`<small>先帶入 ${live.hm(lq.t)} 的成交價。${String(lq.p) !== px ? html`現在是 ${fp(lq.p)}。` : ''}</small>` : stale(a) && html`<small class="oc">先帶入的是 ${stale(a)} 的舊價格，請改成現價。</small>`}<input id="px" type="number" inputmode="decimal" min="0" step="any" value=${px} onInput=${e => { setPx(e.target.value); setMsg(''); }} /></label>
     ${a.us && html`<label class="f"><span>1 美元換多少台幣</span><input id="fx" type="number" inputmode="decimal" min="0" step="any" value=${x.fx} onChange=${e => { const n = parseFloat(e.target.value); put({ fx: n > 0 ? n : null }); }} /><small>${mkt.fx ? `${md(mkt.fx.date)} 的匯率是 ${mkt.fx.usd}。清空就會用每天更新的匯率。` : ''}</small></label>`}
     <div><div class="line"><label for="risk"><b>這一筆最多賠多少</b></label><b>${f0(st.risk)} 元</b></div><input id="risk" type="range" min="1000" max=${Math.max(30000, Math.round(st.capital / 10000) * 1000)} step="1000" value=${st.risk} onInput=${e => put({ risk: +e.target.value })} /><small>約是本金的 ${p1(st.risk / st.capital)}</small></div>
     <div><b>${short ? '漲' : '跌'}到哪裡就${out}</b><div class="two pick" role="group" aria-label=${out + '價'} style="margin-top:6px">${Object.entries(S).map(([i, [t, v]]) => html`<button type="button" aria-pressed=${String(key === i)} onClick=${() => { setK(i); setMsg(''); }}><span>${t}</span><b>${P || i === 'ma' || i === 'low' ? money(a, v) : '先輸入價格'}</b></button>`)}</div>
@@ -687,7 +752,8 @@ function FutClose({ f, x, done }) {
 const bookOf = (l, x) => x.price(l.code) ? x.sum.w(l) - (l.kind === 's' ? core.own(l) + core.held(l) - core.paid(l) : core.own(l)) + (l.div || 0) : null;
 function Hold(x) {
   const { sum } = x, t = sum.top, over = t && t[1] > sum.cap, pl = sum.open.reduce((v, l) => v + (bookOf(l, x) || 0), 0);
-  return [!sum.open.length ? '還沒有持股' : sum.open.every(l => bookOf(l, x) == null) ? '持股還沒有行情' : Math.abs(pl) < 1 ? '帳面不賺不賠' : `帳面${pl > 0 ? '賺' : '賠'} ${f0(Math.abs(pl))} 元`, `總資產 ${f0(sum.total)} 元，其中現金 ${f0(sum.cash)} 元。${t && !over ? `${t[0]}最多，佔 ${p1(t[1] / sum.total)}。` : ''}`, html`<${HoldBody} x=${x} />`];
+  const lots = sum.open.filter(l => x.liveOf(l.code)), day = lots.reduce((s, l) => { const v = x.liveOf(l.code); return s + (v.p - v.ref) * l.n * (l.kind === 's' ? -1 : 1); }, 0), at = lots.length && lots.every(l => x.liveOf(l.code).end) ? '今天' : '今天到現在';
+  return [!sum.open.length ? '還沒有持股' : sum.open.every(l => bookOf(l, x) == null) ? '持股還沒有行情' : Math.abs(pl) < 1 ? '帳面不賺不賠' : `帳面${pl > 0 ? '賺' : '賠'} ${f0(Math.abs(pl))} 元`, `${lots.length ? `${at}${lots.length < sum.open.length ? '（台股）' : ''}${Math.abs(day) < 1 ? '沒有漲跌' : `${day > 0 ? '賺' : '賠'} ${f0(Math.abs(day))} 元`}。` : ''}總資產 ${f0(sum.total)} 元，其中現金 ${f0(sum.cash)} 元。${t && !over ? `${t[0]}最多，佔 ${p1(t[1] / sum.total)}。` : ''}`, html`<${HoldBody} x=${x} />`];
 }
 function HoldBody({ x }) {
   const { st, put, sum } = x, [shock, setShock] = useState(30), [sel, setSel] = useState(null), [cap, setCap] = useState(String(st.capital));
@@ -699,8 +765,9 @@ function HoldBody({ x }) {
     ${over && html`<p class="warn">${t[0]}佔總資產 ${p1(t[1] / sum.total)}，超過你設的 ${st.limit}%。先不要再買這一類。</p>`}
     ${sum.cash < 0 && html`<p class="warn">持股用掉的錢比你設的本金多 ${f0(-sum.cash)} 元。請調高下面的本金。</p>`}
     ${sum.open.length > 0 && html`<div class="seg">${sum.open.map((l, i) => html`<div style=${`width:${Math.max(0, sum.w(l)) / wide * 100}%;background:${seg[i % 3]}`} title=${all[l.code] ? all[l.code].name : l.code}><span>${all[l.code] ? all[l.code].name : l.code}</span><b>${Math.round(sum.w(l) / sum.total * 100)}%</b></div>`)}${sum.cash > 0 && html`<div style=${`width:${sum.cash / sum.total * 100}%;background:var(--pan2)`}><span>現金</span><b>${Math.round(sum.cash / sum.total * 100)}%</b></div>`}</div>`}
-    ${sum.open.length > 0 && html`<div class="tbl"><table><thead><tr><th scope="col">股票</th><th scope="col">成本<br />收盤</th><th scope="col">帳面損益</th><th scope="col">出場價</th><th scope="col">動作</th></tr></thead><tbody>
-      ${sum.open.map(l => { const a = all[l.code], p = x.price(l.code), mine = core.own(l), pl = bookOf(l, x) || 0, call = core.callPrice(l, x.line); return html`<tr key=${l.id}><th scope="row"><a href=${`#stock/${l.code}`} style="color:inherit"><b>${a ? a.name : l.code}</b></a><small>${l.kind ? core.KIND[l.kind] + ' ' : ''}${f0(l.n)} 股</small>${exNote(l)}</th><td>${money(a, l.cost)}<br />${p ? money(a, p) : '沒有行情'}</td><td class=${tone(pl)}><b>${signed(pl)}</b><small class=${tone(pl)}>${pct(pl / mine * 100)}</small></td><td class=${p && hitStop(l, p) ? 'oc' : ''}>${money(a, l.stop)}${l.kind ? html`<small class=${p && (l.kind === 'm' ? p <= call : p >= call) ? 'oc' : ''}>追繳 ${fp(call)}</small>` : ''}</td><td><button type="button" class="btn alt sm" aria-expanded=${String(sel === l.id)} onClick=${() => setSel(sel === l.id ? null : l.id)}>管理</button></td></tr>`; })}</tbody></table></div>
+    <${Pulse} x=${x} always />
+    ${sum.open.length > 0 && html`<div class="tbl"><table><thead><tr><th scope="col">股票</th><th scope="col">成本<br />${sum.open.some(l => x.liveOf(l.code)) ? '現價' : '收盤'}</th><th scope="col">帳面損益</th><th scope="col">出場價</th><th scope="col">動作</th></tr></thead><tbody>
+      ${sum.open.map(l => { const a = all[l.code], p = x.price(l.code), mine = core.own(l), pl = bookOf(l, x) || 0, call = core.callPrice(l, x.line); return html`<tr key=${l.id}><th scope="row"><a href=${`#stock/${l.code}`} style="color:inherit"><b>${a ? a.name : l.code}</b></a><small>${l.kind ? core.KIND[l.kind] + ' ' : ''}${f0(l.n)} 股</small>${exNote(l)}</th><td>${money(a, l.cost)}<br />${p ? money(a, x.px(l.code)) : '沒有行情'}</td><td class=${tone(pl)}><b>${signed(pl)}</b><small class=${tone(pl)}>${pct(pl / mine * 100)}</small></td><td class=${p && hitStop(l, p) ? 'oc' : ''}>${money(a, l.stop)}${l.kind ? html`<small class=${p && (l.kind === 'm' ? p <= call : p >= call) ? 'oc' : ''}>追繳 ${fp(call)}</small>` : ''}</td><td><button type="button" class="btn alt sm" aria-expanded=${String(sel === l.id)} onClick=${() => setSel(sel === l.id ? null : l.id)}>管理</button></td></tr>`; })}</tbody></table></div>
       ${sum.open.filter(l => l.id === sel).map(l => html`<${Manage} key=${l.id} l=${l} x=${x} done=${() => setSel(null)} />`)}`}
     <${AddOld} x=${x} />
     <div class="pair">${x.vs.n > 0 && html`<section><h2>${gapOf(x.vs)}</h2><div class="tiles">${[['你的每一筆', x.vs.mine, x.vs.open === x.vs.n ? '都還抱著' : `${x.vs.n} 筆，賣掉的也算`], ['同一天改買 0050', x.vs.base, '同樣的錢']].map(([t, v, s]) => html`<div><small>${t}</small><b class=${tone(v)}>${signed(v)}</b><small>${s}</small></div>`)}</div><p class="s" style="margin-top:10px">兩邊都算進配息、手續費和稅。開始使用前就有的，從記進來那天開始比。<a href="#log">看每一筆</a></p></section>`}
@@ -725,7 +792,7 @@ function Acct({ x }) {
     <div style="margin-top:14px"><${RuleNote} /></div></section>`;
 }
 function Manage({ l, x, done }) {
-  const a = all[l.code], short = l.kind === 's', word = short ? '回補' : '賣出', [n, setN] = useState(String(l.n)), [p, setP] = useState(String(x.price(l.code) || l.cost)), [s, setS] = useState(String(l.stop)), [sure, setSure] = useState(false), [msg, setMsg] = useState('');
+  const a = all[l.code], short = l.kind === 's', word = short ? '回補' : '賣出', [n, setN] = useState(String(l.n)), [p, setP] = useState(String(x.px(l.code) || l.cost)), [s, setS] = useState(String(l.stop)), [sure, setSure] = useState(false), [msg, setMsg] = useState('');
   const N = Math.floor(+n), P = +p, ok = N > 0 && N <= l.n && P > 0, fx = x.rate(l.code), res = ok ? core.realized(l, N, P, fx, a, x.mrate, today()) : 0;
   const now = o => o.logs.map(q => q.id === l.id ? l : q), day = newest[a && a.us ? 'us' : 'tw']; // 存回去的是已經換算過分割和配息的
   const [fix, setFix] = useState(false), [m, setM] = useState(String(l.n)), [c, setC] = useState(String(Math.round(l.cost * 1e4) / 1e4));
@@ -792,6 +859,7 @@ try {
   newest = latestOf();
   all = core.buildIndex(core.addNew(cat, mkt.tw)); core.prune(cat, mkt.tw);
   const root = document.getElementById('app'); root.textContent = ''; render(html`<${App} />`, root);
+  try { const [h, y, t] = JSON.parse(sessionStorage.getItem('invest.y')) || []; sessionStorage.removeItem('invest.y'); if (h === location.hash && Date.now() - t < 3e4) for (const w of [60, 500, 1500]) setTimeout(() => { if (Date.now() - idleAt > w) scrollTo(0, y); }, w); } catch (e) {} // 自己換新資料時，回到剛才看的地方
 } catch (e) {
   console.error(e); document.querySelector('.boot').textContent = '讀不到行情。請檢查網路，再重新整理。';
 }

@@ -98,13 +98,17 @@
 
 GitHub 的排程常常晚好幾個小時，所以有兩層。第一層是每半小時排一次，由 `due.py` 決定要不要真的更新。第二層是 `fresh.js`：打開網頁時，如果收盤價比應該有的日子舊，瀏覽器就直接向證交所拿當天的大盤和全部上市股票（兩個請求）；上櫃和美股向 FinMind 拿，只拿持有、關注和劇本裡的。籌碼、營收和全市場掃描沒有第二層，要等每天的整理。
 
+網頁開著就會自己更新，不用重新整理：每分鐘看一次收盤價到了沒，每五分鐘看一次 `data/ver.json` 有沒有新的一批。沒在操作、也沒填過東西就自己換上，不然會先問。
+
+盤中的即時價在 `live.js`。證交所的即時網頁不讓別的網站讀，公開轉播也要付授權費，所以是每個人用自己申請的富果免費金鑰，由自己的瀏覽器直接問（一分鐘 60 次，最多 40 檔）。金鑰存在 `localStorage` 的 `invest.live`，不在備份裡，也絕對不能寫進這個公開的專案。即時價只用來算持股現在值多少、碰到賣出價沒，不存檔，也不拿來判斷訊號。
+
 打開的速度：`index.html` 一開始就同時抓程式和資料（放在 `early`，由 `history.js` 的 `take()` 接手），不等程式載完；字型不擋畫面。
 
 缺漏的台股收盤價會自動補最近 26 個交易日，所以全部台股都有月線。抓不到的來源會記在 `latest.json` 的 `errors`，也會寫在網頁最下面；不能融資融券、停止融券、處置中這些提醒會沿用上次的，不會因為斷線一次就不見。上櫃收盤有開放資料和官網當日表兩個來源，取比較新的（開放資料常常晚好幾個小時）。
 
 FinMind 沒有金鑰時每小時約 300 次。清單要再加長的話，到 FinMind 申請免費金鑰，存成 repo 的 secret `FINMIND_TOKEN`。
 
-測試：`python -m unittest`（`test_macro` 要先裝 numpy）和 `node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs test_track.mjs test_fresh.mjs test_views.mjs`
+測試：`python -m unittest`（`test_macro` 要先裝 numpy）和 `node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs test_track.mjs test_fresh.mjs test_live.mjs test_views.mjs`
 
 ## 處置怎麼算
 

@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest test_due test_update test_chips
-      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs test_track.mjs test_fresh.mjs test_views.mjs
+      - run: node --test test_core.mjs test_fut.mjs test_bt.mjs test_history.mjs test_scan.mjs test_track.mjs test_fresh.mjs test_live.mjs test_views.mjs
       - run: python update.py
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -5,11 +5,11 @@ const TWSE = 'https://www.twse.com.tw/rwd/zh/', FIN = 'https://api.finmindtrade.
 const iso = s => { const m = /^(\d{2,3})\/?(\d\d)\/?(\d\d)$/.exec(s); return m ? `${+m[1] + 1911}-${m[2]}-${m[3]}` : ''; }, num = s => { const v = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(v) ? v : null; };
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length, r2 = v => Math.round(v * 100) / 100;
 
-/** 現在應該要有哪一天的收盤。台股平日下午兩點以後是當天；美股收盤是台灣的隔天早上，七點以後才算。放假不知道，問了才知道 */
-export function want(now, us = false) {
+/** 現在應該要有哪一天的收盤。台股平日下午兩點以後是當天；美股收盤是台灣的隔天早上，七點以後才算。off 是台股休市的日子，沒給就問了才知道 */
+export function want(now, us = false, off = null) {
   const t = new Date(now + 288e5), ready = t.getUTCHours() >= (us ? 7 : 14); let d = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - ((us ? 1 : 0) + (ready ? 0 : 1)) * 864e5;
-  while ([0, 6].includes(new Date(d).getUTCDay())) d -= 864e5;
-  return new Date(d).toISOString().slice(0, 10);
+  const day = () => new Date(d).toISOString().slice(0, 10); while ([0, 6].includes(new Date(d).getUTCDay()) || off && !us && off.has(day())) d -= 864e5;
+  return day();
 }
 
 /** 證交所的全市場收盤（CSV）-> {day, rows: {代號: [收盤, 和參考價差多少]}} */
@@ -48,24 +48,24 @@ const get = async (u, how, min) => {
 };
 
 /**
- * 檢查要不要補，要就補好放進 mkt。codes 是持有、關注和劇本裡的代號。
- * 回傳 {tw: 補到哪一天, ix: [[日期, 大盤]], us: 補了幾檔美股}；不用補或補不到是 null。
+ * 檢查要不要補，要就補好放進 mkt。codes 是持有、關注和劇本裡的代號。網頁開著的時候每分鐘叫一次，問過的幾分鐘內不重複問。
+ * 回傳 {tw: 補到哪一天, ix: [[日期, 大盤]], us: 補了幾檔美股, n: 這次有幾項是新的}，was 是上一次的，會接下去；沒有新的是 null。
  */
-export async function fresh(mkt, all, codes, now = Date.now()) {
-  const got = { tw: '', ix: [], us: 0 }, due = want(now), dueUS = want(now, true), last = mkt.date;
-  if (last < due) {
+export async function fresh(mkt, all, codes, now = Date.now(), was = null, off = null) {
+  const base = mkt.base = mkt.base || mkt.date, got = { tw: was ? was.tw : '', ix: was ? was.ix : [], us: was ? was.us : 0, n: 0 }, due = want(now, false, off), dueUS = want(now, true);
+  if ((got.ix.length ? got.ix.at(-1)[0] : base) < due) try {
     const month = d => get(`${TWSE}TAIEX/MI_5MINS_HIST?date=${d.replace(/-/g, '')}&response=json`, 'json', 5).then(index);
-    try { got.ix = await month(due); if (!got.ix.length || got.ix[0][0].slice(0, 7) > last.slice(0, 7)) got.ix = [...await month(last), ...got.ix]; got.ix = got.ix.filter(r => r[0] > last); } catch (e) { got.ix = []; }
-    try {
-      const all_ = parse(await get(`${TWSE}afterTrading/STOCK_DAY_ALL?response=json`, 'text', 5)); // 名字是 json，給的是 CSV
-      if (all_.day > last) { const days = new Set([...got.ix.map(r => r[0]), all_.day]).size; for (const c in all_.rows) if (mkt.tw[c]) mkt.tw[c] = add(mkt.tw[c], all_.day, ...all_.rows[c], days > 1); got.tw = mkt.date = all_.day; }
-    } catch (e) {}
-  }
+    let l = await month(due); if (!l.length || l[0][0].slice(0, 7) > base.slice(0, 7)) l = [...await month(base), ...l]; l = l.filter(r => r[0] > base); if (l.length > got.ix.length) { got.ix = l; got.n++; }
+  } catch (e) {}
+  if (mkt.date < due) try {
+    const last = mkt.date, all_ = parse(await get(`${TWSE}afterTrading/STOCK_DAY_ALL?response=json`, 'text', 5)); // 名字是 json，給的是 CSV
+    if (all_.day > last) { const days = new Set([...got.ix.map(r => r[0]).filter(d => d > last), all_.day]).size; for (const c in all_.rows) if (mkt.tw[c]) mkt.tw[c] = add(mkt.tw[c], all_.day, ...all_.rows[c], days > 1); got.tw = mkt.date = all_.day; got.n++; }
+  } catch (e) {}
   const mine = [...new Set(codes)].filter(c => all[c]), otc = got.tw ? mine.filter(c => !all[c].us && mkt.tw[c] && mkt.tw[c].date < got.tw) : [], us = mine.filter(c => all[c].us && mkt.us[c] && mkt.us[c].date < dueUS);
-  const ask = (set, c, from) => get(`${FIN}?${new URLSearchParams({ dataset: set, data_id: c, start_date: from })}`, 'json', set === 'USStockPrice' ? 30 : 5).then(j => (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1));
-  for (const c of otc.slice(0, MOST)) try { for (const r of await ask('TaiwanStockPrice', c, mkt.tw[c].date)) mkt.tw[c] = add(mkt.tw[c], r.date, r.close, r.spread); } catch (e) { break; }
-  if (us.length) for (const c of us.slice(0, MOST)) try { let old = null; for (const r of await ask('USStockPrice', c.replace('.', '-'), mkt.us[c].date)) { if (r.date > mkt.us[c].date) { mkt.us[c] = add(mkt.us[c], r.date, r.Close, old ? r.Close - old : null); got.us++; } old = r.Close; } } catch (e) { break; }
-  return got.tw || got.us || got.ix.length ? got : null;
+  const ask = (set, c, from) => get(`${FIN}?${new URLSearchParams({ dataset: set, data_id: c, start_date: from })}`, 'json', set === 'USStockPrice' ? 30 : 10).then(j => (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1));
+  for (const c of otc.slice(0, MOST)) try { const q = mkt.tw[c]; for (const r of await ask('TaiwanStockPrice', c, q.date)) mkt.tw[c] = add(mkt.tw[c], r.date, r.close, r.spread); if (mkt.tw[c] !== q) got.n++; } catch (e) { break; }
+  if (us.length) for (const c of us.slice(0, MOST)) try { let old = null; for (const r of await ask('USStockPrice', c.replace('.', '-'), mkt.us[c].date)) { if (r.date > mkt.us[c].date) { mkt.us[c] = add(mkt.us[c], r.date, r.Close, old ? r.Close - old : null); got.us++; got.n++; } old = r.Close; } } catch (e) { break; }
+  return got.n ? got : null;
 }
 
 /** 一串每日收盤價 -> 一檔的行情 */

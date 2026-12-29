@@ -27,7 +27,7 @@ const WAYS = [['one', '一次買'], ['m3', '分 3 個月'], ['m6', '分 6 個月
 function Enter({ x }) {
   const m = useData('macro'), me = useRef(null), L = m && m.line, w = m && m.enter && waysIn(m.enter, L ? L.c.at(-1) > L.m.at(-1) : m.vol.over);
   useEffect(() => { if (w && kept.spot === 'enter') { kept.spot = ''; setTimeout(() => me.current && me.current.scrollIntoView({ block: 'start' }), 120); } }, [!!w]); // 從今日頁點過來的，直接捲到這裡
-  if (!w) return ''; const px = x.price('0050'), cash = x.sum.cash;
+  if (!w) return ''; const px = x.px('0050'), cash = x.sum.cash;
   return html`<section ref=${me} style="scroll-margin-top:16px"><h2>手上有現金，一次買還是分批買</h2>
     <p>現在大盤在年線${w.over ? '上' : '下'}面。${m.enter.from.slice(0, 4)} 年以來，同樣情況的每一天都試著拿一筆錢買進大盤，看一年後：</p>
     <div class="tbl"><table><thead><tr><th scope="col">怎麼買</th><th scope="col">一年後<br />平均</th><th scope="col">一年後<br />賠錢</th><th scope="col">途中賠過<br />一成以上</th></tr></thead><tbody>${WAYS.filter(([k]) => w[k]).map(([k, t]) => html`<tr><th scope="row">${k === 'one' ? html`<b>${t}</b>` : t}</th><td><b class=${tone(w[k].avg)}>${pct(w[k].avg * 100)}</b></td><td>${P0(w[k].lose)}</td><td>${P0(w[k].pain)}</td></tr>`)}</tbody></table></div>

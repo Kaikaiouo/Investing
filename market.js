@@ -4,6 +4,7 @@ import { Plays, Works, helpful, useProof } from './test.js';
 import { rowOf, waysIn } from './acct.js';
 import { sellOf } from './sets.js';
 import { extend } from './fresh.js';
+import { IX, hm } from './live.js';
 
 /** 讀大盤資料。null 讀取中、false 讀不到 */
 const wait = d => html`<p class="edge" style="margin-top:20px;padding-top:18px">${d === false ? '讀不到大盤資料，請稍後重新整理。' : '正在讀取大盤資料…'}</p>`;
@@ -13,9 +14,11 @@ const mood = x => x >= 1.6 ? '波動很大' : x >= 1.2 ? '波動偏大' : x >= .
 export function Market(x) {
   const d = x.macro; if (!d) return ['今日', '', wait(d)];
   // 大盤剛直接向證交所補過，就接在後面
-  const v = d.vol, L = x.now && x.now.ix.length && d.line ? extend(d.line, x.now.ix) : d.line, over = L ? L.c.at(-1) > L.m.at(-1) : v.over, ix = L ? { ...d.mk[0], hi: Math.round((L.c.at(-1) / Math.max(...L.c) - 1) * 1000) / 10 } : d.mk[0], title = `大盤在年線${over ? '上面' : '下面'}，${mood(v.x)}`, idle = !x.sum.open.length && !(x.st.plays || []).length && !(x.st.futs || []).length;
-  return [title, '', html`<div class="hero"><div><h1>${title}</h1>${L && html`<${Year} L=${L} />`}
-        <div class="three"><div><small>離一年高點</small><b>−${n1(ix.hi)}%</b></div><div><small><${Term} w="年線" t="離年線" /></small><b>${pct(L ? (L.c.at(-1) / L.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div></div>
+  const v = d.vol, L = x.now && x.now.ix.length && d.line ? extend(d.line, x.now.ix) : d.line, over = L ? L.c.at(-1) > L.m.at(-1) : v.over, ix = d.mk[0], title = `大盤在年線${over ? '上面' : '下面'}，${mood(v.x)}`, idle = !x.sum.open.length && !(x.st.plays || []).length && !(x.st.futs || []).length && !x.st.stars.length;
+  // 盤中的大盤只加在圖和數字上。在年線上面還是下面，一律看收盤
+  const lq = x.lv && x.lv.q[IX], N = L && lq && +lq.day.replace(/-/g, '') > L.d.at(-1) && Math.abs(lq.p / L.c.at(-1) - 1) < .12 ? extend(L, [[lq.day, lq.p]]) : null, S = N || L;
+  return [title, '', html`<div class="hero"><div><h1>${title}</h1>${L && html`<${Year} L=${S} at0=${N && (lq.end ? '今天收盤' : `盤中 ${hm(lq.t)}`)} stay=${L.stay} />`}${x.pulse}
+        <div class="three"><div><small>離一年高點</small><b>−${n1(S ? (S.c.at(-1) / Math.max(...S.c) - 1) * 100 : ix.hi)}%</b></div><div><small><${Term} w="年線" t="離年線" /></small><b>${pct(S ? (S.c.at(-1) / S.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div></div>
       <${Do} x=${x} d=${d} over=${over} /></div>
     ${idle ? html`<p class="hint">把持股記到<a href="#hold">我的</a>，這裡每天會告訴你有沒有跌到賣出價、快被處置、投信在連買還是連賣。</p>` : html`<div class="cols own"><section class="half"><h2>你的劇本</h2><${Plays} x=${x} /></section><section class="half">${x.mine}</section></div>`}
     ${L !== d.line && html`<p class="s" style="margin-top:28px">上面的大盤已經是 ${md(x.now.ix.at(-1)[0])} 收盤。下面和各國的比較還是 ${md(d.date)} 的，晚上才會更新。</p>`}
@@ -24,9 +27,9 @@ export function Market(x) {
 }
 
 /** 加權指數最近一年。跌到年線下面的那幾段畫斜線 */
-function Year({ L }) {
+function Year({ L, at0, stay }) {
   const [ref, w] = useWidth(), [at, setAt] = useState(null), n = L.c.length - 1, i = at ?? n, H = w < 600 ? 228 : 330, T = 26, B = 24, all = [...L.c, ...L.m.filter(v => v != null)], lo = Math.min(...all), hi = Math.max(...all);
-  const X = k => k / n * w, V = v => T + (hi - v) / (hi - lo) * (H - T - B), line = s => s.map((v, k) => v == null ? '' : `${k && s[k - 1] != null ? 'L' : 'M'}${X(k).toFixed(1)} ${V(v).toFixed(1)}`).join('');
+  const X = k => k / n * (w - 6), V = v => T + (hi - v) / (hi - lo) * (H - T - B), line = s => s.map((v, k) => v == null ? '' : `${k && s[k - 1] != null ? 'L' : 'M'}${X(k).toFixed(1)} ${V(v).toFixed(1)}`).join('');
   // 兩條線交叉的地方要算準，斜線才不會凸出去
   const low = []; let run = null;
   for (let k = 0; k <= n; k++) {
@@ -38,14 +41,14 @@ function Year({ L }) {
   const top = L.c.indexOf(Math.max(...L.c)), day = k => `${Math.floor(L.d[k] / 100) % 100}/${L.d[k] % 100}`, months = L.d.map((v, k) => [k, Math.floor(v / 100) % 100]).filter(([k, m], j, a) => j && m !== a[j - 1][1] && (w > 700 || m % 2)), move = e => { const b = ref.current.getBoundingClientRect(); setAt(Math.max(0, Math.min(n, Math.round((e.clientX - b.left) / b.width * n)))); }, d1 = i ? (L.c[i] / L.c[i - 1] - 1) * 100 : null;
   // 年線的標籤放在離股價線最遠的空位
   const label = () => { let best = [0, 0, -1]; if (!(w > 0) || L.m[n] == null) return best; const half = 48; for (let x = half; x <= w - half; x += w / 40) { const k = Math.round(x / w * n); if (L.m[k] == null) continue; const a = Math.max(0, Math.floor((x - half) / w * n)), b = Math.min(n, Math.ceil((x + half) / w * n)), top = Math.min(...L.m.slice(a, b + 1).filter(v => v != null).map(V)), low = Math.max(...L.m.slice(a, b + 1).filter(v => v != null).map(V)); for (const y of [top - 12, low + 12]) { if (y < T || y > H - B - 6) continue; const room = Math.min(60, ...L.c.slice(a, b + 1).map(v => Math.abs(V(v) - y))) + x / w * 8; if (room > best[2]) best = [x, y + 5, room]; } } return best; }, [lx, ly] = label();
-  return html`<div class="lvl"><b>${f0(L.c[i])}</b><${Pill} v=${d1} /><span class="s">加權指數 ${day(i)}${at != null && L.m[i] ? `，離年線 ${pct((L.c[i] / L.m[i] - 1) * 100)}` : L.stay > 1 && at == null ? `，在年線${L.c[n] > L.m[n] ? '上面' : '下面'}第 ${L.stay} 天` : ''}</span></div>
+  return html`<div class="lvl"><b>${f0(L.c[i])}</b><${Pill} v=${d1} /><span class="s">加權指數 ${at0 && i === n ? at0 : day(i)}${at != null && L.m[i] ? `，離年線 ${pct((L.c[i] / L.m[i] - 1) * 100)}` : at0 && at == null ? `，${day(n - 1)} 收 ${f0(L.c[n - 1])}` : stay > 1 && at == null ? `，在年線${L.c[n] > L.m[n] ? '上面' : '下面'}第 ${stay} 天` : ''}</span></div>
     <svg ref=${ref} class="year" style=${`height:${H}px`} role="img" aria-label=${`加權指數一年走勢，最高 ${f0(L.c[top])}，現在 ${f0(L.c[n])}，年線 ${f0(L.m[n])}`} onPointerMove=${move} onPointerDown=${move} onPointerLeave=${() => setAt(null)}>
       <defs><pattern id="under" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="7" fill="var(--ink)" /></pattern></defs>
       ${w > 0 && html`${low.map(r => html`<path d=${`M${[...r.dn, ...r.up.reverse()].map(q => q.map(v => v.toFixed(1)).join(' ')).join('L')}Z`} fill="url(#under)" opacity=".5" />`)}
       <path d=${line(L.m)} fill="none" stroke="var(--edge)" stroke-width="2" /><path d=${line(L.c)} fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linejoin="round" />
       <text x=${lx} y=${ly} text-anchor="middle" class="tip">年線 ${f0(L.m[n])}</text><text x=${Math.max(40, Math.min(w - 40, X(top)))} y=${V(L.c[top]) - 9} text-anchor="middle" class="tip">最高 ${f0(L.c[top])}</text>
       ${months.map(([k, m]) => html`<text x=${X(k)} y=${H - 5} class="mo">${m} 月</text>`)}
-      ${at != null && html`<path d=${`M${X(i)} ${T - 6}V${H - B}`} stroke="var(--mute)" />`}<circle cx=${Math.min(w - 5, X(i))} cy=${V(L.c[i])} r="5.5" fill=${`var(--${tone(d1) || 'ink'})`} stroke="var(--bg)" stroke-width="2" />`}</svg>`;
+      ${at != null && html`<path d=${`M${X(i)} ${T - 6}V${H - B}`} stroke="var(--mute)" />`}<circle cx=${X(i)} cy=${V(L.c[i])} r="5.5" fill=${`var(--${tone(d1) || 'ink'})`} stroke="var(--bg)" stroke-width="2" />`}</svg>`;
 }
 
 /** 大盤像現在這樣的時候，過去怎麼做比較好 */

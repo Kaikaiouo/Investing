@@ -953,8 +953,10 @@ def main():
     usa = {c: v for c, v in usa.items() if v["date"] >= limit}
     save(DATA / "us-h.json", {c: [v["h0"], v["h"]] for c, v in usa.items() if v.get("h")})
     usa = {c: {k: x for k, x in v.items() if k not in ("h", "h0")} for c, v in usa.items()}
+    stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    save(DATA / "ver.json", {"t": stamp})  # 開著的網頁每幾分鐘看一次這個小檔案，就知道有沒有新的
     save(DATA / "latest.json", {
-        "date": day, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "date": day, "updated": stamp,
         "errors": errors, "seen": upto, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})
     print(f"{day}：台股 {len(tw)} 檔，美股 {len(usa)} 檔，失敗來源 {list(errors) or '無'}")
 
