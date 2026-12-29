@@ -1,16 +1,12 @@
-import json,datetime as dt,traceback,urllib.request,time
+import json,urllib.request,urllib.error,time,gzip
+U={'twse_all':'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL','twse_idx':'https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX','tpex_all':'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes',
+'rwd_idx':'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261228&type=IND&response=json','rwd_day':'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=json','rwd_t86':'https://www.twse.com.tw/rwd/zh/fund/T86?date=20261228&selectType=ALLBUT0999&response=json',
+'rwd_fmtqik':'https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261228&response=json','tpex_otc':'https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=2026/12/28&type=EW&response=json','fin':'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=TAIEX&start_date=2026-12-24'}
 out={}
-try:
-    import chips
-    for mk in ('上市','上櫃'):
-        try:
-            q,full=chips.day_of(mk,dt.date(2026,12,28)); L=[v for v in q.values()]
-            bad=[c for c,v in q.items() if not (v[8]<=min(v[0],v[6])+1e-9 and v[7]>=max(v[0],v[6])-1e-9 and v[8]<=v[1]+.011 and v[7]>=v[1]-.011)]
-            out[mk]={'n':len(q),'full':full,'len':sorted({len(v) for v in L}),'bad':[(c,q[c]) for c in bad[:10]],'nbad':len(bad),'s':{c:q[c] for c in ('2330','0050','2317','6488','5274','6870','8299') if c in q}}
-        except Exception: out[mk]=traceback.format_exc()[-800:]
-except Exception: out['x']=traceback.format_exc()[-800:]
-# 美股整包價格的來源還有沒有在更新、GitHub 排程的情況
-for name,u in {'us':'https://api.github.com/repos/rreichel3/US-Stock-Symbols/commits?per_page=3'}.items():
-    try: out[name]=[(c['commit']['committer']['date'],c['commit']['message'][:60]) for c in json.load(urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'x'}),timeout=30))]
-    except Exception as e: out[name]=repr(e)
+for k,u in U.items():
+    try:
+        r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0','Origin':'https://kaikaiouo.github.io','Accept-Encoding':'gzip'}),timeout=60); b=r.read(); raw=gzip.decompress(b) if r.headers.get('Content-Encoding')=='gzip' else b
+        out[k]={'cors':r.headers.get('Access-Control-Allow-Origin'),'type':r.headers.get('Content-Type'),'wire':len(b),'len':len(raw),'mod':r.headers.get('Last-Modified'),'head':raw[:420].decode('utf8','replace')}
+    except Exception as e: out[k]=repr(e)[:300]
+    time.sleep(3)
 json.dump(out,open('probe.json','w'),ensure_ascii=False)
