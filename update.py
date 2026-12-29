@@ -8,6 +8,7 @@
   可不可以融資融券        ：證交所、櫃買中心 OpenAPI
   缺漏的歷史收盤          ：證交所、櫃買中心官網，一天一天補
   除權息、減資、分割      ：證交所、櫃買中心公布的參考價，用來還原漲跌幅和均線
+  除權息預告              ：證交所、櫃買中心已經公告、還沒到的
   公司名稱、市場、產業別  ：證交所、櫃買中心的公司基本資料
   美股收盤與歷史          ：FinMind（逐檔查，有額度，所以是 watchlist-us 加上輪流更新的 S&P 500）
   其他美股                ：GitHub 上的 US-Stock-Symbols。它有時會停更，超過一週的價格不使用
@@ -47,7 +48,7 @@ TWSE_WEB = "https://www.twse.com.tw/rwd/zh"
 TPEX_WEB = "https://www.tpex.org.tw/www/zh-tw"
 PAUSE = 3  # 補歷史時每次間隔幾秒，不要給官網太大負擔
 KEEP_DAYS = 260  # 保留的交易日數。全市場掃描要用一年的收盤價
-EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new", "inst5"}  # 每天重算的欄位，沿用舊價格時不要帶過去
+EXTRA = {"flag", "w", "p", "tr", "cr", "adj", "st", "new", "inst5", "x"}  # 每天重算的欄位，沿用舊價格時不要帶過去
 CHART_DAYS = 60  # 走勢圖的交易日數
 
 
@@ -645,6 +646,34 @@ def fx():
     return {"date": last["date"], "usd": round((last["spot_buy"] + last["spot_sell"]) / 2, 3)}
 
 
+def ahead(today, errors):
+    """已經公告、還沒到的除權息。{代號: [日期, 每股現金, 每股配幾股, 每股可以認幾股]}，金額還沒公告是 None"""
+    out, first = {}, today.isoformat()
+
+    def put(code, day, kind, cash, stock, buy):
+        code, day = str(code).strip(), iso(day)
+        if day >= first and (code not in out or day < out[code][0]):  # 有好幾次的，記最近的一次
+            out[code] = [day, num(cash) or (None if "息" in kind else 0), num(stock) or 0, num(buy) or 0]
+
+    def listed_():
+        j = get(f"{TWSE_WEB}/exRight/TWT48U?response=json")
+        f = j.get("fields") or []
+        if [f[i] if len(f) > i else "" for i in (0, 1, 3, 4, 5, 7)] != ["除權除息日期", "股票代號", "除權息", "無償配股率", "現金增資配股率", "現金股利"]:
+            raise ValueError(f"欄位變了 {f[:8]}")
+        for r in j["data"]:
+            put(r[1], r[0], r[3], r[7], r[4], r[5])
+
+    def otc():
+        for r in get(f"{TPEX}/tpex_exright_prepost"):
+            put(r["SecuritiesCompanyCode"], r["ExRrightsExDividendDate"], r["ExRrightsExDividend"], r["CashDividend"], r["StockDividendRatio"], r["SubscriptionRatioToNewSharesIssued"])
+    for name, fn in (("上市", listed_), ("上櫃", otc)):
+        try:
+            fn()
+        except Exception as e:
+            errors[f"{name}除權息預告"] = f"{type(e).__name__}: {e}"[:200]
+    return out
+
+
 TURN = 110  # 每次輪流更新幾檔 S&P 500
 
 
@@ -827,6 +856,11 @@ def main():
             was = old_tw.get(c, {}).get("new")
             tw[c]["new"] = [NAMES[c], "上櫃" if c in otc else "上市"] if c in NAMES else was or [c, "上市"]
     attempt("信用交易名單", lambda: credit(tw), None)
+    soon = ahead(today, errors)
+    for c in tw:
+        v = soon.get(c) or old_tw.get(c, {}).get("x")  # 抓不到就先用上次的
+        if v and v[0] >= today.isoformat():
+            tw[c]["x"] = v
     f, year = DATA / "events.json", (today - dt.timedelta(days=370)).isoformat()
     bonus = {c for c, v in (json.loads(f.read_text()) if f.exists() else {}).items() if any(e[0] >= year and e[2] == "r" and e[1] < .95 for e in v)}
     for key, name, fn in (("rv", "月營收", revenue), ("pe", "本益比", ratios)):

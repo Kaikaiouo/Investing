@@ -128,7 +128,7 @@ function App() {
 function Sources() {
   const us = Object.values(mkt.us).reduce((o, v) => (o[v.date] = (o[v.date] || 0) + 1, o), {}), rv = Object.values(mkt.tw).reduce((m, v) => v.rv && v.rv[0] > m ? v.rv[0] : m, '');
   const rows = [['台股收盤、漲跌', '證交所、櫃買中心', md(mkt.date), '官方。漲跌幅每天和官方公布的價差核對，不同就用官方的'],
-    ['除權息、減資、分割', '證交所、櫃買中心公布的參考價', md(mkt.date), '官方。持股的股數和成本會跟著換算。美股分割不會自動換算，要自己改'],
+    ['除權息、減資、分割', '證交所、櫃買中心公布的參考價和預告', md(mkt.date), '官方。持股的股數和成本會跟著換算。美股分割不會自動換算，要自己改'],
     ['外資、投信、融資', '證交所、櫃買中心', '每天晚上', '官方。成本是用這些推估的，不是官方數字'],
     ['大戶持股', '集保結算所', '每週一次', '官方。成本是推估的'],
     ['注意股、處置股', '證交所、櫃買中心', md(Object.values(mkt.seen || {}).sort()[0]), '官方。還差幾次是自己算的，再和官方預警名單核對'],
@@ -174,6 +174,9 @@ const dev = a => { const q = quote(a.code); return q && q.ma20 ? q.close / q.ma2
 const thin = q => !!(q && q.rv && q.rv[2] != null && q.rv[2] < 0 && ((q.ma20 && q.close / q.ma20 > 1.2) || q.d20 >= 30));
 const ym = v => +v.slice(5) + ' 月';
 // 處置中、再一次就可能處置、注意，取最要緊的那個
+/** 已經公告、還沒到的除權息。x 是 [日期, 每股現金, 每股配幾股, 每股可以認幾股]，沒公告金額是 null。days 是幾天內才說 */
+const exOf = (q, days = 99) => { const v = q && q.x; if (!v || v[0] < today() || Date.parse(v[0]) - Date.parse(today()) > days * 864e5) return null; const [d, cash, stock, buy] = v;
+  return { d, cash, t: `${md(d)} 除${cash !== 0 ? '息' : ''}${stock || buy ? '權' : ''}`, s: [cash === null ? '金額還沒公告' : cash ? `每股 ${fp(+cash.toFixed(3))} 元` : '', stock ? `每千股配 ${fp(Math.round(stock * 1e4) / 10)} 股` : '', buy ? '有現金增資' : ''].filter(Boolean).join('，') }; };
 const mark = q => { const t = !q ? '' : q.p ? '處置' : q.w && q.w.k === 1 ? '快處置' : q.flag || ''; return t ? html` <span class="oc">${t}</span>` : ''; };
 const FROM = -30, TO = 70;
 
@@ -275,7 +278,7 @@ function Mine({ x }) {
   const top = x.sum.top;
   return html`<div><h2>跟你持股有關的事</h2><div class="edge">
     ${x.acct && x.acct.called && html`<a class="row" href="#hold"><b class="oc">整戶維持率 ${p0(x.acct.ratio)}，低於追繳線 ${p0(x.line)}</b><br />請馬上和券商確認要補多少。</a>`}
-    ${x.sum.open.map(l => { const p = x.price(l.code) || l.cost, q = quote(l.code), a = all[l.code], hit = hitStop(l, p), out = l.kind === 's' ? '回補價' : '賣出價'; return html`<button type="button" class="row" onClick=${() => go('stock', l.code)}><b>${a ? a.name : l.code}</b>${l.kind ? html` <small>${core.KIND[l.kind]}</small>` : ''} ${q && q.d1 != null && html`<${Pill} v=${q.d1} />`}<br />${hit ? html`<span class="oc">已經${l.kind === 's' ? '漲' : '跌'}到你設的${out} ${money(a, l.stop)}。</span>` : `離你設的${out}還有 ${p1(Math.abs(1 - l.stop / p))}。`}${warnOf(l, q)}${ch && ['f', 't'].map(k => { const c = chipOf(ch.tw[l.code], k); return c && Math.abs(c.run) >= 3 ? `${WHO[k]}${runOf(c)}。` : ''; })}</button>`; })}
+    ${x.sum.open.map(l => { const p = x.price(l.code) || l.cost, q = quote(l.code), a = all[l.code], hit = hitStop(l, p), out = l.kind === 's' ? '回補價' : '賣出價'; return html`<button type="button" class="row" onClick=${() => go('stock', l.code)}><b>${a ? a.name : l.code}</b>${l.kind ? html` <small>${core.KIND[l.kind]}</small>` : ''} ${q && q.d1 != null && html`<${Pill} v=${q.d1} />`}<br />${hit ? html`<span class="oc">已經${l.kind === 's' ? '漲' : '跌'}到你設的${out} ${money(a, l.stop)}。</span>` : `離你設的${out}還有 ${p1(Math.abs(1 - l.stop / p))}。`}${warnOf(l, q)}${(e => e ? html`<b>${e.t}，${e.s}${e.cash && !l.kind ? `，${f0(l.n)} 股約領 ${f0(l.n * e.cash)} 元` : ''}。</b>` : '')(exOf(q, 14))}${ch && ['f', 't'].map(k => { const c = chipOf(ch.tw[l.code], k); return c && Math.abs(c.run) >= 3 ? `${WHO[k]}${runOf(c)}。` : ''; })}</button>`; })}
     <${FutNote} x=${x} />
     ${!x.sum.open.length && html`<p style="padding:14px 0">還沒有持股。先到「試算」看可以買幾股，或在「我的」加入你已經有的。</p>`}</div>
     <div class="wash" style="margin-top:26px;padding:20px 22px"><div>${top ? top[0] + '還能再買' : '單一題材最多買'}</div><div style="font-size:36px;line-height:1.3"><b>${f0(Math.max(0, Math.min(top ? x.sum.room(top[0]) : x.sum.cap, x.sum.cash)))}</b> 元</div><div class="s">${top ? `目前佔總資產 ${p1(top[1] / x.sum.total)}，` : ''}你設的上限是 ${x.st.limit}%${x.sum.cash < (top ? x.sum.room(top[0]) : x.sum.cap) ? `，但現金只剩 ${f0(Math.max(0, x.sum.cash))} 元` : ''}</div></div>
@@ -367,11 +370,11 @@ function StockBody({ x }) {
   const n = chip && chipAll && q && q.date > chipAll.date ? x.now ? Math.max(1, x.now.ix.filter(r => r[0] > chipAll.date).length) : 9 : 0, own = q && q.h && (!chip || q.h.length >= chip.c.length), H = own ? q.h : chip ? [...chip.c, ...(n ? [q.close] : [])] : null;
   const fit = v => { if (!v) return v; const l = [...v, ...Array(own ? n : n ? 1 : 0).fill(v.at(-1))]; return l.length >= H.length ? l.slice(-H.length) : [...Array(H.length - l.length).fill(null), ...l]; };
   const line = chip && chipAll && n < 4 && (!q || q.date >= chipAll.date) ? { h: H, h0: own ? q.h0 : chip.d0, date: q ? q.date : chipAll.date, lines: Object.fromEntries(Object.keys(WHO).map(k => [k, sums && !solid(chipOf(sums, k)) ? null : fit(chip[k + 'c'])])) } : q && q.h ? q : null;
-  const pe = q && q.pe, d = dev(a);
+  const pe = q && q.pe, d = dev(a), ex = exOf(q);
   const facts = q ? [['5 日', q.d5, 1], ['20 日', q.d20, 1], ['離月線', d == null ? null : d * 100, 2], ...(pe ? [['本益比', pe[0] ? fp(pe[0]) : '虧損或沒有'], ['股價淨值比', pe[2] ? fp(pe[2]) : '沒有'], [pe[3] ? '殖利率（含配股）' : '殖利率', pe[1] != null ? pe[1] + '%' : '沒有']] : [])] : [];
   return html`
     <div class=${'quote ' + (q && q.d1 > 0 ? 'u' : q && q.d1 < 0 ? 'd' : '')}><div>
-      ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
+      ${q ? html`<div class="price">${money(a, q.close)}<${Pill} v=${q.d1} /></div><div class="s" style="margin-top:10px">${md(q.date)} 收盤${a.us ? `，約 ${f0(q.close * x.fx)} 元台幣` : ''}${ex ? html`<br /><b>${ex.t}，${ex.s}。</b>當天股價會先扣掉，不是下跌。` : ''}${stale(a) ? html`<br /><span class="oc">${x.now && x.now.tw && !a.us ? '今天的收盤價還沒整理到。' : '這是舊價格，之後沒有新的。'}算部位前請自己查現價。</span>` : ''}</div>` : html`<${ManualPx} x=${x} />`}</div>
       ${q && html`<div class="stats">${facts.map(([k, v, t]) => html`<div><span class="s">${k}</span><b class=${t === 2 ? 'ref' : t ? tone(v) : ''}>${v == null ? '累積中' : t ? pct(v) : v}</b></div>`)}</div>`}
     </div>
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>

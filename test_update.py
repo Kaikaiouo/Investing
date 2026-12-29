@@ -141,6 +141,12 @@ class Run(unittest.TestCase):
                 {"主旨": "太舊了", "SecuritiesCompanyCode": "8272", "發言日期": "1151101", "發言時間": "100000", "說明": ""}]
         if "t187ap03" in url:
             return ([{"公司代號": "2049", "公司簡稱": "上銀*", "產業別": "05"}] if "_L" in url else [{"SecuritiesCompanyCode": "8272", "CompanyAbbreviation": "全景軟體", "SecuritiesIndustryCode": "30"}]) * 800
+        if "TWT48U" in url:
+            return {"fields": ["除權除息日期", "股票代號", "名稱", "除權息", "無償配股率", "現金增資配股率", "現金增資認購價", "現金股利"], "data": [
+                ["116年01月07日", "2330", "台積電", "息", "0.00000000", "0.00000000", "0.00000000", "<p>待公告實際收益分配金額</p>"], ["115年12月30日", "2049", "上銀", "權息", "0.05000000", "0", "0", "3.50000000"],
+                ["116年03月30日", "2049", "上銀", "息", "0", "0", "0", "9"], ["115年12月18日", "2330", "台積電", "息", "0", "0", "0", "6"]]}
+        if "exright_prepost" in url:
+            return [{"ExRrightsExDividendDate": "1151229", "SecuritiesCompanyCode": "8272", "ExRrightsExDividend": "除權", "StockDividendRatio": "0", "SubscriptionRatioToNewSharesIssued": "0.1", "CashDividend": "0.00"}]
         if "TWT49U" in url:
             return {"fields": ["資料日期", "股票代號", "除權息前收盤價", "除權息參考價"], "data": self.ex}
         if any(x in url for x in ("TWTAUU", "TWTB8U", "TWTCAU")):
@@ -182,6 +188,16 @@ class Run(unittest.TestCase):
         self.assertEqual((d["us"]["VOO"]["close"], d["us"]["VOO"]["ma20"], len(d["us"]["VOO"]["h"])), (621, 611.5, 21))
         self.assertEqual(d["fx"], {"date": "2026-12-21", "usd": 33.05})
         self.assertEqual((d["tw"]["2049"]["h0"], d["tw"]["2049"]["h"][-1]), ("2026-12-01", 382.5))
+
+    def test_dividends_ahead(self):
+        """還沒到的除權息：最近的一次、金額沒公告的是 None、已經過了的不要；抓不到就用上次的"""
+        u.main()
+        tw = self.latest()["tw"]
+        self.assertEqual((tw["2330"]["x"], tw["2049"]["x"], tw["8272"]["x"]), (["2027-01-07", None, 0, 0], ["2026-12-30", 3.5, .05, 0], ["2026-12-29", 0, 0, .1]))
+        self.down = {"TWT48U"}
+        u.main()
+        d = self.latest()
+        self.assertEqual((d["tw"]["2049"]["x"][1], "上市除權息預告" in d["errors"]), (3.5, True))
 
     def test_dividend_is_not_a_fall(self):
         self.ex = [["115年12月21日", "2049", "400.00", "380.00"]]
@@ -265,7 +281,7 @@ class Run(unittest.TestCase):
         self.down = {"US-Stock-Symbols", "tpex"}
         u.main()
         d = self.latest()
-        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "除權息", "公司名單", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息"})
+        self.assertEqual(set(d["errors"]), {"上櫃收盤", "注意與處置", "除權息", "公司名單", "美股收盤", "官方處置預警", "信用交易名單", "月營收", "本益比", "重大訊息", "上櫃除權息預告"})
         self.assertEqual(set(d["seen"]), {"上市"})
         self.assertNotIn("p", d["tw"]["8272"])
         self.assertIn("NVDA", d["us"])
