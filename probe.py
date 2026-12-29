@@ -1,24 +1,17 @@
-import json,urllib.request,urllib.parse,traceback,time
+import json,urllib.request,traceback,time,gzip
 out={}
-def ask(u,data=None):
-    for n in range(3):
-        try:
-            r=urllib.request.urlopen(urllib.request.Request(u,data=data,headers={'User-Agent':'Mozilla/5.0'}),timeout=40); return r.status,r.read().decode('utf8','replace')
-        except Exception as e: err=repr(e); time.sleep(4)
-    return 0,err
+def ask(k,u,to=70):
+    t=time.time()
+    try:
+        r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'invest-daily-update','Accept':'application/json','Accept-Encoding':'gzip'}),timeout=to); b=r.read(); n=len(b)
+        if r.headers.get('Content-Encoding')=='gzip': b=gzip.decompress(b)
+        out[k]=[round(time.time()-t,1),r.status,n,len(b),b[:160].decode('utf8','replace')]
+    except Exception as e: out[k]=[round(time.time()-t,1),repr(e)]
 try:
-    T='https://www.twse.com.tw/rwd/zh/'
-    for c in ('0050','3167'):
-        s,t=ask(T+f'afterTrading/STOCK_DAY?date=20261229&stockNo={c}&response=json'); out[c]=json.loads(t)['data'][-2:] if s else t
-    s,t=ask('https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?'+urllib.parse.urlencode({'code':'1815','date':'2026/12/01','response':'json'})); 
-    try: out['1815']=json.loads(t)['tables'][0]['data'][-2:]
-    except Exception: out['1815']=t[:300]
-    for k,u in [('t86',T+'fund/T86?date=20261229&selectType=ALLBUT0999&response=json'),('margin',T+'marginTrading/MI_MARGN?date=20261229&selectType=ALL&response=json'),('bfi',T+'fund/BFI82U?dayDate=20261229&type=day&response=json')]:
-        s,t=ask(u)
-        try:
-            j=json.loads(t); out[k]=[s,j.get('stat'),j.get('date'),len(j.get('data') or (j.get('tables') or [{}])[-1].get('data') or [])]
-            if k=='t86': out['t86_x']=[r for r in j['data'] if r[0].strip() in('2330','3167')]
-            if k=='bfi': out['bfi_x']=j['data']
-        except Exception as e: out[k]=[s,repr(e),t[:200]]
+    A='https://www.tpex.org.tw/openapi/v1/'; W='https://www.tpex.org.tw/www/zh-tw/'
+    for rnd in (1,2):
+        for k in ('tpex_mainboard_margin_balance','tpex_margin_trading_adjust','tpex_margin_trading_term','mopsfin_t187ap05_O','tpex_mainboard_daily_close_quotes','tpex_mainboard_peratio_analysis'): ask(f'{rnd} {k}',A+k)
+        ask(f'{rnd} web margin',W+'margin/balance?date=2026/12/29&response=json'); ask(f'{rnd} web otc',W+'afterTrading/otc?date=2026/12/29&type=EW&response=json')
+        ask(f'{rnd} web attention',W+'bulletin/attention?startDate=2026/12/20&endDate=2026/12/29&response=json')
 except Exception: out['err']=traceback.format_exc()
-json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=1)
+json.dump(out,open('probe.json','w'),ensure_ascii=False,indent=0)
