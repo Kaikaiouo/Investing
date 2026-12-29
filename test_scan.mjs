@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { hot, merge, scan, series } from './scan.mjs';
-import { GOOD, COMMON, SETS, ETF_GOOD, ETF_COMMON, grade, grades, keyOf, wide } from './sets.js';
+import { GOOD, COMMON, SETS, ETF_GOOD, ETF_COMMON, grade, grades, keyOf, sellOf, wide } from './sets.js';
 const day = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), num = s => +s.replace(/-/g, '');
 const N = 130, E = { tw: { d: Array.from({ length: N }, (_, i) => num(day(i))), ix: Array(N).fill(100), fx: Array(N).fill(32) }, us: { d: Array.from({ length: N }, (_, i) => num(day(i))), sx: Array(N).fill(1), vx: Array(N).fill(15), sp: Array(N).fill(1) } };
 const flat = i => i < N - 1 ? 100 : 105, daily = Array.from({ length: 40 }, (_, i) => [day(i), { close: { 1101: flat(i), 2330: flat(i) } }]);
@@ -37,4 +37,8 @@ test('掃描結果帶上大盤在年線上面還是下面；資料不到一年�
   const sets = [['up', '', [{ k: 'above', n: 60 }]]], M = merge(daily, chips); assert.equal(scan(M, E, {}, sets).over, null);
   const long = (a, b) => ({ ...E, tw: { d: Array.from({ length: 300 }, (_, i) => num(new Date(Date.UTC(2026, 0, N - 299 + i)).toISOString().slice(0, 10))), ix: [...Array(299).fill(a), b], fx: Array(300).fill(32) } });
   assert.equal(scan(M, long(100, 90), {}, sets).over, false); assert.equal(scan(M, long(100, 110), {}, sets).over, true);
+});
+test('什麼時候賣：在月線下面才買的，不能寫成「跌破月線就賣」', () => {
+  const say = Object.fromEntries([...GOOD, ...ETF_GOOD].map(s => [s[0], sellOf(s)]));
+  assert.equal(say.dip20, '抱滿 60 個交易日，或漲回月線以後又跌破'); assert.match(say.year, /停損|跌 10%/); assert.match(say.year, /收盤跌破季線/); assert.doesNotMatch(say.year, /漲回/);
 });

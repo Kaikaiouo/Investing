@@ -2,6 +2,7 @@
 import { html, useState, useData, useChip, useWidth, kept, Fold, pct, f0, signed, tone, Pill, md, today } from './ui.js';
 import { Plays, Works, helpful, useProof } from './test.js';
 import { rowOf } from './acct.js';
+import { sellOf } from './sets.js';
 import { extend } from './fresh.js';
 
 /** 讀大盤資料。null 讀取中、false 讀不到 */
@@ -53,7 +54,7 @@ function Do({ x, d, over }) {
   const hold = rowOf(A, 'hold'), sell = rowOf(A, 'sell240'), best = rowOf(A, 'paper'), now = d.vol.rows.find(r => d.vol.x > r.a && d.vol.x <= r.b) || d.vol.all, since = A.from.slice(0, 4), names = use.yes.map(s => s[1]), found = scan ? use.yes.filter(s => scan.sets[s[0]]).flatMap(s => scan.sets[s[0]].filter(r => r[1] === 1 && x.all[r[0]]).map(r => r[0])) : [], codes = [...new Set(found)], more = () => { kept.m = 'tw'; kept.lens = 'fit'; kept.sig = use.yes[0][0]; x.go('cat'); };
   return html`<div class="do"><h2>這種時候，過去怎麼做比較好</h2>
     <div class="it"><b>${over ? '手上的 0050，繼續抱' : '手上的 0050，不用急著賣'}</b><p>跌破年線就賣、站回再買，${since} 年以來一年平均 ${Y(sell.year)}。一直抱，${Y(hold.year)}。</p></div>
-    <div class="it"><b>${over ? '想買個股，小部分就好' : names.length ? '想買個股，只撿急跌的' : '想買個股，先等等'}</b><p>${names.length ? `大盤在年線${over ? '上' : '下'}面時，明顯比較好的買法${names.length === 1 ? '只有' : '是'}「${names.join('」和「')}」。${over ? `但整個帳戶照做，一年 ${Y(Math.max(...use.yes.map(s => (rowOf(A, s[0]) || {}).year || 0)))}，沒有贏過 0050。` : `隔天開盤買，每檔最多放總資產的 5%（你的是 ${f0(x.sum.total * .05)} 元），跌破月線或抱滿 60 天就賣。`}` : '過去這種時候，沒有一種買法明顯比較好。'}</p>
+    <div class="it"><b>${over ? '想買個股，小部分就好' : names.length ? '想買個股，只撿急跌的' : '想買個股，先等等'}</b><p>${names.length ? `大盤在年線${over ? '上' : '下'}面時，明顯比較好的買法${names.length === 1 ? '只有' : '是'}「${names.join('」和「')}」。${over ? `但整個帳戶照做，一年 ${Y(Math.max(...use.yes.map(s => (rowOf(A, s[0]) || {}).year || 0)))}，沒有贏過 0050。` : `隔天開盤買，每檔最多放總資產的 5%（你的是 ${f0(x.sum.total * .05)} 元）。${use.yes.length === 1 ? `${sellOf(use.yes[0])}，就賣。` : '什麼時候賣，點進去看。'}`}` : '過去這種時候，沒有一種買法明顯比較好。'}</p>
       ${names.length > 0 && scan && html`<p class="pickup">${codes.length ? html`<span>${md(scan.date)} 剛符合：</span>${codes.slice(0, 4).map(c => html`<button type="button" onClick=${() => x.go('stock', c)}>${x.all[c].name}</button>`)}${codes.length > 4 && html`<button type="button" onClick=${more}>全部 ${codes.length} 檔</button>`}` : `${md(scan.date)} 沒有剛符合的股票。`}</p>`}</div>
     <div class="it"><b>${d.vol.x >= 1.2 ? '先有心理準備，起伏會很大' : '起伏不大，也不要因此買更多'}</b><p>隔天跌 3% 以上的機會是 ${now.dn}%，平常是 ${d.vol.all.dn}%。${over ? '' : `照上面這樣做，過去最慘的時候帳戶少了 ${Math.abs(best.fall * 100).toFixed(0)}%。`}</p></div>
     <a class="go" href="#score">看每一種做法，100 萬變成多少</a></div>`;

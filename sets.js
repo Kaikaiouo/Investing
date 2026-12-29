@@ -1,5 +1,5 @@
 // 現成的買法。網頁的回測和每天的全市場掃描用同一份。[代號, 名稱, 買進條件（全部成立）, 賣出條件（任一成立）]
-import { fresh } from './bt.js';
+import { fresh, sayOf, LINES } from './bt.js';
 const C = (k, o = {}) => ({ ...fresh(k), ...o });
 // 分兩組。GOOD：先用 2012 到 2019 年的資料挑，再用 2020 年以後的驗，兩段都明顯比較好，而且差距大過一次買賣的成本。
 // COMMON：很多人用，但這樣驗證起來沒有比較好的，留著給人自己試。
@@ -25,6 +25,8 @@ export const ETF_GOOD = [
 export const ETF_COMMON = SETS.filter(s => ['year', 'season', 'kd', 'foreign', 'twd'].includes(s[0]));
 /** [比較好的, 沒有比較好的] */
 export const setsOf = a => a.etf && !a.us ? [ETF_GOOD, ETF_COMMON] : [GOOD, COMMON];
+/** 什麼時候賣，一句話。跌到均線下面才買的，本來就在線下面，不是馬上賣：要先漲回去、又跌破才算 */
+export const sellOf = s => s[3].map(c => c.k === 'below' && s[2].some(b => b.k === 'under' && b.n === c.n) ? `漲回${LINES[c.n]}以後又跌破` : sayOf(c)).join('，或');
 /** 沒有外資投信資料的市場，不能用籌碼條件 */
 export const usable = (us, list) => list.filter(c => !us || !/^[ft](buy|sell|big)$/.test(c.k));
 /** 同一組買進條件的識別碼，和順序無關。拿來對照 data/evidence.json */

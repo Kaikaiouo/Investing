@@ -4,7 +4,7 @@ import * as bt from './bt.js';
 import { load } from './history.js';
 import { taxOf } from './core.js';
 import { rowOf } from './acct.js';
-import { GOOD, SETS, ETF_GOOD, setsOf, usable as forMarket, keyOf, wide, grades } from './sets.js';
+import { GOOD, SETS, ETF_GOOD, sellOf, setsOf, usable as forMarket, keyOf, wide, grades } from './sets.js';
 
 const C = (k, o = {}) => ({ ...bt.fresh(k), ...o }), usable = (a, list) => forMarket(!!a.us, list); // 美股沒有外資投信資料
 export const costOf = a => a.us ? { buy: .001, sell: .001 } : { buy: bt.FEE, sell: bt.FEE + taxOf(a, today()) };
@@ -258,7 +258,7 @@ export function Hits({ x, a }) {
   const d = useChip(a.us || a.etf ? null : 'scan.json'), ev = useProof(), A = useData('account'); if (!d || !d.sets) return '';
   const five = x.sum.total * .05, px = x.price(a.code), use = d.over == null ? null : helpful(ev, d.over), hit = GOOD.map(s => [s, ((d.sets[s[0]] || []).find(r => r[0] === a.code) || [])[1]]).filter(r => r[1] && r[1] <= 5); if (!hit.length) return '';
   return hit.map(([s, k]) => { const good = use && use.yes.some(u => u[0] === s[0]), late = use && use.late.some(u => u[0] === s[0]); return html`<div class="live hit"><h2>${md(d.date)} ${k === 1 ? '剛符合' : `符合第 ${k} 天`}</h2><div class="it"><b>${s[1]}</b>
-    <p>${use ? `現在大盤在年線${d.over ? '上' : '下'}面，過去這種時候，這個買法${good ? '明顯比其他熱門股好' : late ? '20 天看不出差別，抱到 60 天可能有用' : '看不出有用'}。` : ''}${k > 1 ? '驗證的是剛符合的隔天就買，晚幾天買結果會不一樣。' : `要做的話，隔天開盤買，每檔最多放總資產的 5%。你的是 ${f0(five)} 元${px ? `，大約 ${f0(Math.floor(five / px))} 股` : ''}。${s[3].map(bt.sayOf).join('，或')}就賣。`}</p><p>${whole(A, s[0], d.over)}</p>
+    <p>${use ? `現在大盤在年線${d.over ? '上' : '下'}面，過去這種時候，這個買法${good ? '明顯比其他熱門股好' : late ? '20 天看不出差別，抱到 60 天可能有用' : '看不出有用'}。` : ''}${k > 1 ? '驗證的是剛符合的隔天就買，晚幾天買結果會不一樣。' : `要做的話，隔天開盤買，每檔最多放總資產的 5%。你的是 ${f0(five)} 元${px ? `，大約 ${f0(Math.floor(five / px))} 股` : ''}。${sellOf(s)}，就賣。`}</p><p>${whole(A, s[0], d.over)}</p>
     <p class="pickup"><button type="button" onClick=${() => { kept.rule = { buy: s[2], sell: s[3] }; x.go('test', a.code); }}>看這一檔過去照做的結果</button></p></div></div>`; });
 }
 
