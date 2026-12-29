@@ -242,7 +242,16 @@ class Run(unittest.TestCase):
             self.assertEqual((d["tw"]["8272"]["date"], d["tw"]["8272"]["close"], "上櫃收盤" in d["errors"]), ("2026-12-21", 140, False))
             self.shut = True
             self.assertEqual(u.tpex(), ("2026-12-20", {"8069": 200.0, "8272": 140.0}))
+            self.down.clear()
+            real = u.get
+            u.get = lambda url, tries=3, text=False: [{**r, "Date": "1151218"} for r in real(url)] if "tpex_mainboard_daily_close_quotes" in url else real(url, tries, text)
+            self.assertEqual(u.tpex()[0], "2026-12-20")  # 開放資料比官網舊，用官網的
+            self.shut = False
+            self.assertEqual(u.tpex()[0], "2026-12-21")
             self.down.add("afterTrading/otc")
+            self.assertEqual(u.tpex()[0], "2026-12-18")  # 官網斷線，就先用開放資料的
+            u.get = real
+            self.down.add("tpex_mainboard_daily_close_quotes")
             with self.assertRaises(OSError):
                 u.tpex()
         finally:

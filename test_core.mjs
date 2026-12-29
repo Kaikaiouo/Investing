@@ -164,3 +164,9 @@ test('和 0050 比、0050 的回檔，都要還原配息和分割', () => {
   near(c.versus([l], ev, at).base, 100000 * (fee - 1 - .001425), 1e-6); near(c.versus([l], null, at).base, 100000 * (.25 * fee - 1 - .001425), 1e-6);
   let d = c.drawdown(null, 200, ev, '2026-01-05'); d = c.drawdown(d, 50, ev, '2026-01-20'); assert.equal(d.max, 0); d = c.drawdown(d, 45, ev, '2026-01-21'); near(d.max, .1);
 });
+
+test('全部跌到賣出價會少多少：已經到的不重複算，融券是漲到才賠', () => {
+  const g = (l, p) => (l.kind === 's' ? l.cost - p : p - l.cost) * l.n, px = { a: 120, b: 45, c: 80, d: 0 };
+  const r = c.planned([{ code: 'a', n: 10, cost: 100, stop: 90 }, { code: 'b', n: 10, cost: 50, stop: 46 }, { code: 'c', n: 5, cost: 100, stop: 110, kind: 's' }, { code: 'd', n: 1, cost: 1, stop: 1 }], l => px[l.code], g);
+  assert.deepEqual([r.less, r.end, r.hit, r.skip, r.top[0].code], [300 + 0 + 150, -100 - 50 - 50, 1, 1, 'a']);
+});

@@ -85,6 +85,18 @@ export function account(open, val, line) {
   return { ratio, debt, drop, called: ratio < line, need: ratio < line ? sum(l => ratioOf(l, val(l)) < line ? shortage(l, val(l)) : 0) : 0 };
 }
 
+/** 全部照計畫走到賣出價，總資產會少多少（和現在比，手續費和稅算進去）。
+ *  gain(l, p) 是用 p 這個價格出場會賺多少，now(l) 是現在的價格。已經到賣出價的，用現在的價格算。沒有行情的不算，記在 skip。 */
+export function planned(open, now, gain) {
+  const out = { less: 0, end: 0, skip: 0, hit: 0, top: null };
+  for (const l of open) {
+    const p = now(l), short = l.kind === 's'; if (!(p > 0) || !(l.stop > 0)) { out.skip++; continue; }
+    const past = short ? p >= l.stop : p <= l.stop, to = past ? p : l.stop, end = gain(l, to), less = Math.max(0, gain(l, p) - end);
+    out.less += less; out.end += end; if (past) out.hit++; if (!out.top || less > out.top[1]) out.top = [l, less];
+  }
+  return out;
+}
+
 /** 追繳通知上的金額。證交所「證券商辦理有價證券買賣融資融券業務操作辦法」第 54 條：
  *  融資 = 融資金額 − 現值 × 融資成數；融券 =（現值 × 保證金成數 − 保證金）+（現值 − 賣出價款）。補足就取消追繳，或整戶回到 166% 以上也算。 */
 export const shortage = (l, now) => Math.max(0, l.kind === 'm' ? loan(l) - now * l.r : now * (1 + l.r) - own(l) - held(l));

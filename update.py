@@ -135,18 +135,33 @@ def twse():
 
 
 def tpex():
-    """開放資料抓不到，就改用官網的當日表，從今天往回找最近有資料的一天"""
+    """開放資料常常比官網晚好幾個小時（12/29 下午三點半還是前一天的），所以不是今天的就再問官網的當日表，取比較新的。
+    開放資料抓不到，就用官網的，從今天往回找最近有資料的一天"""
+    got, why = ("", {}), None
     try:
-        return quotes(get(f"{TPEX}/tpex_mainboard_daily_close_quotes"),
-                      ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
+        got = quotes(get(f"{TPEX}/tpex_mainboard_daily_close_quotes"),
+                     ["SecuritiesCompanyCode", "Code"], ["Close", "ClosingPrice"], ["Date"])
     except Exception as e:
+        why = e
         print(f"[換來源] 上櫃收盤改用官網：{type(e).__name__}: {e}"[:200], file=sys.stderr)
-        for back in range(7):
-            day, got = day_tpex(taipei() - dt.timedelta(days=back))
-            if day and len(got) >= OTC_MIN:
-                return day, got
-            time.sleep(PAUSE)
-        raise
+    for back in range(7):
+        day = taipei() - dt.timedelta(days=back)
+        if day.isoformat() <= got[0]:
+            break
+        try:
+            d, px = day_tpex(day)
+            if d and len(px) >= OTC_MIN:
+                got = d, px
+                break
+        except Exception as e:
+            why = why or e
+            if got[0]:  # 開放資料有，只是舊一點，就先用
+                break
+        time.sleep(PAUSE)
+    if not got[0]:
+        raise why or RuntimeError("上櫃收盤兩個來源都沒有")
+    print("上櫃來源日期", got[0], len(got[1]))
+    return got
 
 
 NUMERAL = {c: i for i, c in enumerate("零一二三四五六七八九十")}
