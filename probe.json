@@ -1,125 +1,112 @@
 {
-"1 tpex_mainboard_margin_balance": [
-10.1,
-200,
-39996,
-557474,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"00411A\",\"CompanyName\":\"主動統一前沿科技\",\"MarginPurchaseBalancePreviousDay\":\"32601\",\"MarginPurchase\":\"1230\""
-],
-"1 tpex_margin_trading_adjust": [
-6.2,
-200,
-6540,
-175310,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"1240\",\"CompanyName\":\"茂生農經\",\"ReductionDate\":\"1141212\",\"TradeResumptionDate\":\"\",\"ReasonExcessiveStockPriceVol"
-],
-"1 tpex_margin_trading_term": [
-0.3,
-200,
-361,
-1762,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"00950B\",\"CompanyName\":\"凱基A級公司債\",\"ShortSaleSuspensionStartDate\":\"1151228\",\"ShortSaleSuspensionEndDate\":\""
-],
-"1 mopsfin_t187ap05_O": [
-1.1,
-200,
-83005,
-502811,
-"[\n{\"出表日期\":\"1151217\",\"資料年月\":\"11511\",\"公司代號\":\"1240\",\"公司名稱\":\"茂生農經\",\"產業別\":\"農業科技\",\"營業收入-當月營收\":\"2"
-],
-"1 tpex_mainboard_daily_close_quotes": [
-53.3,
-200,
-464713,
-5378274,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"00411A\",\"CompanyName\":\"主動統一前沿科技\",\"Close\":\"9.89\",\"Change\":\"+0.11\",\"Open\":\"9.78\",\"High\":\"9.89\",\"Low\":"
-],
-"1 tpex_mainboard_peratio_analysis": [
-0.5,
-200,
-19905,
-159120,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"1240\",\"CompanyName\":\"茂生農經\",\"PriceEarningRatio\":\"11.30\",\"DividendPerShare\":\"0.50000000\",\"YieldRatio\":\"0.96\","
-],
-"1 web margin": [
-4.0,
-200,
-29305,
-108230,
-"{\"date\":\"20261229\",\"tables\":[{\"title\":\"融資融券餘額\",\"date\":\"115/12/29\",\"totalCount\":931,\"fields\":[\"代號\",\"名稱\",\"前資餘額(張)\",\"資買\",\"資賣\""
-],
-"1 web otc": [
-2.0,
-200,
-49402,
-147338,
-"{\"tables\":[{\"title\":\"上櫃股票每日收盤行情(不含定價)\",\"date\":\"115/12/29\",\"category\":\"所有證券(不含權證、牛熊證)\",\"totalCount\":1028,\"fie"
-],
-"1 web attention": [
-0.6,
-200,
-5160,
-36382,
-"{\"tables\":[{\"title\":\"上櫃公布注意有價證券\",\"title2\":\"公布注意期間為 115/12/20 至 115/12/29\",\"title3\":\"\",\"subtitle\":\"證券個數:63 總累計�"
-],
-"2 tpex_mainboard_margin_balance": [
-27.5,
-200,
-40026,
-557474,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"00411A\",\"CompanyName\":\"主動統一前沿科技\",\"MarginPurchaseBalancePreviousDay\":\"32601\",\"MarginPurchase\":\"1230\""
-],
-"2 tpex_margin_trading_adjust": [
-116.4,
-"IncompleteRead(5699 bytes read)"
-],
-"2 tpex_margin_trading_term": [
-18.8,
-200,
-361,
-1762,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"00950B\",\"CompanyName\":\"凱基A級公司債\",\"ShortSaleSuspensionStartDate\":\"1151228\",\"ShortSaleSuspensionEndDate\":\""
-],
-"2 mopsfin_t187ap05_O": [
-1.8,
-200,
-82891,
-502811,
-"[\n{\"出表日期\":\"1151217\",\"資料年月\":\"11511\",\"公司代號\":\"1240\",\"公司名稱\":\"茂生農經\",\"產業別\":\"農業科技\",\"營業收入-當月營收\":\"2"
-],
-"2 tpex_mainboard_daily_close_quotes": [
-9.8,
-200,
-464311,
-5378274,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"00411A\",\"CompanyName\":\"主動統一前沿科技\",\"Close\":\"9.89\",\"Change\":\"+0.11\",\"Open\":\"9.78\",\"High\":\"9.89\",\"Low\":"
-],
-"2 tpex_mainboard_peratio_analysis": [
-1.3,
-200,
-19857,
-159120,
-"[\n{\"Date\":\"1151229\",\"SecuritiesCompanyCode\":\"1240\",\"CompanyName\":\"茂生農經\",\"PriceEarningRatio\":\"11.30\",\"DividendPerShare\":\"0.50000000\",\"YieldRatio\":\"0.96\","
-],
-"2 web margin": [
-5.4,
-200,
-29201,
-108230,
-"{\"date\":\"20261229\",\"tables\":[{\"title\":\"融資融券餘額\",\"date\":\"115/12/29\",\"totalCount\":931,\"fields\":[\"代號\",\"名稱\",\"前資餘額(張)\",\"資買\",\"資賣\""
-],
-"2 web otc": [
-2.7,
-200,
-49255,
-147338,
-"{\"tables\":[{\"title\":\"上櫃股票每日收盤行情(不含定價)\",\"date\":\"115/12/29\",\"category\":\"所有證券(不含權證、牛熊證)\",\"totalCount\":1028,\"fie"
-],
-"2 web attention": [
-1.2,
-200,
-5060,
-36382,
-"{\"tables\":[{\"title\":\"上櫃公布注意有價證券\",\"title2\":\"公布注意期間為 115/12/20 至 115/12/29\",\"title3\":\"\",\"subtitle\":\"證券個數:63 總累計�"
-]
+ "ix": {
+  "cors": "*",
+  "cache": null,
+  "at": "Tue, 29 Dec 2026 16:05:22 GMT",
+  "stat": "OK",
+  "date": "20261229",
+  "title": "115年12月29日 每5秒指數統計",
+  "fields": [
+   "時間",
+   "發行量加權股價指數",
+   "未含金融保險股指數",
+   "未含電子股指數"
+  ],
+  "n": 3241,
+  "first": [
+   "09:00:00",
+   "37,870.34",
+   "33,712.63",
+   "22,205.00"
+  ],
+  "last": [
+   "13:30:00",
+   "38,774.44",
+   "34,545.91",
+   "22,638.99"
+  ],
+  "size": 1190034
+ },
+ "ix29": {
+  "cors": "*",
+  "cache": null,
+  "at": "Tue, 29 Dec 2026 16:05:26 GMT",
+  "stat": "OK",
+  "date": "20261229",
+  "title": "115年12月29日 每5秒指數統計",
+  "fields": [
+   "時間",
+   "發行量加權股價指數",
+   "未含金融保險股指數",
+   "未含電子股指數"
+  ],
+  "n": 3241,
+  "first": [
+   "09:00:00",
+   "37,870.34",
+   "33,712.63",
+   "22,205.00"
+  ],
+  "last": [
+   "13:30:00",
+   "38,774.44",
+   "34,545.91",
+   "22,638.99"
+  ],
+  "size": 1190034
+ },
+ "ix30": {
+  "cors": "*",
+  "cache": null,
+  "at": "Tue, 29 Dec 2026 16:05:31 GMT",
+  "stat": "很抱歉，沒有符合條件的資料!",
+  "date": null,
+  "title": null,
+  "fields": [],
+  "n": 0,
+  "first": null,
+  "last": null,
+  "size": 35
+ },
+ "mi": {
+  "cors": "*",
+  "cache": null,
+  "at": "Tue, 29 Dec 2026 16:05:35 GMT",
+  "stat": "OK",
+  "date": "20261229",
+  "title": "115年12月29日每5秒委託成交統計",
+  "fields": [
+   "時間",
+   "累積委託買進筆數",
+   "累積委託買進數量",
+   "累積委託賣出筆數"
+  ],
+  "n": 3241,
+  "first": [
+   "09:00:00",
+   "377,921",
+   "5,457,321",
+   "306,811"
+  ],
+  "last": [
+   "13:30:00",
+   "21,856,994",
+   "22,850,838",
+   "25,915,351"
+  ],
+  "size": 316993
+ },
+ "mi30": {
+  "cors": "*",
+  "cache": null,
+  "at": "Tue, 29 Dec 2026 16:05:39 GMT",
+  "stat": "很抱歉，沒有符合條件的資料!",
+  "date": null,
+  "title": null,
+  "fields": [],
+  "n": 0,
+  "first": null,
+  "last": null,
+  "size": 57
+ }
 }
