@@ -149,6 +149,29 @@ class Auto(unittest.TestCase):
         self.assertAlmostEqual(p["m"][-1], sum(x[1] for x in s[60:]) / 240, 1)
 
 
+class Calendar(unittest.TestCase):
+    def test_taiwan_time(self):
+        """聯準會寫的是美國日期，台灣是隔天凌晨。夏令時間早一個小時"""
+        f = lambda d, k, s=None: (lambda c: (c["d"], c.get("s")))(m.local({"d": d, "k": k, **({"s": s} if s else {})}))
+        self.assertEqual(f("2027-01-27", "fed", "台股當天早上反應"), ("2027-01-28", "凌晨 3 點公布，台股當天早上反應"))
+        self.assertEqual(f("2027-07-28", "fed"), ("2027-07-29", "凌晨 2 點公布"))
+        self.assertEqual((f("2027-01-13", "cpi"), f("2027-07-14", "cpi")), (("2027-01-13", "晚上 9:30 公布"), ("2027-07-14", "晚上 8:30 公布")))
+        self.assertEqual((f("2027-02-04", "ecb"), f("2027-01-14", "tsm")), (("2027-02-04", "晚上 9:15 公布"), ("2027-01-14", "下午 2 點開始")))
+        self.assertEqual((f("2027-01-22", "boj"), f("2027-03-18", "cbc", "下午公布")), (("2027-01-22", None), ("2027-03-18", "下午公布")))
+
+    def test_ics(self):
+        cal = [{"d": "2027-01-27", "k": "fed", "t": "美國聯準會利率決議", "s": "台灣時間隔天凌晨公布，會附上新的利率預估, 很長的一句話" + "很" * 40, "src": "https://x.y/z"}, {"d": "2027-03-17", "k": "fed", "t": "a"}, {"d": "2027-02-04", "k": "ecb", "t": "b"}, {"d": "2027-01-13", "k": "cpi", "t": "c"}, {"d": "2027-01-22", "k": "boj", "t": "d"}]
+        off = {"2027-01-01", "2027-06-16"}
+        s = m.ics(cal, off, "分寸", "2026-12-29", "https://p")
+        self.assertTrue(all(len(x.encode()) <= 75 for x in s.split("\r\n")) and s.endswith("END:VCALENDAR\r\n") and "\n" not in s.replace("\r\n", ""))
+        flat = s.replace("\r\n ", "")
+        for x in ("DTSTART:20270127T190000Z", "DTSTART:20270317T180000Z", "DTSTART:20270204T131500Z", "DTSTART:20270113T133000Z", "DTSTART;VALUE=DATE:20270122", "DTEND;VALUE=DATE:20270123", "預估\\, 很長", "UID:settle-2027-06-17@investing", "UID:settle-2027-01-20@investing"):
+            self.assertIn(x, flat)  # 三月已經是美國夏令時間，早一個小時；六月第三個星期三休市，往後延
+        ids = [x for x in flat.split("\r\n") if x.startswith("UID")]
+        self.assertEqual((len(ids), len(set(ids)), flat.count("BEGIN:VEVENT"), flat.count("END:VEVENT")), (17, 17, 17, 17))
+        self.assertEqual(s, m.ics(cal, off, "分寸", "2026-12-29", "https://p"))
+
+
 class Files(unittest.TestCase):
     def test_happen(self):
         """事件清單每一則都要有日期、方向和來源"""

@@ -132,8 +132,9 @@ export function News(x) {
 }
 /** 接下來要注意的日子 */
 function Soon({ list }) {
+  const cal = new URL('data/calendar.ics', location.href.split('#')[0]).href.replace(/^https?/, 'webcal'), sub = /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? cal : 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(cal);
   const left = t => Math.round((Date.parse(t) - Date.parse(today())) / 864e5), row = s => html`<div class="row due1"><b>${md(s.d)}</b><span>${s.src ? html`<a href=${s.src} target="_blank" rel="noopener">${s.t}</a>` : s.t}${s.s ? html`<small>${s.s}</small>` : ''}</span><small>${left(s.d) <= 0 ? '今天' : `${left(s.d)} 天後`}</small></div>`;
-  return html`<h2>接下來要注意的日子</h2><div class="edge">${list.slice(0, 4).map(row)}</div>${list.length > 4 && html`<details><summary>再之後的 ${list.length - 4} 件</summary>${list.slice(4).map(row)}</details>`}`;
+  return html`<h2>接下來要注意的日子</h2><div class="edge">${list.slice(0, 4).map(row)}</div>${list.length > 4 && html`<details><summary>再之後的 ${list.length - 4} 件</summary>${list.slice(4).map(row)}</details>`}<p class="s"><a href=${sub}>加到手機行事曆</a>，日期有變動會自己更新。${/Android/.test(navigator.userAgent) ? '安卓手機要先用電腦打開這個連結加一次，之後手機會同步。' : ''}</p>`;
 }
 function Item({ e }) {
   const r = e.r, good = e.side > 0, tag = e.auto === 'move' ? good ? '大漲' : '大跌' : e.auto === 'due' ? '已公布' : good ? '利多' : '利空', [now, then] = verdict(e);

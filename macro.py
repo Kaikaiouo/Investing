@@ -4,6 +4,7 @@
   data/macro.json       今日頁用的結果
   data/env.json         大盤、台幣、VIX、費半、標普的歷史，回測用
   data/macro-hist.json  原始歷史，每天接著往後加
+  data/calendar.ics     重要的日子，手機可以訂閱
 
 時間對齊：台股當天收盤時，美股當天還沒開盤，所以和美股有關的一律用「前一天以前」的收盤。
 只算得出「現在在哪裡」和「以前這種時候後來怎樣」，不猜漲跌。
@@ -19,12 +20,13 @@ import sys
 import time
 import urllib.request
 import zipfile
+import zoneinfo
 
 import numpy as np
 
 import update as u
 
-HIST, ENV, OUT, VALUE, HAPPEN, HEADS = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json", "heads.json"))
+HIST, ENV, OUT, VALUE, HAPPEN, HEADS, ICS = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json", "heads.json", "calendar.ics"))
 US = {"sx": "^SOX", "nq": "^IXIC", "sp": "^GSPC", "vx": "^VIX", "kr": "EWY", "jp": "EWJ", "cn": "MCHI", "eu": "VGK", "dx": "UUP"}
 FUND = {"kr", "jp", "cn", "eu", "dx"}  # 用美國掛牌的 ETF 代表，還原配息。dx 是美元對主要貨幣
 PEER = ["sx", "kr", "jp", "sp"]   # 和台股最像的組合：費半、韓國、日本、標普
@@ -296,6 +298,28 @@ def react(ev, ix, more):
     return out
 
 
+WHEN = {"fed": ("America/New_York", 14, 0), "cpi": ("America/New_York", 8, 30), "ecb": ("Europe/Berlin", 14, 15), "tsm": ("Asia/Taipei", 14, 0)}  # 公布的當地時間。日本和台灣央行沒有固定幾點
+
+
+def moment(c):
+    """什麼時候公布（世界標準時間）。沒有固定幾點的是 None"""
+    if c["k"] not in WHEN:
+        return None
+    zone, h, n = WHEN[c["k"]]
+    return dt.datetime(*map(int, c["d"].split("-")), h, n, tzinfo=zoneinfo.ZoneInfo(zone)).astimezone(dt.timezone.utc)
+
+
+def local(c):
+    """同一件事，日期換成台灣的，說明前面加上台灣時間幾點"""
+    at = moment(c)
+    if not at:
+        return c
+    at = at.astimezone(zoneinfo.ZoneInfo("Asia/Taipei"))
+    part = "凌晨" if at.hour < 6 else "早上" if at.hour < 12 else "下午" if at.hour < 18 else "晚上"
+    clock = f"{part} {(at.hour - 1) % 12 + 1}" + (f":{at.minute:02} " if at.minute else " 點")
+    return {**c, "d": at.date().isoformat(), "s": "，".join(x for x in (clock + ("開始" if c["k"] == "tsm" else "公布"), c.get("s")) if x)}
+
+
 TOPIC = {"fed": "聯準會|FOMC|升息|降息|利率", "cpi": "物價|CPI|通膨", "ecb": "歐洲央行", "boj": "日本央行|日銀", "cbc": "央行|理監事", "tsm": "台積電"}
 MARKET = "台股|美股|費半|關稅|管制|台積電|輝達|聯準會|升息|國安基金|外資"
 
@@ -386,7 +410,8 @@ def build(h, val, happen, today, arch=None):
     more = {"sx": (h["sx"], True), "sp": (h["sp"], True), "fx": (h["fx"], False), "y2": (h["y2"], True)}
     every = sorted(happen.get("events", []) + auto(h, happen, arch, today), key=lambda e: e["d"], reverse=True)[:14]
     news = [{**ev, "r": react(ev, ix, more)} for ev in every]
-    soon = [c for c in happen.get("calendar", []) if c["d"] >= today.isoformat()][:9]
+    soon = sorted((local(c) for c in happen.get("calendar", [])), key=lambda c: c["d"])  # 美國和歐洲的，換成台灣的日期和時間
+    soon = [c for c in soon if c["d"] >= today.isoformat()][:9]
     return {"date": iso(days[-1]), "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "mk": mk,
             "gap": {"w": [round(float(x), 2) for x in b], "g": gap, "lag": lagging, "lead": {k: leading[k] for k in ("n", "half", "back")}},
             "vol": shake(ix), "line": path(ix), "vx": now["vx"], "now": now, "corr": corr, "val": value, "flow": flow, "rate": rate, "news": news, "soon": soon, "facts": happen.get("facts", {}), "checked": happen.get("checked")}
@@ -400,6 +425,47 @@ def env(h, start=20050101):
     us = [x[0] for x in h["sp"] if x[0] >= start]
     at = {k: dict(map(tuple, h[k])) for k in ("sx", "vx", "sp")}
     return {"tw": {"d": d, "ix": [x[1] for x in ix], "fx": clean(asof(d, h["fx"]))}, "us": {"d": us, **{k: [at[k].get(n) for n in us] for k in at}}}
+
+
+# ── 手機行事曆 ────────────────────────────────────────
+
+def settles(off):
+    """台指期每個月的結算日：第三個星期三，遇到休市往後延。只算已經公布休市日的年份"""
+    out = []
+    for y in sorted({d[:4] for d in off}):
+        for m in range(1, 13):
+            d = dt.date(int(y), m, 15)
+            d += dt.timedelta(days=(2 - d.weekday()) % 7)
+            while d.isoformat() in off or d.weekday() > 4:
+                d += dt.timedelta(days=1)
+            out.append((m, d.isoformat()))
+    return out
+
+
+def ics(cal, off, name, stamp, page):
+    """做成手機可以訂閱的行事曆，之後有變動會跟著變。時間用世界標準時間寫，手機會換成當地時間。內容沒變，檔案就一個字都不變"""
+    items = [(c["d"], c["k"], c["t"], c.get("s", ""), c.get("src", page)) for c in cal]
+    items += [(d, "settle", f"台指期 {m} 月結算", "沒平倉的契約當天會用最後 30 分鐘的指數平均現金結清。", page) for m, d in settles(off)]
+    safe = lambda t: t.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
+    rows = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Investing//Calendar//ZH", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", f"X-WR-CALNAME:{safe(name)}：重要日子", "REFRESH-INTERVAL;VALUE=DURATION:P1D", "X-PUBLISHED-TTL:P1D"]
+    for d, k, t, s, src in sorted(items):
+        day, at = dt.date.fromisoformat(d), moment({"d": d, "k": k})
+        if at:
+            when, early = [f"DTSTART:{at:%Y%m%dT%H%M%SZ}", "DURATION:PT30M"], "-PT12H"
+        else:
+            when, early = [f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{day + dt.timedelta(days=1):%Y%m%d}"], "-PT4H"  # 前一天晚上八點
+        rows += ["BEGIN:VEVENT", f"UID:{k}-{d}@investing", f"DTSTAMP:{stamp.replace('-', '')}T000000Z", *when, f"SUMMARY:{safe(t)}", f"DESCRIPTION:{safe(s)}", f"URL:{src}", "TRANSP:TRANSPARENT",
+                 "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{safe(t)}", f"TRIGGER:{early}", "END:VALARM", "END:VEVENT"]
+    out = []
+    for r in [*rows, "END:VCALENDAR"]:  # 規格：一行最多 75 個位元組，太長的折到下一行，開頭空一格
+        line = ""
+        for ch in r:
+            if len((line + ch).encode()) > 74:
+                out.append(line)
+                line = " "
+            line += ch
+        out.append(line)
+    return "\r\n".join(out) + "\r\n"
 
 
 def main():
@@ -422,6 +488,12 @@ def main():
     out["errors"] = errors
     u.save(OUT, out)
     u.save(ENV, env(h))
+    try:
+        hap, fut = read(HAPPEN, {}), read(u.DATA / "futures.json", {})
+        name = re.search(r"NAME = '([^']+)'", (u.ROOT / "config.js").read_text())[1]
+        ICS.write_text(ics(hap["calendar"], set(fut.get("off") or []), name, hap["checked"], "https://kaikaiouo.github.io/Investing/#news"), newline="")
+    except Exception as e:  # 做不出來就留著上次的
+        print(f"[失敗] 行事曆：{type(e).__name__}: {e}", file=sys.stderr)
     print(f"大盤 {out['date']}，波動 {out['vol']['x']} 倍，四週落差 {out['gap']['g']['4']}，問題 {errors or '無'}")
 
 

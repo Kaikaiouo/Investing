@@ -307,7 +307,7 @@ nav svg{margin:0 0 2px}
 .chart{height:300px}
 }
 @media(max-width:560px){
-.due1{padding:9px 0}.due1 span small{display:none}
+.due1{padding:9px 0}
 .lvl{min-height:50px}.three b{font-size:18px}.do .it b{font-size:20px}
 .race{grid-template-columns:minmax(0,1fr) 62px 50px;gap:5px 10px;font-size:15px}.race>*:nth-child(1){grid-column:1}.race .n{grid-column:2/4;font-size:19px}.race.cap>*:nth-child(2){grid-column:2/4}.race.cap>*:nth-child(3){visibility:hidden}.lane{height:14px}.lane u{top:-6px;bottom:-6px}
 .rng:not(.val):not(.drv){grid-template-columns:1fr 62px 62px 64px;gap:2px 8px;padding:9px 0}.rng:not(.val):not(.drv)>*{grid-row:1}.rng:not(.val):not(.drv)>*:nth-child(2){grid-row:2;grid-column:1/-1;margin:7px 0 5px}.rng.cap:not(.drv)>*:nth-child(2){display:none}
