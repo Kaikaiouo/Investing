@@ -63,9 +63,19 @@ export async function fresh(mkt, all, codes, now = Date.now()) {
   return got.tw || got.us || got.ix.length ? got : null;
 }
 
-/** 打開一檔上櫃股票，它的收盤價還是舊的時候，單獨補這一檔。補到了回傳 true */
-export async function one(mkt, code) {
-  const q = mkt.tw[code]; if (!q || recent('fresh.' + code, 5)) return false;
-  try { const j = await get(`${FIN}?${new URLSearchParams({ dataset: 'TaiwanStockPrice', data_id: code, start_date: q.date })}`, 'json'); for (const r of (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1)) mkt.tw[code] = add(mkt.tw[code], r.date, r.close, r.spread); } catch (e) { return false; }
-  return mkt.tw[code] !== q;
+/** 一串每日收盤價 -> 一檔的行情 */
+export function quoteOf(rows) {
+  const l = rows.filter(r => r[1] > 0), c = l.map(r => r[1]), n = c.length; if (n < 2) return null;
+  const back = k => n > k ? r2((c[n - 1] / c[n - 1 - k] - 1) * 100) : null, ma = k => n >= k ? r2(mean(c.slice(-k))) : null, h = l.slice(-60);
+  return { date: l[n - 1][0], close: c[n - 1], d1: Math.round((c[n - 1] / c[n - 2] - 1) * 1000) / 10, ma5: ma(5), ma20: ma(20), d5: back(5), d20: back(20), h: h.map(r => r[1]), h0: h[0][0] };
+}
+/** 打開一檔股票，它沒有價格或還是舊的時候，單獨補這一檔。上櫃接上新的幾天；美股整段重新拿，順便有走勢圖。補到了回傳 true */
+export async function one(mkt, code, us) {
+  const set = us ? mkt.us : mkt.tw, q = set[code]; if (!us && !q || recent('fresh.' + code, 5)) return false;
+  const from = us ? new Date(Date.now() - 110 * 864e5).toISOString().slice(0, 10) : q.date;
+  try {
+    const j = await get(`${FIN}?${new URLSearchParams({ dataset: us ? 'USStockPrice' : 'TaiwanStockPrice', data_id: code, start_date: from })}`, 'json'), rows = (j.data || []).sort((a, b) => a.date < b.date ? -1 : 1);
+    if (us) { const n = quoteOf(rows.map(r => [r.date, r.Close])); if (n && (!q || n.date >= q.date)) set[code] = { ...q, ...n }; } else for (const r of rows) set[code] = add(set[code], r.date, r.close, r.spread);
+  } catch (e) { return false; }
+  return set[code] !== q;
 }

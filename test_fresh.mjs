@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { want, parse, index, add, extend, fresh } from './fresh.js';
+import { want, parse, index, add, extend, fresh, quoteOf, one } from './fresh.js';
 const at = s => Date.parse(s + '+08:00');
 test('應該要有哪一天的收盤：下午兩點以後才是當天，週末往回找', () => {
   assert.equal(want(at('2026-12-29T13:59:00')), '2026-12-28'); assert.equal(want(at('2026-12-29T14:00:00')), '2026-12-29'); assert.equal(want(at('2026-12-27T20:00:00')), '2026-12-25'); assert.equal(want(at('2026-12-28T09:00:00')), '2026-12-25');
@@ -32,4 +32,10 @@ test('網站比較舊才去問；上市一次補齊，上櫃只補自己的', as
   let m = mk(); assert.equal(await fresh(m, all, ['6488'], at('2026-12-29T10:00:00')), null); assert.equal(asked.length, 0); // 還沒收盤，不用問
   const r = await fresh(m, all, ['6488', '0050'], at('2026-12-29T15:00:00')); assert.equal(r.tw, '2026-12-29'); assert.deepEqual(r.ix, [['2026-12-29', 38000]]); assert.equal(m.date, '2026-12-29'); assert.equal(m.tw['0050'].close, 90); assert.equal(m.tw[6488].close, 55); assert.equal(m.tw[6488].d1, 10); assert.equal(m.tw[5274].date, '2026-12-28'); assert.equal(asked.length, 3);
   globalThis.fetch = async () => { throw new Error('斷線'); }; m = mk(); assert.equal(await fresh(m, all, ['6488'], at('2026-12-29T15:00:00')), null); assert.equal(m.date, '2026-12-28'); globalThis.fetch = real; // 補不到就維持原樣
+});
+test('打開一檔沒有價格的美股：現查，順便有走勢', async () => {
+  const day = i => new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10), rows = Array.from({ length: 80 }, (_, i) => ({ date: day(i), Close: 100 + i })), real = globalThis.fetch;
+  const q1 = quoteOf(rows.map(r => [r.date, r.Close])); assert.equal(q1.close, 179); assert.equal(q1.h.length, 60); assert.equal(q1.h0, day(20)); assert.equal(q1.ma20, 169.5); assert.equal(q1.d1, .6); assert.equal(quoteOf([['2026-01-01', 5]]), null);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ data: rows }) }); const m = { us: {}, tw: {} }; assert.equal(await one(m, 'ZZZ', true), true); assert.equal(m.us.ZZZ.close, 179); assert.equal(await one(m, '9999'), false);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ data: [] }) }); assert.equal(await one(m, 'NONE', true), false); assert.equal(m.us.NONE, undefined); globalThis.fetch = real;
 });

@@ -3,7 +3,7 @@ import * as core from './core.js';
 import * as fut from './fut.js';
 import { Test, Fits, useProof } from './test.js';
 import { Score } from './acct.js';
-import { fresh, one } from './fresh.js';
+import { fresh, one, want } from './fresh.js';
 import { Market, News } from './market.js';
 import { html, render, useState, useEffect, useRef, f0, fp, pct, p0, p1, signed, tone, Pill, md, today, kept, useKept, useChip, Chips, json } from './ui.js';
 
@@ -39,8 +39,8 @@ const TIP_ETF = {
 const PLAIN = '先看月營收和近四季獲利有沒有成長、營業現金流是不是正的，再看現在的股價離月線多遠。';
 
 let evs = {}, all, cat, mkt, newest, news = {}, futs = {}, spec = {}, off = new Set();
-/** 台股和美股的行情各到哪一天 */
-const latestOf = () => ({ tw: mkt.date, us: Object.values(mkt.us).reduce((m, q) => q.date > m ? q.date : m, '') });
+/** 台股和美股的行情各到哪一天。美股用最多檔的那一天，不然現查一檔比較新的，其他的就全變成舊的 */
+const latestOf = () => { const n = {}; for (const q of Object.values(mkt.us)) n[q.date] = (n[q.date] || 0) + 1; return { tw: mkt.date, us: Object.keys(n).sort((p, q) => n[q] - n[p])[0] || '' }; };
 const quote = c => (all[c] && all[c].us ? mkt.us : mkt.tw)[c];
 const stale = a => { const q = quote(a.code); return q && q.date < newest[a.us ? 'us' : 'tw'] ? md(q.date) : ''; };
 const tipOf = a => a.etf ? (a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || '') + TIP_ETF[a.g] : TIP_ETF[a.g]) : a.themes[0] ? (a.us && TIP_US[a.themes[0]] || TIP[a.themes[0]] || PLAIN) : PLAIN;
@@ -85,7 +85,7 @@ function App() {
     return n;
   });
   // 網站的行情比較舊的時候，直接向交易所補今天的收盤
-  const [now, setNow] = useState(null);
+  const [now, setNow] = useState(null), [, setTick] = useState(0);
   useEffect(() => { fresh(mkt, all, [...st.logs.filter(l => !l.exit).map(l => l.code), ...st.stars, ...(st.plays || []).map(p => p.code)]).then(r => { if (r) { newest = latestOf(); setNow(r); } }, () => {}); }, []);
   useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date) })); }, [now]);
 
@@ -96,7 +96,7 @@ function App() {
   const logs = st.logs.map(l => core.adjust(l, evs[l.code], newest.tw)), sum = core.summary({ ...st, logs }, price, rate, c => core.groupOf(all[c]), mrate, today());
   const acct = core.account(sum.open, sum.val, line);
   const code = r.code || last.current;
-  const x = { all, go, quote, newest, now, more: c => one(mkt, c).then(ok => ok && setNow(n => ({ ...n }))), dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
+  const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, rate, sum, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
   x.mine = html`<${Mine} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
   const tab = TABS.find(t => t[2].some(v => v[0] === r.v)), fc = futAcct(st);
   const todo = (acct && acct.called ? 1 : 0) + (['call', 'cut', 'debt'].includes(fc.state) ? 1 : 0) + sum.open.filter(l => price(l.code) && hitStop(l, price(l.code))).length;
@@ -117,7 +117,7 @@ function App() {
         ${sub && html`<div class="head"><h1>${title}</h1><p>${sub}</p></div>`}
         ${body}
       </main>
-      <footer>${now && now.tw ? html`<p>這個網站的每日整理還沒跑完，所以收盤價是剛剛直接向證交所拿的，到 ${md(now.tw)}。上櫃股票只更新你持有、關注和劇本裡的。籌碼、營收和全市場掃描要等晚上。</p>` : ''}${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股目前只有 ${Object.keys(mkt.us).length} 檔有最新價格，其他的免費來源從 ${md(stop)} 起沒有再更新。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
+      <footer>${now && now.tw ? html`<p>這個網站的每日整理還沒跑完，所以收盤價是剛剛直接向證交所拿的，到 ${md(now.tw)}。上櫃股票只更新你持有、關注和劇本裡的。籌碼、營收和全市場掃描要等晚上。</p>` : ''}${bad.length || stop ? html`<p class="oc">${bad.length ? `這次沒有更新完整：${bad.join('、')}。` : ''}${stop ? `美股每天整理的有 ${Object.keys(mkt.us).length} 檔，其他的點進去會現查。` : ''}</p>` : ''}<p>題材是人工整理，可能有遺漏或分錯。你的持股和紀錄只存在這個瀏覽器裡。內容不是投資建議，下單前請以券商和交易所的資料為準。</p><${Sources} /></footer>
     </div></div>`;
 }
 
@@ -313,7 +313,7 @@ function Browse({ x }) {
   const tip = g === '新上市櫃' ? '分類表整理以後才上市櫃的公司，還沒有歸到產業。上市不久的股票，歷史資料少，波動通常也比較大。' : lens === 'theme' ? (us && TIP_US[g] || TIP[g]) + '題材是人工挑選的，不是官方分類，買之前請確認公司實際做什麼。' : lens === 'etf' ? TIP_ETF[g] : us ? 'S&P 500 名單是 2026 年 3 月底的，之後的更換沒有反映。成分股用 GICS 分類，其他公司用那斯達克的分類，兩邊標準不同。' : '證交所和櫃買中心的官方產業別。同一產業裡，公司做的事可能差很多。';
   const live = us && Object.keys(mkt.us).length;
   return html`${head}
-    ${us && html`<p class="warn" style="margin:18px 0 0">美股目前有 ${f0(live)} 檔有一週內的收盤價，主要是題材股、常見 ETF 和 S&P 500。其他的資料來源停更了，所以不顯示價格。</p>`}
+    ${us && html`<p class="warn" style="margin:18px 0 0">美股目前有 ${f0(live)} 檔有一週內的收盤價，主要是題材股、常見 ETF 和 S&P 500。其他的點進去會現查。</p>`}
     <div class="map">${groups.map(([k, c]) => html`<button type="button" aria-pressed=${String(g === k)} style=${`flex:${c} 1 ${Math.max(k.length * 15 + 24, Math.min(c, 220) * 1.1)}px`} onClick=${() => setPick(k)}><span>${k}</span><b>${c}</b></button>`)}</div>
     <section style="margin-top:32px"><h2 class="show" style="font-size:36px;margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p>
     ${parts.map(([k, l]) => html`<h3 class="part">${k} <small>${l.length} 檔</small></h3><${Cells} list=${l} x=${x} />`)}</section>`;
@@ -359,7 +359,7 @@ function Stock(x) {
 function StockBody({ x }) {
   const deep = useChip(x.a.us ? null : `c/${x.a.code.slice(2, 4)}.json`), chipAll = useChip(x.a.us ? null : 'chips.json'), chip = deep && deep[x.a.code], sums = chipAll && chipAll.tw[x.a.code];
   const { a, q, st, put } = x, star = st.stars.includes(a.code), mine = x.sum.open.filter(l => l.code === a.code);
-  useEffect(() => { if (x.now && x.now.tw && !a.us && stale(a)) x.more(a.code); }, [x.now]);
+  useEffect(() => { if (a.us ? !q || !q.h || q.date < want(Date.now(), true) : x.now && x.now.tw && stale(a)) x.more(a.code); }, [x.now]);
   const g = a.themes[0], peers = Object.values(all).filter(o => o !== a && o.us === a.us && (g ? o.themes.includes(g) : o.g === a.g && o.etf === a.etf)).slice(0, 12).map(o => o.code);
   // 成本線要和走勢對齊同一天。收盤價剛直接補過、籌碼還沒更新的那幾天，成本用上一次的
   const n = chip && chipAll && q && q.date > chipAll.date ? x.now ? Math.max(1, x.now.ix.filter(r => r[0] > chipAll.date).length) : 9 : 0, own = q && q.h && (!chip || q.h.length >= chip.c.length), H = own ? q.h : chip ? [...chip.c, ...(n ? [q.close] : [])] : null;
@@ -374,7 +374,7 @@ function StockBody({ x }) {
     </div>
     <div class="chips" style="margin:0 0 30px;gap:8px"><button type="button" class="btn" onClick=${() => go('calc', a.code)}>算可以買幾股</button><button type="button" class="btn alt" onClick=${() => go('test', a.code)}>回測</button>
       <button type="button" class="btn alt" aria-pressed=${String(star)} onClick=${() => put(o => ({ stars: star ? o.stars.filter(c => c !== a.code) : [...o.stars, a.code] }))}>${star ? '取消關注' : '加入關注'}</button>${Object.values(spec).filter(v => v.code === a.code).slice(-1).map(v => html`<button type="button" class="btn alt" onClick=${() => go('fut', v.k)}>看個股期貨</button>`)}</div>
-    ${line ? html`<${Chart} q=${line} a=${a} mine=${mine} />` : !a.us && deep === null ? html`<p style="height:360px" class="s">正在讀取走勢…</p>` : q && html`<p class="wash">這檔沒有走勢圖。${a.us ? '目前只有題材股、大型股和常見 ETF 有。想看走勢圖，把代號加進 GitHub 上的 watchlist-us.txt。' : ''}</p>`}
+    ${line ? html`<${Chart} q=${line} a=${a} mine=${mine} />` : !a.us && deep === null ? html`<p style="height:360px" class="s">正在讀取走勢…</p>` : q && html`<p class="wash">這檔沒有走勢圖。${a.us ? '價格是現查的，免費的來源一小時最多查 300 次，查不到的話過一陣子再試。' : ''}</p>`}
     ${sums && html`<${Holders} a=${a} q=${q} v=${sums} s=${chip} d=${chipAll} />`}
     ${q && q.rv && html`<${Revenue} q=${q} />`}
     ${q && !a.us && html`<${Jail} q=${q} a=${a} />`}
