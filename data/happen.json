@@ -1,6 +1,76 @@
 {
- "checked": "2026-12-29",
+ "checked": "2026-12-30",
  "events": [
+  {
+   "d": "2026-12-29",
+   "tw": "2026-12-30",
+   "us": "2026-12-29",
+   "side": -1,
+   "t": "Google 證實駭客偷走兩個 AI 模型的程式碼",
+   "s": "入侵發生在 12/24 到 12/25。美國科技股當天跌，半導體跌最多，不過美債殖利率那天也在升，兩件事分不開。做資安的公司反而受惠，台股 12/30 有好幾檔資安股漲停。",
+   "src": [
+    [
+     "中央社",
+     "https://www.cna.com.tw/news/ait/202612300006.aspx"
+    ],
+    [
+     "鉅亨網",
+     "https://news.cnyes.com/news/id/6708431"
+    ],
+    [
+     "中央社台股",
+     "https://www.cna.com.tw/news/afe/202612300121.aspx"
+    ]
+   ]
+  },
+  {
+   "d": "2026-12-28",
+   "tw": "2026-12-29",
+   "us": "2026-12-28",
+   "side": -1,
+   "t": "美國空襲古巴",
+   "s": "台灣時間下午 3 點左右開始，台股已經收盤，隔天才反應。打的是哈瓦那港的軍事設施和造船廠，古巴宣布和美國斷交。古巴不是主要產油國，油價衝高之後當天就跌回來。",
+   "src": [
+    [
+     "美聯社",
+     "https://www.opb.org/article/2026/12/28/us-strikes-cuba-in-a-major-escalation-after-threatening-the-island-for-months/"
+    ],
+    [
+     "NBC",
+     "https://www.nbcnews.com/world/latin-america/us-launches-military-strike-cuba-rcna616710"
+    ],
+    [
+     "中時",
+     "https://www.chinatimes.com/realtimenews/20261229002681-260410"
+    ],
+    [
+     "中央社油價",
+     "https://tw.stock.yahoo.com/news/%E8%83%BD%E6%BA%90%E7%9B%A4%E5%BE%8C-%E4%B8%8B%E6%BB%91-223937083.html"
+    ]
+   ]
+  },
+  {
+   "d": "2026-12-27",
+   "tw": "2026-12-28",
+   "us": "2026-12-28",
+   "side": -1,
+   "t": "川普不簽也不否決，晶片出口管制法案自動生效",
+   "s": "生效日各家報的是 1/1 或 1/2。和「美中休戰延長」擠在同一個台股交易日（12/28），兩件事的影響分不開。",
+   "src": [
+    [
+     "自由財經",
+     "https://ec.ltn.com.tw/article/breakingnews/5685406"
+    ],
+    [
+     "聯合報",
+     "https://udn.com/news/story/6813/9965418"
+    ],
+    [
+     "中央社",
+     "https://www.gvm.com.tw/article/135629"
+    ]
+   ]
+  },
   {
    "d": "2026-12-24",
    "tw": "2026-12-28",
@@ -22,7 +92,7 @@
    "w": 2,
    "side": -1,
    "t": "美國國會通過加嚴晶片出口管制的法案",
-   "s": "眾議院 331 比 0 通過，還要等總統簽署。輝達同時被調降信用評等，兩件事混在一起，分不出各佔多少。",
+   "s": "眾議院 331 比 0 通過，川普 12/27 說不簽也不否決，會自動生效。輝達同時被調降信用評等，兩件事混在一起，分不出各佔多少。",
    "src": [
     [
      "中央社",
@@ -125,6 +195,20 @@
  ],
  "calendar": [
   {
+   "d": "2026-12-30",
+   "k": "min",
+   "t": "聯準會公布 12 月的會議紀錄",
+   "s": "台股當天早上反應",
+   "src": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "d": "2027-01-08",
+   "k": "job",
+   "t": "美國公布 12 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-01-13",
    "k": "cpi",
    "t": "美國公布 12 月物價（CPI）",
@@ -160,11 +244,25 @@
    "src": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
+   "d": "2027-02-05",
+   "k": "job",
+   "t": "美國公布 1 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-02-11",
    "k": "cpi",
    "t": "美國公布 1 月物價（CPI）",
    "s": "台股隔天才反應",
    "src": "https://www.bls.gov/schedule/news_release/cpi.htm"
+  },
+  {
+   "d": "2027-03-05",
+   "k": "job",
+   "t": "美國公布 2 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
   },
   {
    "d": "2027-03-10",
@@ -202,6 +300,13 @@
    "src": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
+   "d": "2027-04-02",
+   "k": "job",
+   "t": "美國公布 3 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-04-13",
    "k": "cpi",
    "t": "美國公布 3 月物價（CPI）",
@@ -230,11 +335,25 @@
    "src": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
   },
   {
+   "d": "2027-05-07",
+   "k": "job",
+   "t": "美國公布 4 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-05-12",
    "k": "cpi",
    "t": "美國公布 4 月物價（CPI）",
    "s": "台股隔天才反應",
    "src": "https://www.bls.gov/schedule/news_release/cpi.htm"
+  },
+  {
+   "d": "2027-06-04",
+   "k": "job",
+   "t": "美國公布 5 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
   },
   {
    "d": "2027-06-09",
@@ -265,6 +384,13 @@
    "s": "沒有固定時間，通常是中午前後，台股當天就反應"
   },
   {
+   "d": "2027-07-02",
+   "k": "job",
+   "t": "美國公布 6 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-07-14",
    "k": "cpi",
    "t": "美國公布 6 月物價（CPI）",
@@ -293,11 +419,25 @@
    "src": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
   },
   {
+   "d": "2027-08-06",
+   "k": "job",
+   "t": "美國公布 7 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-08-11",
    "k": "cpi",
    "t": "美國公布 7 月物價（CPI）",
    "s": "台股隔天才反應",
    "src": "https://www.bls.gov/schedule/news_release/cpi.htm"
+  },
+  {
+   "d": "2027-09-03",
+   "k": "job",
+   "t": "美國公布 8 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
   },
   {
    "d": "2027-09-09",
@@ -328,6 +468,13 @@
    "s": "沒有固定時間，通常是中午前後，台股當天就反應"
   },
   {
+   "d": "2027-10-08",
+   "k": "job",
+   "t": "美國公布 9 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-10-14",
    "k": "cpi",
    "t": "美國公布 9 月物價（CPI）",
@@ -349,6 +496,13 @@
    "s": "沒有固定時間，通常是中午前後，台股當天就反應"
   },
   {
+   "d": "2027-11-05",
+   "k": "job",
+   "t": "美國公布 10 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
+  },
+  {
    "d": "2027-11-10",
    "k": "cpi",
    "t": "美國公布 10 月物價（CPI）",
@@ -361,6 +515,13 @@
    "t": "美國聯準會利率決議",
    "s": "台股當天早上反應，會附上新的利率預估",
    "src": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+  },
+  {
+   "d": "2027-12-03",
+   "k": "job",
+   "t": "美國公布 11 月就業報告（非農）",
+   "s": "台股下一個交易日才反應",
+   "src": "https://www.bls.gov/schedule/news_release/empsit.htm"
   },
   {
    "d": "2027-12-10",

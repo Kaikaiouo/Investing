@@ -1,11 +1,12 @@
 // 今日頁：大盤在哪裡、和國外比、貴不貴、什麼在推動，以及消息反應了沒。數字全部由 macro.py 每天算好。
-import { html, useState, useData, useChip, useWidth, kept, useKept, Chips, Fold, Term, pct, f0, signed, tone, Pill, md, today } from './ui.js';
+import { html, useState, useEffect, useData, useChip, json, useWidth, kept, useKept, Chips, Fold, Term, pct, f0, signed, tone, Pill, md, today } from './ui.js';
 import { Plays, Works, helpful, useProof } from './test.js';
 import { rowOf, waysIn } from './acct.js';
 import { sellOf } from './sets.js';
 import { extend } from './fresh.js';
 import { IX, hm } from './live.js';
 import { Day } from './day.js';
+import { NEWS_URL } from './config.js';
 
 /** 讀大盤資料。null 讀取中、false 讀不到 */
 const wait = d => html`<p class="edge" style="margin-top:20px;padding-top:18px">${d === false ? '讀不到大盤資料，請稍後重新整理。' : '正在讀取大盤資料…'}</p>`;
@@ -19,7 +20,7 @@ export function Market(x) {
   // 盤中的大盤只加在圖和數字上。在年線上面還是下面，一律看收盤
   const lq = x.lv && x.lv.q[IX], N = L && lq && +lq.day.replace(/-/g, '') > L.d.at(-1) && Math.abs(lq.p / L.c.at(-1) - 1) < .12 ? extend(L, [[lq.day, lq.p]]) : null, S = N || L;
   return [title, '', html`<div class="hero"><div><h1>${title}</h1>${L && html`<${Year} L=${S} at0=${N && (lq.end ? '今天收盤' : `盤中 ${hm(lq.t)}`)} stay=${L.stay} x=${x} base=${k => lq && lq.day === k ? lq.ref : +k.replace(/-/g, '') === L.d.at(-1) ? L.c.at(-2) : null} />`}${x.pulse}
-        <div class="three"><div><small>離一年高點</small><b>−${n1(S ? (S.c.at(-1) / Math.max(...S.c) - 1) * 100 : ix.hi)}%</b></div><div><small><${Term} w="年線" t="離年線" /></small><b>${pct(S ? (S.c.at(-1) / S.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div></div>
+        <div class="three"><div><small>離一年高點</small><b>−${n1(S ? (S.c.at(-1) / Math.max(...S.c) - 1) * 100 : ix.hi)}%</b></div><div><small><${Term} w="年線" t="離年線" /></small><b>${pct(S ? (S.c.at(-1) / S.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div><${Hot} /></div>
       <${Do} x=${x} d=${d} over=${over} /></div>
     ${idle ? html`<p class="hint">把持股記到<a href="#hold">我的</a>，這裡每天會告訴你有沒有跌到賣出價、快被處置、投信在連買還是連賣。</p>` : html`<div class="cols own"><section class="half"><h2>你的劇本</h2><${Plays} x=${x} /></section><section class="half">${x.mine}</section></div>`}
     ${N ? html`<p class="s" style="margin-top:28px">上面的大盤是${lq.end ? '今天' : '盤中'}的數字。下面和各國的比較用收盤價，台股到 ${md(d.date)}，晚上才會更新。</p>` : L !== d.line && html`<p class="s" style="margin-top:28px">上面的大盤已經是 ${md(x.now.ix.at(-1)[0])} 收盤。下面和各國的比較還是 ${md(d.date)} 的，晚上才會更新。</p>`}
@@ -123,18 +124,52 @@ function verdict(e) {
   const r = e.r, good = e.side > 0; if (!r) return [`台股還沒開盤`, `${md(e.tw)} 才看得到反應`];
   if (e.auto === 'move') return [r.first === 'early' ? `之前就一直在${good ? '漲' : '跌'}` : '之前沒有預兆', { ...THEN, go: `之後繼續${good ? '漲' : '跌'}`, back: `之後${good ? '跌' : '漲'}回來了` }[r.then]];
   if (e.auto === 'due') return [Math.abs(r.t) >= r.sd * 1.5 ? '反應比平常大' : '反應不大', THEN[r.then]];
-  return [FIRST[r.first], THEN[r.then]];
+  return [r.first === 'none' && -e.side * r.t >= r.sd ? `${e.w > 1 ? '那幾天' : '那天'}反而${good ? '跌' : '漲'}` : FIRST[r.first], THEN[r.then]];
 }
-export function News(x) {
-  const d = x.macro; if (!d) return ['消息', '', wait(d)];
-  const h = d.facts && d.facts.hike;
-  return ['消息反應了沒', '看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。', html`<div class="cols news"><div class="main">
+export function News(x) { const d = x.macro; return ['消息', '', d ? html`<${Board} x=${x} d=${d} />` : wait(d)]; }
+
+/** 兩種看法：現在在發生什麼事（自動抓的標題），和大事發生之後台股怎麼走（查證過的） */
+function Board({ x, d }) {
+  const f = useFeed(), [see, setSee] = useKept('see', 'new'), h = d.facts && d.facts.hike;
+  return html`<div class="head tight"><h1>${see === 'new' ? '現在在發生什麼事' : '消息反應了沒'}</h1><${Chips} label="看哪一種" on=${see} pick=${setSee} items=${[['new', '最新消息'], ['done', '反應了沒']]} /></div>
+    <div class=${'cols news ' + see}><div class="main">${see === 'new' ? html`<${Latest} f=${f} old=${d.heads || []} />` : html`<p class="s lead">看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。</p>
       ${d.news.map(e => html`<${Item} key=${e.d + e.t} e=${e} />`)}
-      <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。標「利多」「利空」的是人工挑的，整理到 ${md(d.checked)}；大漲大跌的日子和固定會公布的事，是每天自動加的。</p></div>
+      <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。標「利多」「利空」的是人工挑選、查證過的，整理到 ${md(d.checked)}；大漲大跌的日子和固定會公布的事，是每天自動加的。</p>`}</div>
     <aside class="side next"><${Soon} list=${d.soon} /></aside>
-    <aside class="side">${d.heads && d.heads.length > 0 && html`<h2>最近三天的標題</h2><div class="edge">${d.heads.map(([t, s, u, n]) => html`<a class="row" href=${u} target="_blank" rel="noopener">${s}<br /><small>${n} ${md(t)} ${t.slice(11)}</small></a>`)}</div><p class="s" style="margin:8px 0 30px">每天自動抓的，只有標題，沒有判斷利多利空。</p>`}
-      ${h && html`<div class="wash"><h2>升息之後，會「利空出盡」嗎</h2><p>${h.from} 年以來聯準會升息 ${h.n} 次。之後 5 天台股上漲的比例是 <b>${h.up5}%</b>，平常是 ${h.all5}%。之後 20 天是 <b>${h.up20}%</b>，平常是 ${h.all20}%。</p><p style="margin-top:8px">就算已經提早反應，也不代表接下來會漲。</p></div>`}
-      ${x.said}</aside></div>`];
+    <aside class="side">${h && html`<div class="wash"><h2>升息之後，會「利空出盡」嗎</h2><p>${h.from} 年以來聯準會升息 ${h.n} 次。之後 5 天台股上漲的比例是 <b>${h.up5}%</b>，平常是 ${h.all5}%。之後 20 天是 <b>${h.up20}%</b>，平常是 ${h.all20}%。</p><p style="margin-top:8px">就算已經提早反應，也不代表接下來會漲。</p></div>`}
+      ${x.said}</aside></div>`;
+}
+
+/** 自動抓的標題，開著的時候每五分鐘看一次有沒有新的。null 讀取中、false 讀不到 */
+let feed = null, feedAt = 0;
+function useFeed() {
+  const [f, set] = useState(feed);
+  useEffect(() => {
+    let on = true;
+    const run = () => { if (document.visibilityState === 'hidden' || feed && Date.now() - feedAt < 3e5) return; feedAt = Date.now(); json(NEWS_URL).then(v => { feed = v; if (on) set(v); }, () => on && set(o => o || false)); };
+    run(); const t = setInterval(run, 6e4); document.addEventListener('visibilitychange', run);
+    return () => { on = false; clearInterval(t); document.removeEventListener('visibilitychange', run); };
+  }, []);
+  return f;
+}
+/** 今日頁的一行：現在最多家媒體在報什麼 */
+function Hot() {
+  const f = useFeed(); return f && f.big.length > 0 && Date.now() - Date.parse(f.at) < 432e5 ? html`<a class="now1" href="#news" onClick=${() => { kept.see = 'new'; }}><small>正在發生</small>${f.big.map(b => html`<b>${b.n}</b>`)}</a>` : null;
+}
+/** 標題的時間：今天只寫幾點，昨天和更早的加上日期 */
+const clock = t => t.slice(0, 10) === today() ? t.slice(11) : `${md(t)} ${t.slice(11)}`;
+const Line = ({ h: [t, s, u, n, more] }) => html`<a class="row hl" href=${u} target="_blank" rel="noopener"><time>${clock(t)}</time><span>${s}<i> </i><small>${n}${more ? `和另外 ${more} 家` : ''}</small></span></a>`;
+function Latest({ f, old }) {
+  const [side, setSide] = useKept('side', 'w'), [all, setAll] = useState(false);
+  if (f === null) return html`<p class="edge" style="padding-top:18px">正在讀取最新消息…</p>`;
+  if (!f) return html`<p>現在讀不到每小時整理的消息，先列出最近三天和大盤有關的標題。</p><div class="edge" style="margin-top:12px">${old.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div>`;
+  const late = (Date.now() - Date.parse(f.at)) / 36e5, at = new Date(f.at), when = clock(`${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`), list = f[side] || [];
+  return html`<p class="s lead">${late > 4 ? html`<b>${when} 整理的，已經 ${Math.floor(late)} 小時沒有新的。</b>` : `${when} 整理，${f.n} 家媒體。`}半夜和週末也會更新，這一頁開著會自己換上新的。</p>
+    ${f.big.map(b => html`<section class="hot1" key=${b.n}><div><h2>${b.n}</h2><small><span>一天內 ${b.c} 則</span> <span>${b.m} 家媒體</span></small></div><div>${b.h.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div></section>`)}
+    <section class="hot2"><div class="line"><h2>最新標題</h2><${Chips} label="看哪裡的標題" on=${side} pick=${k => { setSide(k); setAll(false); }} items=${[['w', '國際和美國'], ['t', '台股']]} /></div>
+      <div class="edge" style="margin-top:14px">${list.slice(0, all ? 99 : 7).map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div>
+      ${list.length > 7 && !all && html`<button type="button" class="btn alt wide" style="margin-top:14px" onClick=${() => setAll(true)}>再看 ${list.length - 7} 則</button>`}
+      <p class="s" style="margin-top:14px">程式自動抓的，只有標題，沒有判斷利多或利空，內容以媒體的原文為準。越多家在報的話題排越前面，不代表對股市影響越大。會動到大盤的事，查證之後才放進「反應了沒」。</p></section>`;
 }
 /** 接下來要注意的日子 */
 function Soon({ list }) {

@@ -298,7 +298,7 @@ def react(ev, ix, more):
     return out
 
 
-WHEN = {"fed": ("America/New_York", 14, 0), "cpi": ("America/New_York", 8, 30), "ecb": ("Europe/Berlin", 14, 15), "tsm": ("Asia/Taipei", 14, 0)}  # 公布的當地時間。日本和台灣央行沒有固定幾點
+WHEN = {"fed": ("America/New_York", 14, 0), "min": ("America/New_York", 14, 0), "cpi": ("America/New_York", 8, 30), "job": ("America/New_York", 8, 30), "ecb": ("Europe/Berlin", 14, 15), "tsm": ("Asia/Taipei", 14, 0)}  # 公布的當地時間。日本和台灣央行沒有固定幾點
 
 
 def moment(c):
@@ -359,7 +359,7 @@ def enter(ix, tr, hold=250, step=21):
     return out
 
 
-TOPIC = {"fed": "聯準會|FOMC|升息|降息|利率", "cpi": "物價|CPI|通膨", "ecb": "歐洲央行", "boj": "日本央行|日銀", "cbc": "央行|理監事", "tsm": "台積電"}
+TOPIC = {"fed": "聯準會|FOMC|升息|降息|利率", "cpi": "物價|CPI|通膨", "job": "就業|非農|失業", "ecb": "歐洲央行", "boj": "日本央行|日銀", "cbc": "央行|理監事", "tsm": "台積電"}
 MARKET = "台股|美股|費半|關稅|管制|台積電|輝達|聯準會|升息|國安基金|外資"
 
 
