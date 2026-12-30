@@ -3,31 +3,31 @@ on:
   schedule:
     # GitHub 的排程會晚 4 到 7 小時才開始，要不要真的跑由 due.py 決定，不需要的幾秒鐘就結束。
     # 分開寫成一行一個時間：以前三行，一天三次都有跑；改成一行寫半小時一次，前一次還在排隊時後面的就不見了，20 小時只跑兩次（12/29 量的）
-    - cron: "10 0 * * 1-5"
-    - cron: "23 1 * * 1-5"
-    - cron: "36 2 * * 1-5"
-    - cron: "49 3 * * 1-5"
-    - cron: "9 4 * * 1-5"
-    - cron: "22 5 * * 1-5"
-    - cron: "35 6 * * 1-5"
-    - cron: "48 7 * * 1-5"
-    - cron: "8 8 * * 1-5"
-    - cron: "21 9 * * 1-5"
-    - cron: "34 10 * * 1-5"
-    - cron: "47 11 * * 1-5"
-    - cron: "7 12 * * 1-5"
-    - cron: "20 13 * * 1-5"
-    - cron: "33 14 * * 1-5"
-    - cron: "46 15 * * 1-5"
-    - cron: "6 16 * * 1-5"
-    - cron: "19 17 * * 1-5"
-    - cron: "32 18 * * 1-5"
-    - cron: "45 19 * * 1-5"
-    - cron: "5 20 * * 1-5"
-    - cron: "18 21 * * 1-5"
-    - cron: "31 22 * * 1-5"
-    - cron: "44 23 * * 1-5"
-    - cron: "17 1 * * 6"
+    # 週末也排，是為了最後面那個「最新消息」
+    - cron: "10 0 * * *"
+    - cron: "23 1 * * *"
+    - cron: "36 2 * * *"
+    - cron: "49 3 * * *"
+    - cron: "9 4 * * *"
+    - cron: "22 5 * * *"
+    - cron: "35 6 * * *"
+    - cron: "48 7 * * *"
+    - cron: "8 8 * * *"
+    - cron: "21 9 * * *"
+    - cron: "34 10 * * *"
+    - cron: "47 11 * * *"
+    - cron: "7 12 * * *"
+    - cron: "20 13 * * *"
+    - cron: "33 14 * * *"
+    - cron: "46 15 * * *"
+    - cron: "6 16 * * *"
+    - cron: "19 17 * * *"
+    - cron: "32 18 * * *"
+    - cron: "45 19 * * *"
+    - cron: "5 20 * * *"
+    - cron: "18 21 * * *"
+    - cron: "31 22 * * *"
+    - cron: "44 23 * * *"
   workflow_dispatch: # 也可以手動執行
   push: # 改了程式或追蹤清單就重跑一次
     branches: [main]
@@ -134,3 +134,10 @@ jobs:
             (cd out && rm -rf .git && git init -q -b chips && git add . && git commit -qm "籌碼 $(date -u +%F)" &&
               git push -qf "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" chips)
           done
+
+  # 最新消息：每次開始都跑，不管行情要不要更新。
+  # 它自己也有排程（news.yml），但 GitHub 對新的排程很慢才開始，上線後五個半小時一次都沒跑（2026-12-30 量的），所以這裡也接上
+  news:
+    uses: ./.github/workflows/news.yml
+    permissions:
+      contents: write

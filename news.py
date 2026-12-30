@@ -9,9 +9,12 @@ import email.utils
 import html
 import json
 import math
+import os
 import pathlib
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
 TW = dt.timezone(dt.timedelta(hours=8))
@@ -189,19 +192,35 @@ def pick(rows, now, hours=24, top=4, each=3, long=14):
     return out
 
 
+def stale(at, now, minutes=20):
+    """兩個排程可能差不多同時開始，二十分鐘內更新過就不用再抓"""
+    return not at or now - dt.datetime.fromisoformat(at) > dt.timedelta(minutes=minutes)
+
+
 def main():
     now, errors = dt.datetime.now(TW), {}
 
     def read(url):
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (invest-daily-update)"})
         return urllib.request.urlopen(req, timeout=30).read().decode("utf8", "replace")
-    def last(name):
-        try:
-            return json.loads(read(OLD.replace("news.json", name)))
-        except Exception as e:  # 第一次跑，還沒有
-            print(f"沒有上一次的 {name}：{type(e).__name__}", file=sys.stderr)
-            return None
-    pool, days = {x[2]: x for x in last("pool.json") or []}, last("days.json") or {}
+
+    def last(name, empty):
+        """上一次存的。第一次跑還沒有（404）才從空的開始；只是一時連不上就不能當成沒有，不然之前記的會被蓋掉"""
+        for i in range(3):
+            try:
+                return json.loads(read(OLD.replace("news.json", name)))
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return empty
+                wrong = e
+            except (OSError, ValueError) as e:
+                wrong = e
+            time.sleep(5 * (i + 1))
+        print(f"讀不到上一次的 {name}，這次先不更新：{wrong}")
+        sys.exit(0)
+    if os.environ.get("EVENT") == "schedule" and not stale(last("news.json", {}).get("at"), now):
+        return print("剛剛才更新過，這次不用")
+    pool, days = {x[2]: x for x in last("pool.json", [])}, last("days.json", {})
     fresh = 0
     for name, url, kind in FEEDS:
         try:

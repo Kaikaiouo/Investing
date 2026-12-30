@@ -49,6 +49,11 @@ class News(unittest.TestCase):
         self.assertEqual(n.log(rows, "2026-12-29"), {})
         self.assertEqual(n.log([], "2026-12-30"), {})
 
+    def test_stale(self):
+        self.assertTrue(n.stale(None, NOW))
+        self.assertTrue(n.stale("2026-12-30T06:30:00+00:00", NOW))  # 半小時前
+        self.assertFalse(n.stale("2026-12-30T06:50:00+00:00", NOW))
+
     def test_topics(self):
         for t, want in (("胡塞稱襲沙烏地能源設施 喊撤離紅海7港", "中東"), ("聯準會會議紀要將出爐", "聯準會和利率"), ("Google AI程式碼遭駭", "Google 遭駭"), ("美債標售需求疲弱", "美國公債"), ("蒙古認定11歲男童為活佛", None)):
             self.assertEqual(n.topic(t), want, t)

@@ -51,12 +51,12 @@ on:
     - cron: "15 23 * * *"
     - cron: "45 23 * * *"
   workflow_dispatch:
+  workflow_call: # 「每日更新行情」每次開始也會叫它
   push:
     branches: [main]
     paths: [news.py, test_news.py, .github/workflows/news.yml]
 permissions:
   contents: write
-concurrency: news
 jobs:
   news:
     runs-on: ubuntu-latest
@@ -67,11 +67,14 @@ jobs:
           ref: main
       - run: python3 -m unittest test_news
       - run: python3 news.py
+        env:
+          EVENT: ${{ github.event_name }}
       - name: 存檔 # 放在 news 分支，每次整個換掉，不留歷史，也不會讓網站重新上線
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f out/news.json ] || exit 0 # 剛剛才更新過，這次不用
           cd out && git init -q -b news && git add news.json pool.json days.json && git commit -qm "消息 $(date -u '+%F %H:%M')"
-          git push -qf "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" news
+          for i in 1 2 3; do git push -qf "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" news && exit 0; sleep 5; done; exit 1

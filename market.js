@@ -162,9 +162,9 @@ const Line = ({ h: [t, s, u, n, more] }) => html`<a class="row hl" href=${u} tar
 function Latest({ f, old }) {
   const [side, setSide] = useKept('side', 'w'), [all, setAll] = useState(false);
   if (f === null) return html`<p class="edge" style="padding-top:18px">正在讀取最新消息…</p>`;
-  if (!f) return html`<p>現在讀不到每小時整理的消息，先列出最近三天和大盤有關的標題。</p><div class="edge" style="margin-top:12px">${old.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div>`;
+  if (!f) return html`<p>現在讀不到自動整理的消息，先列出最近三天和大盤有關的標題。</p><div class="edge" style="margin-top:12px">${old.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div>`;
   const late = (Date.now() - Date.parse(f.at)) / 36e5, when = clock(taipei(Date.parse(f.at))), list = f[side] || [];
-  return html`<p class="s lead">${late > 4 ? html`<b>${when} 整理的，已經 ${Math.floor(late)} 小時沒有新的。</b>` : `${when} 整理，${f.n} 家媒體。`}半夜和週末也會更新，這一頁開著會自己換上新的。</p>
+  return html`<p class="s lead">${late > 4 ? html`<b>${when} 整理的，已經 ${Math.floor(late)} 小時沒有新的。</b>` : `${when} 整理，${f.n} 家媒體。`}半夜和週末也會更新，大約一到一個半小時一次，這一頁開著會自己換上新的。</p>
     ${f.big.map(b => html`<section class="hot1" key=${b.n}><div><h2>${b.n}</h2><small><span>一天內 ${b.c} 則</span> <span>${b.m} 家媒體</span></small></div><div>${b.h.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div></section>`)}
     <section class="hot2"><div class="line"><h2>最新標題</h2><${Chips} label="看哪裡的標題" on=${side} pick=${k => { setSide(k); setAll(false); }} items=${[['w', '國際和美國'], ['t', '台股']]} /></div>
       <div class="edge" style="margin-top:14px">${list.slice(0, all ? 99 : 7).map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div>
