@@ -37,6 +37,18 @@ class News(unittest.TestCase):
         self.assertEqual(n.pick([], NOW), {"big": [], "w": [], "t": []})
         self.assertEqual(n.pick(cuba, NOW + dt.timedelta(days=2))["big"], [])  # 超過一天就不算最新的
 
+    def test_burst(self):
+        """名單上沒有的國家突然很多家在報，也要抓得到，而且要接回完整的名字"""
+        what = "強震釀災 救難隊挺進|總理宣布進入緊急狀態|機場關閉 班機大亂|災後物價飆漲 央行出手|罹難人數攀升 國際馳援|電網受損 水力發電停擺|世界遺產倒塌|餘震不斷 民眾露宿街頭|旅行社取消行程|股市暫停交易|道路中斷 物資難送".split("|")
+        rows = [row(f"{8 + i:02}:00", f"尼泊爾{t}", ["中央社", "經濟日報", "BBC 中文", "鉅亨網", "自由時報"][i % 5]) for i, t in enumerate(what)]
+        self.assertEqual([x[0] for x in n.burst(*n.group(rows))], ["尼泊爾"])
+        self.assertEqual(n.pick(rows, NOW + dt.timedelta(hours=5))["big"][0]["n"], "尼泊爾")
+        c, m, at, top = n.log(rows, "2026-12-30")["尼泊爾"]
+        self.assertEqual((c, m, at, len(top)), (10, 5, "2026-12-30 10:00", 4))
+        self.assertTrue(all(len(x) == 5 for x in top))  # macro.py 要用第五個：另外幾家
+        self.assertEqual(n.log(rows, "2026-12-29"), {})
+        self.assertEqual(n.log([], "2026-12-30"), {})
+
     def test_topics(self):
         for t, want in (("胡塞稱襲沙烏地能源設施 喊撤離紅海7港", "中東"), ("聯準會會議紀要將出爐", "聯準會和利率"), ("Google AI程式碼遭駭", "Google 遭駭"), ("美債標售需求疲弱", "美國公債"), ("蒙古認定11歲男童為活佛", None)):
             self.assertEqual(n.topic(t), want, t)

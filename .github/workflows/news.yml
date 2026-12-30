@@ -73,5 +73,5 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cd out && git init -q -b news && git add news.json pool.json && git commit -qm "消息 $(date -u '+%F %H:%M')"
+          cd out && git init -q -b news && git add news.json pool.json days.json && git commit -qm "消息 $(date -u '+%F %H:%M')"
           git push -qf "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" news

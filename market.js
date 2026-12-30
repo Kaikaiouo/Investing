@@ -123,7 +123,7 @@ const FIRST = { early: '提早反應了', day: '那時候才反應', none: '看�
 function verdict(e) {
   const r = e.r, good = e.side > 0; if (!r) return [`台股還沒開盤`, `${md(e.tw)} 才看得到反應`];
   if (e.auto === 'move') return [r.first === 'early' ? `之前就一直在${good ? '漲' : '跌'}` : '之前沒有預兆', { ...THEN, go: `之後繼續${good ? '漲' : '跌'}`, back: `之後${good ? '跌' : '漲'}回來了` }[r.then]];
-  if (e.auto === 'due') return [Math.abs(r.t) >= r.sd * 1.5 ? '反應比平常大' : '反應不大', THEN[r.then]];
+  if (e.auto) return [Math.abs(r.t) >= r.sd * 1.5 ? '反應比平常大' : '反應不大', THEN[r.then]];
   return [r.first === 'none' && -e.side * r.t >= r.sd ? `${e.w > 1 ? '那幾天' : '那天'}反而${good ? '跌' : '漲'}` : FIRST[r.first], THEN[r.then]];
 }
 export function News(x) { const d = x.macro; return ['消息', '', d ? html`<${Board} x=${x} d=${d} />` : wait(d)]; }
@@ -134,7 +134,7 @@ function Board({ x, d }) {
   return html`<div class="head tight"><h1>${see === 'new' ? '現在在發生什麼事' : '消息反應了沒'}</h1><${Chips} label="看哪一種" on=${see} pick=${setSee} items=${[['new', '最新消息'], ['done', '反應了沒']]} /></div>
     <div class=${'cols news ' + see}><div class="main">${see === 'new' ? html`<${Latest} f=${f} old=${d.heads || []} />` : html`<p class="s lead">看台股在消息之前、當天、之後怎麼走，用固定的公式判斷，不憑感覺。</p>
       ${d.news.map(e => html`<${Item} key=${e.d + e.t} e=${e} />`)}
-      <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。標「利多」「利空」的是人工挑選、查證過的，整理到 ${md(d.checked)}；大漲大跌的日子和固定會公布的事，是每天自動加的。</p>`}</div>
+      <p class="s" style="margin-top:16px">前 20 天就先往那個方向走，而且幅度超過平常，算「提早反應」。當天超過平常的 1.5 倍，算「那時候才反應」。平常的幅度用消息之前 250 天算。同一天常常不只一件事，所以這是「那段時間台股怎麼走」，不是「這件事造成多少」。標「利多」「利空」的是人工挑選、查證過的，整理到 ${md(d.checked)}；其他是程式每天自動加的：大漲大跌的日子、固定會公布的事，還有突然很多媒體在報的大消息。自動加的不判斷利多利空。</p>`}</div>
     <aside class="side next"><${Soon} list=${d.soon} /></aside>
     <aside class="side">${h && html`<div class="wash"><h2>升息之後，會「利空出盡」嗎</h2><p>${h.from} 年以來聯準會升息 ${h.n} 次。之後 5 天台股上漲的比例是 <b>${h.up5}%</b>，平常是 ${h.all5}%。之後 20 天是 <b>${h.up20}%</b>，平常是 ${h.all20}%。</p><p style="margin-top:8px">就算已經提早反應，也不代表接下來會漲。</p></div>`}
       ${x.said}</aside></div>`;
@@ -178,7 +178,7 @@ function Soon({ list }) {
   return html`<h2>接下來要注意的日子</h2><div class="edge">${list.slice(0, 4).map(row)}</div>${list.length > 4 && html`<details><summary>再之後的 ${list.length - 4} 件</summary>${list.slice(4).map(row)}</details>`}<p class="s"><a href=${sub}>加到手機行事曆</a>，日期有變動會自己更新。${/Android/.test(navigator.userAgent) ? '安卓手機要先用電腦打開這個連結加一次，之後手機會同步。' : ''}</p>`;
 }
 function Item({ e }) {
-  const r = e.r, good = e.side > 0, tag = e.auto === 'move' ? good ? '大漲' : '大跌' : e.auto === 'due' ? '已公布' : good ? '利多' : '利空', [now, then] = verdict(e);
+  const r = e.r, good = e.side > 0, tag = e.auto === 'move' ? good ? '大漲' : '大跌' : e.auto === 'due' ? '已公布' : e.auto === 'hot' ? '大消息' : good ? '利多' : '利空', [now, then] = verdict(e);
   const more = r ? [['費半', r.sx, '%'], ['標普 500', r.sp, '%'], ['美元兌台幣', r.fx, '%'], ['美國 2 年期利率', r.y2, '']].filter(m => m[1]) : [], show = (v, u) => u ? pct(v) : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(Math.abs(v) / 100).toFixed(2)}`;
   return html`<article class="ev"><p class="s">${md(e.d)} <span class="tag">${tag}</span></p><h2>${e.t}</h2><p class="how"><b>${now}</b>，${then}。</p>
     ${r && html`<div class="tri"><div><small>之前 20 天</small><${Pill} v=${r.b} /></div><div><small>${e.w > 1 ? `反應 ${e.w} 天` : '當天'}</small><${Pill} v=${r.t} /></div><div><small>${r.n ? `之後 ${r.n} 天` : '之後'}</small>${r.n ? html`<${Pill} v=${r.s} />` : html`<span class="pill">還沒到</span>`}</div></div>`}

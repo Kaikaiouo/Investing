@@ -24,6 +24,7 @@ import zoneinfo
 
 import numpy as np
 
+import news
 import update as u
 
 HIST, ENV, OUT, VALUE, HAPPEN, HEADS, ICS = (u.DATA / f for f in ("macro-hist.json", "env.json", "macro.json", "valuation.json", "happen.json", "heads.json", "calendar.ics"))
@@ -368,8 +369,25 @@ def titles(arch, days, want, n=3):
     return [x for d in days for x in (arch or {}).get(d, []) if re.search(want, x[1])][:n]
 
 
-def auto(h, happen, arch, today):
-    """不用人整理的兩種：大漲大跌的日子，還有固定會公布、日期已經過了的事。附近已經有人工整理過的就不重複"""
+def hot(days, d, happen):
+    """突然很多媒體在報的事：一天十則以上、四家以上，而且是前三天的兩倍以上。同一個話題七天內只列一次，人工整理過的不重複。
+    days: news.py 每天記的 {日期: {話題: [幾則, 幾家, 開始的時間, 標題]}}；d: 台股交易日"""
+    out, last, known = [], {}, dict(news.TOPICS)
+    for i, day in enumerate(sorted(days)):
+        for n, (c, m, start, rows) in days[day].items():
+            before = [days[x].get(n, [0])[0] for x in sorted(days)[max(0, i - 3):i]]
+            if c < 10 or m < 4 or not before or c < 2 * max(before) or (dt.date.fromisoformat(day) - last.get(n, dt.date.min)).days <= 7:
+                continue
+            last[n] = dt.date.fromisoformat(day)
+            k = (bisect.bisect_left if start[11:] < "13:30" else bisect.bisect_right)(d, day_no(day))  # 台股收盤後才發生的，下一個交易日才反應
+            word = known.get(n) or re.compile(re.escape(n))
+            if k < len(d) and not any(abs(bisect.bisect_left(d, day_no(e["tw"])) - k) <= 3 and word.search(e["t"] + e["s"]) for e in happen.get("events", [])):
+                out.append((k, day, n, c, m, rows))
+    return out
+
+
+def auto(h, happen, arch, today, seen=None):
+    """不用人整理的三種：大漲大跌的日子、固定會公布而且日期已經過了的事，還有突然很多媒體在報的事。附近已經有人工整理過的就不重複"""
     ix = h["ix"]
     d, v = [x[0] for x in ix], np.array([x[1] for x in ix], float)
     r, at = v[1:] / v[:-1] - 1, lambda day: bisect.bisect_left(d, day_no(day))
@@ -391,6 +409,8 @@ def auto(h, happen, arch, today):
                 text = f"{'維持在' if abs(gap) < .01 else '升到' if gap > 0 else '降到'} {new[-1] - .25:.2f}% 到 {new[-1]:.2f}%。"
         done.append(k)
         out.append({"d": c["d"], "tw": iso(d[k]), "us": c["d"], "side": 1 if v[k] >= v[k - 1] else -1, "auto": "due", "t": c["t"], "s": text, "h": titles(arch, near, TOPIC[c["k"]]), "src": [["官方", c["src"]]] if c.get("src") else []})
+    for k, day, n, c, m, rows in hot(seen or {}, d, happen):
+        out.append({"d": day, "tw": iso(d[k]), "us": day, "side": 1 if v[k] >= v[k - 1] else -1, "auto": "hot", "t": max(rows, key=lambda x: x[4])[1], "s": f"「{n}」這個話題，一天內 {m} 家媒體報了 {c} 則。同一天可能還有別的事。", "h": [x[:4] for x in rows], "src": []})
     us = [x[0] for x in h["sp"]]
     for k in range(max(260, len(d) - 40), len(d)):
         if abs(r[k - 1]) < 2.5 * r[k - 251:k - 1].std(ddof=1) or any(abs(k - j) <= 1 for j in done):
@@ -404,7 +424,7 @@ def auto(h, happen, arch, today):
     return out
 
 
-def build(h, val, happen, today, arch=None):
+def build(h, val, happen, today, arch=None, seen=None):
     ix = h["ix"]
     days = [x[0] for x in ix]
     usd = [[d, x[1] / f] for (d, _), x, f in zip(h["tr"], h["tr"], asof([x[0] for x in h["tr"]], h["fx"])) if f == f]
@@ -447,7 +467,7 @@ def build(h, val, happen, today, arch=None):
     rate = {"fed": [round(fed - .25, 2), fed], "y2": h["y2"][-1][1], "more": round((h["y2"][-1][1] - (fed - .125)) / .25, 1)}
 
     more = {"sx": (h["sx"], True), "sp": (h["sp"], True), "fx": (h["fx"], False), "y2": (h["y2"], True)}
-    every = sorted(happen.get("events", []) + auto(h, happen, arch, today), key=lambda e: e["d"], reverse=True)[:14]
+    every = sorted(happen.get("events", []) + auto(h, happen, arch, today, seen), key=lambda e: e["d"], reverse=True)[:14]
     news = [{**ev, "r": react(ev, ix, more)} for ev in every]
     soon = sorted((local(c) for c in happen.get("calendar", [])), key=lambda c: c["d"])  # 美國和歐洲的，換成台灣的日期和時間
     soon = [c for c in soon if c["d"] >= today.isoformat()][:9]
@@ -522,7 +542,13 @@ def main():
     if "--no-fetch" not in sys.argv:
         arch = heads(arch, today, errors)
         u.save(HEADS, arch)
-    out = build(h, val, read(HAPPEN, {}), today, arch)
+    seen = {}
+    if "--no-fetch" not in sys.argv:
+        try:
+            seen = json.loads(urllib.request.urlopen(news.OLD.replace("news.json", "days.json"), timeout=40).read())
+        except Exception as e:
+            errors["每天的話題"] = f"{type(e).__name__}: {e}"[:150]
+    out = build(h, val, read(HAPPEN, {}), today, arch, seen)
     out["heads"] = [x for d in sorted(arch, reverse=True)[:3] for x in reversed(arch[d])][:12]
     out["errors"] = errors
     u.save(OUT, out)

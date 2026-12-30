@@ -142,6 +142,12 @@ class Auto(unittest.TestCase):
         self.h["fed"][1][1] = 4.0
         self.assertEqual(m.auto(self.h, {"calendar": cal[:1]}, {}, self.last)[0]["s"], "維持在 3.75% 到 4.00%。")
 
+    def test_hot(self):
+        x = [14, 5, f"{self.day(384)} 10:00", [[f"{self.day(384)} 10:00", "小標題", "https://x", "甲", 0], [f"{self.day(384)} 11:00", "最多家報的", "https://y", "乙", 3]]]
+        e = [i for i in m.auto(self.h, {}, {}, self.last, {self.day(383): {}, self.day(384): {"尼泊爾": x}}) if i["auto"] == "hot"][0]
+        self.assertEqual((e["t"], e["tw"], e["h"][0]), ("最多家報的", self.day(384), x[3][0][:4]))
+        self.assertTrue(m.react(e, self.h["ix"], {}))
+
     def test_path(self):
         s = [[20250000 + i, 100.0 + (i if i < 290 else 580 - i * 1.0 - 300)] for i in range(300)]
         p = m.path(s, 50)
@@ -206,6 +212,16 @@ class Calendar(unittest.TestCase):
 
 
 class Files(unittest.TestCase):
+    def test_hot(self):
+        """突然很多媒體在報的事會自動列出來；本來就天天在報的、人工整理過的、七天內列過的不列"""
+        d = [20261224, 20261228, 20261229, 20261230, 20261231]
+        x = lambda c, n=5, at="10:00": [c, n, f"2026-12-28 {at}", [["2026-12-28 10:00", "標題", "https://x", "中央社", 2]]]
+        days = {"2026-12-27": {"中東": x(9)}, "2026-12-28": {"中東": x(12), "古巴": x(22, at="15:10"), "尼泊爾": x(14), "北韓": x(30, 3), "台海": x(9)}, "2026-12-29": {"古巴": x(60)}}
+        got = lambda ev=(): [(r[2], d[r[0]]) for r in m.hot(days, d, {"events": list(ev)})]
+        self.assertEqual(got(), [("古巴", 20261229), ("尼泊爾", 20261228)])  # 收盤後才開始的，下一個交易日才反應
+        self.assertEqual(got([{"tw": "2026-12-29", "t": "美國空襲古巴", "s": ""}]), [("尼泊爾", 20261228)])
+        self.assertEqual(m.hot({"2026-12-28": days["2026-12-28"]}, d, {}), [])  # 第一天沒有前幾天可以比
+
     def test_happen(self):
         """事件清單每一則都要有日期、方向和來源"""
         j = json.loads(m.HAPPEN.read_text())

@@ -109,8 +109,52 @@ TOPICS = [(n, re.compile(p, re.I)) for n, p in (
 HEAVY = re.compile("襲|攻擊|轟炸|開戰|停火|封鎖|撤離|制裁|斷交|斷油|戒升溫|油價|油市|殖利率|升息|降息|股市|美股|生效|通過|否決|表決|竊|駭|警報")  # 話題裡挑哪幾則出來，有講到事情本身的優先
 
 
-def topic(title):
-    return next((n for n, p in TOPICS if p.search(title)), None)
+def topic(title, more=()):
+    return next((n for n, p in (*TOPICS, *more) if p.search(title)), None)
+
+
+def burst(groups, bags, least=10, media=5):
+    """名單以外突然很多家在報的詞，例如平常不會上新聞的國家。兩個字兩個字算的，前後接得起來、又幾乎都一起出現的，就接回完整的名稱"""
+    at = collections.defaultdict(set)
+    for i, b in enumerate(bags):
+        if not topic(groups[i][0][1]):
+            for w in b:
+                if w not in DAILY and re.fullmatch("[\u4e00-\u9fff]{2}", w):
+                    at[w].add(i)
+    hot = {w: s for w, s in at.items() if len(s) >= least and len({x[3] for i in s for x in groups[i]}) >= media}
+    out, used = [], set()
+    for w in sorted(hot, key=lambda w: -len(hot[w])):
+        if w in used:
+            continue
+        name = w
+        for _ in range(3):
+            for v in hot:
+                if v not in used and v != w and len(hot[v] & hot[w]) >= .8 * len(hot[w]):
+                    if v[0] == name[-1]:
+                        name, used = name + v[1], used | {v}
+                    elif v[1] == name[0]:
+                        name, used = v[0] + name, used | {v}
+        used |= {w} | {v for v in hot if len(hot[v] & hot[w]) >= .8 * len(hot[v])}  # 「襲古」這種只是「古巴」的一部分
+        out.append((name, re.compile(name)))
+    return out
+
+
+def log(rows, day):
+    """某一天每個話題有幾則、幾家媒體、大約幾點開始：{話題: [幾則, 幾家, 開始的時間, [標題...]]}。macro.py 用來找突然爆出來的大消息"""
+    rows = sorted((x for x in rows if x[0][:10] == day), reverse=True)
+    groups, bags = group(rows)
+    more, out = burst(groups, bags), collections.defaultdict(list)
+    for g in groups:
+        x = min(g, key=lambda x: (RANK.get(x[3], 99), x[0]))
+        if (n := topic(x[1], more)) and x[4] == "w" and not WRAP.search(x[1]):
+            out[n].append([min(y[0] for y in g), *x[1:4], len({y[3] for y in g}) - 1, {y[3] for y in g}])
+    done = {}
+    for n, gs in out.items():
+        media = set().union(*(g[5] for g in gs))
+        if len(gs) >= 3 and len(media) >= 3:
+            top = sorted(gs, key=lambda g: (-g[4], g[0]))[:4]
+            done[n] = [len(gs), len(media), sorted(g[0] for g in gs)[2], sorted(g[:5] for g in top)]  # 第三則出現的時候才算開始，前面零星的可能是別的事
+    return done
 
 
 def pick(rows, now, hours=24, top=4, each=3, long=14):
@@ -121,10 +165,11 @@ def pick(rows, now, hours=24, top=4, each=3, long=14):
     lead = lambda g: min(g, key=lambda x: (RANK.get(x[3], 99), x[0]))
     show = lambda g: [min(x[0] for x in g), *lead(g)[1:4], len({x[3] for x in g}) - 1]
     since = f"{now - dt.timedelta(hours=hours):%Y-%m-%d %H:%M}"
-    groups = group(rows)[0] if rows else []
+    groups, bags = group(rows)
+    more = burst([g for g in groups if g[0][0] >= since], [b for g, b in zip(groups, bags) if g[0][0] >= since])
     seen = collections.defaultdict(list)
     for g in groups:
-        n = topic(lead(g)[1])
+        n = topic(lead(g)[1], more)
         if n and max(x[0] for x in g) >= since and not WRAP.search(lead(g)[1]) and lead(g)[4] == "w":
             seen[n].append(g)
     big = []
@@ -150,11 +195,13 @@ def main():
     def read(url):
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (invest-daily-update)"})
         return urllib.request.urlopen(req, timeout=30).read().decode("utf8", "replace")
-    try:
-        pool = {x[2]: x for x in json.loads(read(OLD.replace("news.json", "pool.json")))}
-    except Exception as e:  # 第一次跑，還沒有
-        print(f"沒有上一次的：{type(e).__name__}", file=sys.stderr)
-        pool = {}
+    def last(name):
+        try:
+            return json.loads(read(OLD.replace("news.json", name)))
+        except Exception as e:  # 第一次跑，還沒有
+            print(f"沒有上一次的 {name}：{type(e).__name__}", file=sys.stderr)
+            return None
+    pool, days = {x[2]: x for x in last("pool.json") or []}, last("days.json") or {}
     fresh = 0
     for name, url, kind in FEEDS:
         try:
@@ -171,6 +218,10 @@ def main():
     dump = lambda p, x: p.write_text(json.dumps(x, ensure_ascii=False, separators=(",", ":")))
     dump(OUT, {"at": now.astimezone(dt.timezone.utc).isoformat(timespec="seconds"), "n": len({x[3] for x in rows}), **pick(rows, now), "errors": errors})
     dump(OUT.with_name("pool.json"), rows)
+    for i in (0, 1):  # 昨天深夜的也再算一次
+        day = f"{now - dt.timedelta(days=i):%Y-%m-%d}"
+        days[day] = log(rows, day)
+    dump(OUT.with_name("days.json"), {d: days[d] for d in sorted(days)[-90:]})
     print(f"{now:%m-%d %H:%M} 標題 {len(rows)} 則，抓不到 {errors or '無'}")
 
 
