@@ -149,7 +149,7 @@ def tpex():
     """先問官網的當日表：當天下午就有，檔案也小。從今天往回找最近有資料的一天。
     官網斷線才用開放資料：常常晚好幾個小時，檔案有 5 MB，慢的時候要一分鐘（12/29 量的）"""
     got, why = ("", {}), None
-    for back in range(7):
+    for back in range(1 if early() else 0, 7):
         try:
             d, px = day_tpex(taipei() - dt.timedelta(days=back))
             if d and len(px) >= OTC_MIN:
@@ -446,6 +446,12 @@ def futures():
 
 def taipei():
     return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8)).date()
+
+
+def early():
+    """今天還沒收盤。這時候就算查得到今天的表，也不能當成收盤價"""
+    t = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8)
+    return (t.hour, t.minute) < (13, 40)
 
 
 def day_twse(day):

@@ -21,7 +21,7 @@ export function Market(x) {
         <div class="three"><div><small>離一年高點</small><b>−${n1(S ? (S.c.at(-1) / Math.max(...S.c) - 1) * 100 : ix.hi)}%</b></div><div><small><${Term} w="年線" t="離年線" /></small><b>${pct(S ? (S.c.at(-1) / S.m.at(-1) - 1) * 100 : ix.ma)}</b></div><div><small>每天的起伏</small><b>平常的 ${v.x.toFixed(1)} 倍</b></div></div></div>
       <${Do} x=${x} d=${d} over=${over} /></div>
     ${idle ? html`<p class="hint">把持股記到<a href="#hold">我的</a>，這裡每天會告訴你有沒有跌到賣出價、快被處置、投信在連買還是連賣。</p>` : html`<div class="cols own"><section class="half"><h2>你的劇本</h2><${Plays} x=${x} /></section><section class="half">${x.mine}</section></div>`}
-    ${L !== d.line && html`<p class="s" style="margin-top:28px">上面的大盤已經是 ${md(x.now.ix.at(-1)[0])} 收盤。下面和各國的比較還是 ${md(d.date)} 的，晚上才會更新。</p>`}
+    ${N ? html`<p class="s" style="margin-top:28px">上面的大盤是${lq.end ? '今天' : '盤中'}的數字。下面和各國的比較用收盤價，台股到 ${md(d.date)}，晚上才會更新。</p>` : L !== d.line && html`<p class="s" style="margin-top:28px">上面的大盤已經是 ${md(x.now.ix.at(-1)[0])} 收盤。下面和各國的比較還是 ${md(d.date)} 的，晚上才會更新。</p>`}
     <div class="folds"><div><${Where} d=${d} ix=${d.mk[0]} /><${Drive} d=${d} /></div><div><${Gap} d=${d} /><${Cost} d=${d} />${d.flow && html`<${Money} d=${d} />`}<${Works} over=${over} /></div></div>
     <p class="s" style="margin-top:26px">資料到台股 ${md(d.date)}、美股 ${md(d.mk[3].d)}。機會是用 ${v.from.slice(0, 4)} 年以來每一天統計的，不保證以後也一樣。韓國、日本、中國和歐洲用美國掛牌的 ETF 代表，已經換成美元。${Object.keys(d.errors || {}).length ? html`<b>這次有 ${Object.keys(d.errors).length} 項資料沒有更新，用的是上一次的。</b>` : ''}</p>`];
 }
@@ -78,7 +78,7 @@ function Gap({ d }) {
   const g = d.gap, [w4, z4] = g.g[4], [w13] = g.g[13], behind = w4 < 0, sum = g.w.reduce((a, v) => a + v, 0), h = behind ? g.lag : g.lead, far = Math.abs(z4) >= 1.5, word = v => `${v < 0 ? '落後' : '領先'} ${n1(v)}%`;
   return html`<${Fold} t=${`和最像的市場比，13 週${word(w13)}，${behind ? '落後不等於會補漲' : '領先不等於會補跌'}`}>
     <p>4 週${word(w4)}，26 週${word(g.g[26][0])}，一年${word(g.g[52][0])}。${far ? `4 週就${behind ? '落後' : '領先'}這麼多，` : `4 週${behind ? '落後' : '領先'}超過平常範圍的情況，`}${g.lag.from.slice(0, 4)} 年以來有 ${h.n} 次：</p>
-    <div class="dots" role="img" aria-label=${`${h.n} 次裡有 ${h.half} 次補回一半`}>${Array.from({ length: h.n }, (_, i) => html`<i class=${i < h.half ? 'on' : ''}></i>`)}</div>
+    <div class="split" role="img" aria-label=${`${h.n} 次裡有 ${h.half} 次${behind ? '補回' : '吐回'}一半`}>${h.half > 0 && html`<span style=${`flex:${h.half}`}>${h.half} 次${behind ? '補回' : '吐回'}</span>`}${h.n > h.half && html`<span class="no" style=${`flex:${h.n - h.half}`}>${h.n - h.half} 次沒${behind ? '補回' : '吐回'}</span>`}</div>
     <p><b>只有 ${h.half} 次在三個月內${behind ? '補回' : '吐回'}一半以上。</b>${behind ? '落後不等於會補漲，常常是台股自己有原因。' : '領先不等於會補跌，常常是繼續領先。'}</p>
     <p class="s">最像的組合是標普、費半、日本和韓國，比重每週用過去三年的走勢重新算，現在是 ${Math.round(g.w[3] * 100)}%、${Math.round(g.w[0] * 100)}%、${Math.round(g.w[2] * 100)}%、${Math.round(g.w[1] * 100)}%${sum > 1.03 ? '。加起來超過 100%，是因為台股的起伏比它們大' : sum < .97 ? '。加起來不到 100%，是因為台股的起伏比它們小' : ''}。</p><//>`;
 }

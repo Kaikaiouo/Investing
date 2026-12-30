@@ -114,7 +114,7 @@ function App() {
   const [ready, setReady] = useState(false), [ph, setPh] = useState(() => live.phase(Date.now(), off));
   useEffect(() => { const run = () => { if (document.visibilityState === 'hidden') return; setPh(live.phase(Date.now(), off)); more.current(); newer().then(v => v && setReady(true)); }; more.current(); const t = setInterval(run, 6e4); document.addEventListener('visibilitychange', run); return () => { clearInterval(t); document.removeEventListener('visibilitychange', run); }; }, []);
   // 盤中即時價：有金鑰才問，只問看得到的。官方收盤價到了就不再用
-  const [key, setKey] = useState(live.loadKey), [lv, setLv] = useState(null), ask = useRef(null), poll = useRef(null);
+  const [key, setKey] = useState(live.loadKey), [lv, setLv] = useState(null), ask = useRef(null), poll = useRef(null), viewT = useRef(0);
   const liveOf = c => { const v = lv && lv.q[c], q = quote(c); return v && all[c] && !all[c].us && (!q || v.day > q.date) ? v : null; };
   useEffect(() => { const q = mkt.tw['0050']; if (q) put(o => ({ bench: core.drawdown(o.bench, q.close, evs['0050'], q.date), logs: o.logs.map(stamp) })); }, [now]);
 
@@ -131,7 +131,8 @@ function App() {
   const code = r.code || last.current;
   const x = { all, go, quote, newest, now, more: c => one(mkt, c, all[c].us).then(ok => { if (ok) { newest = latestOf(); setTick(n => n + 1); } }), dark, k: r.k, st, put, fx, price, px, liveOf, lv, ph, key, setKey, rate, sum, vs, stamp, acct, line, mrate, code, a: all[code], q: quote(code), held: c => sum.open.some(l => l.code === c) };
   const own1 = code && (r.v === 'stock' || r.v === 'calc') && !all[code].us ? [code] : [], ixDay = now && now.ix.length ? now.ix.at(-1)[0] : ixAt.current || mkt.date;
-  ask.current = () => { const d = live.clock(Date.now()).day; return [...new Set([...own1, ...mineCodes.filter(c => !all[c].us)])].filter(c => !quote(c) || quote(c).date < d).concat(ixDay < d ? [live.IX] : []).sort((a, b) => (b === live.IX) - (a === live.IX)); };
+  ask.current = () => { const d = live.clock(Date.now()).day; return [...new Set([...own1, ...mineCodes.filter(c => !all[c].us)])].filter(c => !quote(c) || quote(c).date < d).concat(ixDay < d ? [live.IX] : []).sort((a, b) => (b === live.IX) - (a === live.IX)).concat([...view].filter(c => all[c] && !all[c].us && !own1.includes(c) && !mineCodes.includes(c) && (!quote(c) || quote(c).date < d))); };
+  x.seen = () => { clearTimeout(viewT.current); viewT.current = setTimeout(() => poll.current && poll.current.kick(ask.current()), 400); };
   useEffect(() => { if (!key) { setLv(null); return; } const p = poll.current = live.start({ key, off, codes: () => ask.current(), say: setLv }); return () => { p.stop(); poll.current = null; }; }, [key]);
   useEffect(() => { if (poll.current && own1.length) poll.current.kick(code); }, [r.v, code]);
   x.mine = html`<${Mine} x=${x} />`; x.pulse = html`<${Pulse} x=${x} />`; x.said = html`<${Notices} x=${x} />`;
@@ -351,7 +352,7 @@ function LiveBody({ x }) {
       <label class="f" style="margin-top:18px"><span>富果的行情金鑰</span><input id="lkey" type="password" autocomplete="off" spellcheck="false" value=${v} onInput=${e => { setV(e.target.value); setMsg(''); }} onKeyDown=${e => e.key === 'Enter' && on()} /></label>
       <p style="margin-top:14px"><button type="button" class="btn" disabled=${wait} onClick=${on}>開始使用</button></p>`}
     <p class="msg" role="status" style="margin-top:12px">${msg}</p></section>
-  <section class="half wash"><h2>會即時更新的</h2><p>大盤、你持有和關注的台股、劇本裡的，還有你正在看的那一檔。最多 ${live.MOST} 檔。你的賺賠、離賣出價多遠、信用帳戶的維持率也會跟著算。</p>
+  <section class="half wash"><h2>會即時更新的</h2><p>大盤、你持有和關注的台股、劇本裡的、你正在看的那一檔，還有「選股」裡畫面上看得到的。一次最多 ${live.MOST} 檔。你的賺賠、離賣出價多遠、信用帳戶的維持率也會跟著算。</p>
     <h2 style="margin-top:22px">不會的</h2><p>美股、期貨、籌碼和全市場的分布圖。劇本和訊號也照舊看收盤價，盤中碰到不算。</p>
     <h2 style="margin-top:22px">金鑰放在哪裡</h2><p>只存在這個瀏覽器，只傳給富果，不會放進備份檔。換一支手機要再貼一次。富果規定一個人一個帳號，資料也不能轉給別人，所以朋友要用，請他申請自己的。</p></section></div>`;
 }
@@ -406,7 +407,7 @@ function Browse({ x }) {
   return html`${head}
     ${us && html`<p class="warn" style="margin:18px 0 0">美股目前有 ${f0(live)} 檔有一週內的收盤價，主要是題材股、常見 ETF 和 S&P 500。其他的點進去會現查。</p>`}
     <div class="map">${groups.map(([k, c]) => html`<button type="button" aria-pressed=${String(g === k)} style=${`flex:${c} 1 ${Math.max(k.length * 15 + 24, Math.min(c, 220) * 1.1)}px`} onClick=${() => setPick(k)}><span>${k}</span><b>${c}</b></button>`)}</div>
-    <section style="margin-top:32px"><h2 class="show big2" style="margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p>
+    <section style="margin-top:32px"><h2 class="show big2" style="margin-bottom:6px">${g}</h2><p style="max-width:46em">${tip}</p><${When} x=${x} us=${us} n=${parts.reduce((s, p) => s + p[1].length, 0)} />
     ${parts.map(([k, l]) => html`<h3 class="part">${k} <small>${l.length} 檔</small></h3><${Cells} list=${l} x=${x} />`)}</section>`;
 }
 /** 全部台股，看誰在買、股價和他們的成本差多少 */
@@ -440,7 +441,19 @@ function ChipList({ x }) {
 }
 const HowCost = ({ d }) => html`<details><summary>成本是怎麼估的</summary><div class="s" style="max-width:48em"><p>交易所只公布每天買賣超幾張，不公布成本，所以這是估計值，不是他們真正的成本。</p>
   <ul class="plain" style="margin-top:8px"><li>用 ${md(d.from)} 到 ${md(d.date)} 共 ${d.n} 個交易日計算。</li><li>買超的那天，當成用當天的成交均價買進，和前面的平均起來。</li><li>賣超就減少張數，成本不變。賣到比買的還多，就當這一波結束，下次買進重新算。</li><li>大戶是持有 400 張以上的人，股價不到 50 元改看 1,000 張以上。集保每週公布一次，用每週增減配那一週的均價。裡面也包含董監事、外資和投信，不是另外一群人。</li><li>只算得到這段期間買進的部分，更早以前就有的持股算不到。除權息已經還原。</li><li>清單裡的五天買賣金額，是張數乘上現在的股價。</li></ul></div></details>`;
-const Cells = ({ list, x }) => html`<div class="grid">${list.map(c => all[c]).filter(Boolean).map(a => { const q = quote(a.code); return html`<button type="button" class="row cell" onClick=${() => go('stock', a.code)}><small>${a.code}</small> ${a.name}${x.held(a.code) ? html`<small> 持有</small>` : ''}${mark(q)}<span class="p">${q ? html`<span>${money(a, q.close)}</span>${stale(a) ? html`<small>${stale(a)} 的價格</small>` : html`<${Pill} v=${q.d1} />`}` : html`<small>沒有行情</small>`}</span></button>`; })}</div>`;
+// 畫面上看得到的股票，盤中才會去問即時價。捲到哪裡就問哪裡
+const view = new Set();
+/** 這一頁的價格是什麼時候的 */
+const When = ({ x, us, n }) => us ? html`<p class="pulse">${newest.us ? `${md(newest.us)} 的收盤價。` : ''}美股沒有即時價。</p>` : x.ph === 'open' ? html`${x.pulse}${x.key && n > live.MOST - 1 && html`<p class="s">一次最多更新 ${live.MOST} 檔，捲到哪裡就更新哪裡。標日期的還是那天的收盤。</p>`}` : html`<p class="pulse">${Object.keys(x.lv ? x.lv.q : {}).some(c => x.liveOf(c)) ? '今天的收盤價，標日期的除外。' : `${md(newest.tw)} 的收盤價。${x.key ? '開盤後看得到的會自動更新。' : ''}`}</p>`;
+function Cells({ list, x }) {
+  const box = useRef(null);
+  useEffect(() => {
+    if (!x.key || !box.current || !globalThis.IntersectionObserver) return; const bs = [...box.current.querySelectorAll('[data-c]')];
+    const io = new IntersectionObserver(es => { for (const e of es) view[e.isIntersecting ? 'add' : 'delete'](e.target.dataset.c); x.seen(); }); bs.forEach(b => io.observe(b)); return () => { io.disconnect(); bs.forEach(b => view.delete(b.dataset.c)); };
+  }, [list.join(), !!x.key]);
+  const some = x.ph !== 'shut' && x.ph !== 'pre' && list.some(c => x.liveOf(c));
+  return html`<div class="grid" ref=${box}>${list.map(c => all[c]).filter(Boolean).map(a => { const q = quote(a.code), v = x.liveOf(a.code); return html`<button type="button" class="row cell" data-c=${a.us ? null : a.code} onClick=${() => go('stock', a.code)}><small>${a.code}</small> ${a.name}${x.held(a.code) ? html`<small> 持有</small>` : ''}${mark(q)}<span class="p">${v ? html`<span>${money(a, v.p)}</span><${Pill} v=${v.d1} />` : q ? html`<span>${money(a, q.close)}</span>${stale(a) ? html`<small>${stale(a)} 的價格</small>` : some ? html`<small>${md(q.date)}</small>` : html`<${Pill} v=${q.d1} />`}` : html`<small>沒有行情</small>`}</span></button>`; })}</div>`;
+}
 
 /* 個股 */
 function Stock(x) {

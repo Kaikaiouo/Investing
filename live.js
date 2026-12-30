@@ -50,19 +50,23 @@ export function start({ key, codes, say, off, get = (...a) => fetch(...a), now =
   const some = async (list, cap) => {
     let ok = 0, err = null; const done = phase(now(), off) === 'done';
     const one = async c => { if (err || !alive || room() >= cap) return; asked.push(now());
-      try { const v = await quote(key, c === IX ? ix : c, get); if (v) { st.q[c] = v; ok++; } if (done) late[c] = (late[c] || 0) + 1; } catch (e) { if (e.code !== 404) err = e; else if (c === IX && ix === IX) { asked.push(now()); ix = await findIndex(key, get).catch(() => '') || ''; if (!ix) none.add(c); } else none.add(c); } };
+      try { const v = await quote(key, c === IX ? ix : c, get); if (v) { v.at = now(); st.q[c] = v; ok++; } if (done) late[c] = (late[c] || 0) + 1; } catch (e) { if (e.code !== 404) err = e; else if (c === IX && ix === IX) { asked.push(now()); ix = await findIndex(key, get).catch(() => '') || ''; if (!ix) none.add(c); } else none.add(c); } };
     for (let i = 0; i < list.length && !err; i += 5) await Promise.all(list.slice(i, i + 5).map(one));
     if (ok) st.at = now(); if (err) { st.s = err.code === 401 || err.code === 403 ? 'bad' : err.code === 429 ? 'slow' : 'down'; if (st.s === 'slow') hold = now() + 6e4; if (st.s === 'bad') st.q = {}; } else if (ok || !list.length) st.s = 'on';
     tell();
   };
+  const age = c => st.q[c] ? st.q[c].at : 0, plan = () => { const l = todo(); st.n = l.length; st.gap = pace(l.length); return l; };
   const loop = async () => {
-    clearTimeout(timer); if (!alive || busy) return; const list = todo(); st.n = list.length; st.gap = pace(list.length);
+    clearTimeout(timer); if (!alive) return; if (busy) { timer = setTimeout(loop, 1000); return; } const list = plan().sort((a, b) => age(a) - age(b)); // 最久沒問的先問，次數不夠時才不會老是漏掉同樣幾檔
     if (list.length && see() && now() >= hold) { busy = true; await some(list, PER); busy = false; }
     if (alive && st.s !== 'bad') timer = setTimeout(loop, list.length ? st.gap * 1000 : 3e4);
   };
   const wake = () => { if (see()) { const v = st.at; if (now() - v > st.gap * 1000) loop(); } };
   if (globalThis.document) document.addEventListener('visibilitychange', wake); loop();
   return { stop() { alive = false; clearTimeout(timer); if (globalThis.document) document.removeEventListener('visibilitychange', wake); },
-    /** 剛打開一檔還沒問過的，馬上問，不等下一輪 */
-    kick(c) { if (alive && !busy && st.s !== 'bad' && !st.q[c] && see() && now() >= hold && todo().includes(c)) { busy = true; some([c], 60).then(() => { busy = false; }); } } };
+    /** 剛打開或剛捲到的，還沒問過、或上次問是好幾輪以前，就馬上問，不等下一輪 */
+    kick(list) {
+      if (!alive || st.s === 'bad' || !see() || now() < hold) return; if (busy) { setTimeout(() => this.kick(list), 400); return; }
+      const can = new Set(plan()), l = [].concat(list).filter(c => can.has(c) && now() - age(c) > st.gap * 1500); if (l.length) { busy = true; some(l, 60).then(() => { busy = false; }); }
+    } };
 }

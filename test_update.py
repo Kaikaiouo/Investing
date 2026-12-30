@@ -105,8 +105,8 @@ class Run(unittest.TestCase):
         root = pathlib.Path(self.dir.name)
         (root / "watchlist.txt").write_text("2049 # 上銀\n")
         self.keep = {k: getattr(u, k) for k in ("ROOT", "DATA", "DAILY", "DAILY_US", "get")}
-        self.keep.update(PAUSE=u.PAUSE, taipei=u.taipei)
-        u.PAUSE, u.taipei = 0, lambda: u.dt.date(2026, 12, 21)
+        self.keep.update(PAUSE=u.PAUSE, taipei=u.taipei, early=u.early)
+        u.PAUSE, u.taipei, u.early = 0, lambda: u.dt.date(2026, 12, 21), lambda: False
         u.ROOT, u.DATA, u.DAILY, u.DAILY_US = root, root / "data", root / "data/daily", root / "data/daily-us"
         (root / "watchlist-us.txt").write_text("VOO\n")
         self.down, self.ex = set(), []
@@ -248,6 +248,9 @@ class Run(unittest.TestCase):
             self.assertEqual(u.tpex()[0], "2026-12-20")  # 開放資料比官網舊，用官網的
             self.shut = False
             self.assertEqual(u.tpex()[0], "2026-12-21")
+            u.early = lambda: True  # 還沒收盤，查得到今天的也不能用
+            self.assertEqual(u.tpex()[0], "2026-12-20")
+            u.early = lambda: False
             self.down.add("afterTrading/otc")
             self.assertEqual(u.tpex()[0], "2026-12-18")  # 官網斷線，就先用開放資料的
             u.get = real

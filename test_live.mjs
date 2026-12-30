@@ -40,3 +40,7 @@ test('大盤代號查不到，就從清單找加權指數，不會拿到報酬�
   const seen = [], got = []; const p = start({ key: 'k', off: new Set(), codes: () => [IX], say: s => got.push(s), now: () => at('2026-12-30T10:32:00'), see: () => true, get: async u => { seen.push(u.split('/').pop()); if (u.includes('tickers')) return { ok: true, json: async () => ({ data: [{ symbol: 'IR0001', name: '發行量加權股價報酬指數' }, { symbol: 'T00', name: '發行量加權股價指數' }] }) }; return u.endsWith(IX) ? { ok: false, status: 404 } : { ok: true, json: async () => Q() }; } });
   await nap(); assert.equal(seen.length, 2); p.kick(IX); await nap(); assert.equal(seen[2], 'T00'); assert.equal(got.at(-1).q[IX].p, 103); p.stop();
 });
+test('捲到新的股票馬上問；剛問過的不再問；正在問的時候不會漏掉，也不會讓後面的更新停住', async () => {
+  const list = ['2330'], b = run({ codes: list }); await nap(); list.push('2454', '3167'); b.p.kick(['2330', '2454', '3167']); await nap(); assert.deepEqual(b.asked, ['2330', '2454', '3167']);
+  b.set('2026-12-30T10:32:40'); list.push('7765'); b.p.kick('2454'); b.p.kick(['7765']); await nap(500); assert.deepEqual(b.asked.slice(3), ['2454', '7765']); assert.equal(b.last().n, 4); b.p.stop();
+});
