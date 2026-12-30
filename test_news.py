@@ -10,7 +10,7 @@ row = lambda at, t, src="中央社", k="w": [f"2026-12-30 {at}", t, f"https://x/
 
 class News(unittest.TestCase):
     def test_parse(self):
-        got = n.parse(rss(("美國空襲古巴 &amp; 斷交", "https://a/1", "Mon, 28 Dec 2026 07:10:00 GMT"), ("台股漲301點", "https://a/2", "Wed, 30 Dec 2026 13:50:00 +0800"), ("月光族別灰心", "https://a/3", "Wed, 30 Dec 2026 13:50:00 +0800"),
+        got = n.parse(rss(("影／美國空襲古巴 &amp;  斷交", "https://a/1", "Mon, 28 Dec 2026 07:10:00 GMT"), ("台股漲301點", "https://a/2", "Wed, 30 Dec 2026 13:50:00 +0800"), ("月光族別灰心", "https://a/3", "Wed, 30 Dec 2026 13:50:00 +0800"),
                           ("盤中速報 - 築間股價拉至漲停 AI", "https://a/4", "Wed, 30 Dec 2026 13:50:00 +0800"), ("聯準會升息", "javascript:alert(1)", "Wed, 30 Dec 2026 13:50:00 +0800"), ("聯準會降息", "https://a/6", "壞掉的時間")), "中央社", "w")
         self.assertEqual(got, [["2026-12-28 15:10", "美國空襲古巴 & 斷交", "https://a/1", "中央社", "w"], ["2026-12-30 13:50", "台股漲301點", "https://a/2", "中央社", "t"]])
 
