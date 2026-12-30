@@ -4,6 +4,7 @@ import * as bt from './bt.js';
 import { load } from './history.js';
 import { taxOf } from './core.js';
 import { rowOf } from './acct.js';
+import { Watch } from './day.js';
 import { GOOD, SETS, ETF_GOOD, sellOf, setsOf, usable as forMarket, keyOf, wide, grades } from './sets.js';
 
 const C = (k, o = {}) => ({ ...bt.fresh(k), ...o }), usable = (a, list) => forMarket(!!a.us, list); // 美股沒有外資投信資料
@@ -243,7 +244,8 @@ export function Fits({ x, d }) {
   return html`<section style="margin-top:28px"><div class="chips sets many" role="group" aria-label="哪一種買法">${GOOD.map(v => html`<button type="button" aria-pressed=${String(v === s)} onClick=${() => { setKey(v[0]); setAll(false); }}><span>${v[1]}</span><small>${(d.sets[v[0]] || []).filter(r => r[1] === 1).length} 檔${good(v) ? '，現在這種大盤有用' : ''}</small></button>`)}</div>
     <h2 class="show big2" style="margin:28px 0 6px">${s[1]}，${md(d.date)} 剛成立 ${fresh.length} 檔</h2>
     <p style="max-width:46em">${s[2].map(bt.sayOf).join('，而且')}。${v ? `過去放到 ${ev.stock.n} 檔一起看：${G[grades(v, s[2].every(wide) ? r.m60 : r.x60)]}，買進後 20 天平均比${s[2].every(wide) ? '平常' : '同一天的其他熱門股'}${v[0] < 0 ? '少' : '多'} ${Math.abs(v[0]).toFixed(1)}%。` : ''}${now ? html` <b>現在大盤在年線${now.over ? '上' : '下'}面，過去只看這種時候，20 天${now.v[0] < 0 ? '少' : '多'} ${Math.abs(now.v[0]).toFixed(1)}%：${G[now.g]}。</b>` : ''}點進去可以看這一檔自己過去的結果。</p><p style="max-width:46em;margin-top:8px">${whole(A, s[0], d.over)}同一天很多檔符合時，沒有一種排法能事先挑出最好的，分散買比較實在。<a href="#score">看成績單</a></p>
-    ${show.length ? html`<div class="chiprow fit cap" style="margin-top:14px"><span>股票</span><span>股價</span><span>當天</span><span>成立多久</span></div>${show.map(([c, k]) => { const a = x.all[c], q = x.quote(c); return html`<button type="button" class="row chiprow fit" onClick=${() => open(c)}><span><span class="nm">${a.name}</span><small>${c}${x.held(c) ? ' 持有' : ''}${a.themes.length ? ' ' + a.themes[0] : ''}</small></span><span>${q ? f2(q.close) : ''}</span><span>${q && html`<${Pill} v=${q.d1} />`}</span><b>${k === 1 ? html`<span class="tag">剛成立</span>` : `第 ${k} 天`}</b></button>`; })}` : html`<p class="edge" style="margin-top:18px;padding-top:18px">最近 5 天沒有股票剛成立。</p>`}
+    ${x.pulse}
+    ${show.length ? html`<div class="chiprow fit cap" style="margin-top:14px"><span>股票</span><span>股價</span><span>${show.some(r => x.liveOf(r[0])) ? '今天' : '當天'}</span><span>成立多久</span></div><${Watch} x=${x} dep=${show.map(r => r[0]).join()}>${show.map(([c, k]) => { const a = x.all[c], q = x.quote(c), v = x.liveOf(c); return html`<button type="button" class="row chiprow fit" data-c=${c} onClick=${() => open(c)}><span><span class="nm">${a.name}</span><small>${c}${x.held(c) ? ' 持有' : ''}${a.themes.length ? ' ' + a.themes[0] : ''}</small></span><span>${v ? f2(v.p) : q ? f2(q.close) : ''}${v && q ? html`<small>${md(q.date)} 收 ${f2(q.close)}</small>` : q && x.key && x.ph === 'open' ? html`<small>${md(q.date)} 收盤</small>` : ''}</span><span>${(v || q) && html`<${Pill} v=${(v || q).d1} />`}</span><b>${k === 1 ? html`<span class="tag">剛成立</span>` : `第 ${k} 天`}</b></button>`; })}<//>` : html`<p class="edge" style="margin-top:18px;padding-top:18px">最近 5 天沒有股票剛成立。</p>`}
     ${!all_ && list.length > show.length && html`<button type="button" class="btn alt" style="margin-top:16px" onClick=${() => setAll(true)}>也看成立超過 5 天的 ${list.length - show.length} 檔</button>`}
     <p class="s" style="margin-top:16px">${md(d.date)} 收盤，只看最近 60 天成交金額最大的 ${d.n} 檔。驗證時算的是「剛成立的下一個交易日就買」，成立很多天以後才買，結果會不一樣。</p></section>`;
 }

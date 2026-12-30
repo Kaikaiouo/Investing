@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phase, pace, read, quote, start, why, hm, IX, PER } from './live.js';
+import { phase, pace, read, quote, start, why, hm, bars, trend, IX, PER } from './live.js';
+import { reached, restore, EMPTY } from './core.js';
 const at = s => Date.parse(s + '+08:00'), nap = (n = 30) => new Promise(r => setTimeout(r, n));
 const Q = (o = {}) => ({ date: '2026-12-30', referencePrice: 100, previousClose: 100, closePrice: 103, highPrice: 104, lowPrice: 99, lastTrade: { time: at('2026-12-30T10:32:00') * 1000 }, lastUpdated: 1, ...o });
 test('台股現在是盤中還是收盤，休市的日子不問', () => {
@@ -43,4 +44,22 @@ test('大盤代號查不到，就從清單找加權指數，不會拿到報酬�
 test('捲到新的股票馬上問；剛問過的不再問；正在問的時候不會漏掉，也不會讓後面的更新停住', async () => {
   const list = ['2330'], b = run({ codes: list }); await nap(); list.push('2454', '3167'); b.p.kick(['2330', '2454', '3167']); await nap(); assert.deepEqual(b.asked, ['2330', '2454', '3167']);
   b.set('2026-12-30T10:32:40'); list.push('7765'); b.p.kick('2454'); b.p.kick(['7765']); await nap(500); assert.deepEqual(b.asked.slice(3), ['2454', '7765']); assert.equal(b.last().n, 4); b.p.stop();
+});
+const K = (t, close, o = {}) => ({ date: `2026-12-30T${t}:00.000+08:00`, open: close - 1, high: close + 2, low: close - 2, close, volume: 10, ...o });
+test('五分鐘走勢：標的是開始時間，價格畫在結束的時間，還沒走完的不畫到未來', () => {
+  const b = bars({ date: '2026-12-30', data: [K('09:00', 100), K('09:05', 101), K('10:30', 103), K('13:30', 104)] }); assert.deepEqual([b.day, b.open, b.l.map(r => r[0])], ['2026-12-30', 99, [545, 550, 635, 810]]);
+  const v = { day: '2026-12-30', t: at('2026-12-30T10:32:00'), p: 102.5 }; assert.deepEqual(trend(b, v), [[540, 99], [545, 100], [550, 101], [632, 102.5]]); assert.deepEqual(trend(b, { ...v, day: '2026-12-31' }).at(-1), [810, 104]);
+  assert.equal(bars({ date: '2026-12-30', data: [] }), null);
+});
+test('走勢也算在一分鐘的次數裡，用完就等一下', async () => {
+  const a = run({ codes: Array.from({ length: 40 }, (_, i) => 'A' + i), reply: c => c.includes('timeframe') ? { date: '2026-12-30', data: [K('09:00', 100)] } : Q() }); await nap();
+  for (let i = 0; i < 20; i++) assert.equal((await a.p.bars('2330')).l.length, 1); assert.equal(await a.p.bars('2330'), undefined); assert.equal(a.asked.length, 60); a.p.stop();
+});
+test('切到別的分頁時，只問設了提醒的，一分鐘一次', async () => {
+  const seen = [], got = [], p = start({ key: 'k', off: new Set(), codes: () => ['1101', '1102'], quiet: () => ['2330'], say: s => got.push(s), now: () => at('2026-12-30T10:32:00'), see: () => false, get: async u => { seen.push(u.split('/').pop()); return { ok: true, json: async () => Q() }; } }); await nap(); assert.deepEqual(seen, ['2330']); assert.equal(got.at(-1).gap, 60); p.stop();
+});
+test('到價提醒：當天只看現在的價格，隔天起盤中碰到也算', () => {
+  const up = { d: 'up', p: 110, day: '2026-12-29' }, dn = { d: 'dn', p: 90, day: '2026-12-29' }, v = (day, p, hi, lo) => ({ day, p, hi, lo });
+  assert.equal(reached(up, v('2026-12-29', 105, 112, 100)), false); assert.equal(reached(up, v('2026-12-30', 105, 112, 100)), true); assert.equal(reached(up, v('2026-12-29', 110, 110, 100)), true); assert.equal(reached(dn, v('2026-12-30', 95, 99, 90)), true); assert.equal(reached(dn, v('2026-12-30', 95, 99, 91)), false); assert.equal(reached(dn, v('2026-12-30', 95, 99, 46), 45), false); // 分割後價格要換算
+  const s = restore({ ...EMPTY, alerts: [{ id: '1', code: '2330', p: 100, d: 'up', day: '2026-12-29' }, { code: '2330', p: -1, d: 'up', day: 'x' }, null] }); assert.equal(s.alerts.length, 1); assert.deepEqual(restore({ logs: [] }).alerts, []);
 });

@@ -345,3 +345,6 @@ th,td{padding-right:7px;font-size:15px}.stats{gap:12px 14px;grid-template-column
 /* 我的：兩塊並排，手機上下排 */
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:28px 56px;margin:32px 0}.pair:empty{margin:0 0 28px;display:block}
 .pulse{margin:12px 0;font-size:15px;color:var(--mute);display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}.pulse i{width:9px;height:9px;border-radius:50%;background:var(--ink)}.pulse a{color:var(--ink);font-weight:500}.steps{margin:0;padding-left:1.4em}.steps li{padding:5px 0}
+.daybar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:36px;margin-bottom:6px;font-size:15px;color:var(--mute)}.daybar b{font-size:18px;color:var(--ink)}
+.lvl .howlong{margin-left:auto}.lvl .howlong .chips>button:not(.btn){min-width:60px;min-height:44px;padding:0 14px}
+.bell{align-items:center;border:2px solid var(--ink);margin-bottom:18px}.bell>span:last-child{display:flex;gap:8px}

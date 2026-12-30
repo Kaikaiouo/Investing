@@ -38,9 +38,9 @@ export function useChip(path) {
   return v;
 }
 /** 元件現在多寬。圖表照實際寬度畫，字才不會變形 */
-export function useWidth(first = 0) {
-  const ref = useRef(null), [w, set] = useState(first);
-  useEffect(() => { const ro = new ResizeObserver(() => ref.current && set(ref.current.clientWidth)); ro.observe(ref.current); return () => ro.disconnect(); }, []);
+export function useWidth(first = 0, dep) {
+  const ref = useRef(null), [w, setW] = useState(first);
+  useEffect(() => { const el = ref.current; if (!el) return; const f = () => setW(el.clientWidth), ro = new ResizeObserver(f); f(); ro.observe(el); return () => ro.disconnect(); }, [dep]); // dep 換了，量的可能是另一個元素
   return [ref, w];
 }
 /** 一段可以收合的內容，標題就是結論。寬螢幕直接攤開，除非 shut */

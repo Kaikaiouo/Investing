@@ -221,7 +221,10 @@ export function search(all, q, max = 8) {
   return out.sort((x, y) => x[0] - y[0]).slice(0, max).map(x => x[1]);
 }
 
-export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null, plays: [], saved: null };
+export const EMPTY = { v: 1, capital: 300000, limit: 40, risk: 10000, fx: null, stars: [], px: {}, logs: [], bench: null, line: null, mrate: null, futs: [], futCash: null, plays: [], alerts: [], saved: null };
+
+/** 到價提醒碰到了沒。v 是 {day, p, hi, lo}。設定的那一天只看現在的價格，因為當天的最高最低可能是設定以前的；隔天起都算 */
+export const reached = (a, v, want = a.p) => a.d === 'up' ? v.p >= want || v.day > a.day && v.hi >= want : v.p <= want || v.day > a.day && v.lo <= want;
 
 /** 讀備份或瀏覽器裡的紀錄。格式不對就丟錯，不要默默吃掉。 */
 export function restore(o) {
@@ -235,6 +238,7 @@ export function restore(o) {
   if (!ok(s.futCash)) s.futCash = null;
   s.plays = Array.isArray(s.plays) ? s.plays.filter(p => p && typeof p.code === 'string' && [p.buy, p.sell].every(l => Array.isArray(l) && l.every(v => v && typeof v.k === 'string')) && p.stat) : [];
   if (!Array.isArray(s.stars)) s.stars = [];
+  s.alerts = Array.isArray(s.alerts) ? s.alerts.filter(a => a && typeof a.code === 'string' && a.p > 0 && ['up', 'dn'].includes(a.d) && /^\d{4}-\d\d-\d\d$/.test(a.day)) : [];
   for (const l of s.logs) if (l.from && !(typeof l.from.d === 'string' && l.from.b > 0 && l.from.k > 0)) delete l.from;
   if (!s.px || typeof s.px !== 'object') s.px = {};
   return s;

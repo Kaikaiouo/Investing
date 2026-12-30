@@ -31,6 +31,16 @@ export async function quote(key, code, get = fetch) {
   if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { code: r.status });
   return read(await r.json());
 }
+/** 富果的五分鐘資料 -> {day, open, l: [[幾分, 收, 高, 低, 量]]}。它標的是開始的時間，收盤價是那五分鐘結束時的，所以算在結束的時間。沒有成交是 null */
+export function bars(j) {
+  const rows = (j.data || []).filter(d => +d.close > 0), l = rows.map(d => [Math.min(810, d.date.slice(11, 13) * 60 + +d.date.slice(14, 16) + 5), +d.close, +d.high, +d.low, +d.volume || 0]).filter(r => r[0] > 540);
+  return l.length ? { day: j.date, open: +rows[0].open || l[0][1], l } : null;
+}
+/** 走勢的每一點 [[幾分, 價格]]，最後接上現在的成交價。還沒走完的那五分鐘不會畫到未來 */
+export function trend(b, v) {
+  const l = [[540, b.open], ...b.l.map(r => [r[0], r[1]])]; if (!v || v.day !== b.day) return l;
+  const m = Math.min(810, Math.max(541, clock(v.t).min)); return [...l.filter(r => r[0] < m), [m, v.p]];
+}
 /** 大盤的代號查不到時，從富果的指數清單找。報酬指數是另一個，不能拿來用 */
 export async function findIndex(key, get = fetch) {
   const r = await get(API + 'tickers?type=INDEX&exchange=TWSE', { headers: { 'X-API-KEY': key }, cache: 'no-store' }); if (!r.ok) return '';
@@ -40,12 +50,12 @@ export const why = e => e.code === 401 || e.code === 403 ? '富果不接受這�
 
 /**
  * 開始輪流問。codes() 給現在要看的代號，重要的排前面；say() 收到最新的一份 {q: {代號: 報價}, s: 狀態, at: 最後成功的時間, gap, n}。
- * 只有盤中、而且這個分頁正在看的時候才問。收盤後問到每一檔都有收盤價就停。
+ * 只有盤中、而且這個分頁正在看的時候才問。切到別的分頁時，只有 quiet() 給的（設了提醒的）一分鐘問一次。收盤後問到每一檔都有收盤價就停。
  */
-export function start({ key, codes, say, off, get = (...a) => fetch(...a), now = () => Date.now(), see = () => document.visibilityState !== 'hidden' }) {
+export function start({ key, codes, say, off, quiet = () => [], get = (...a) => fetch(...a), now = () => Date.now(), see = () => document.visibilityState !== 'hidden' }) {
   const st = { q: {}, s: 'wait', at: 0, gap: GAP, n: 0 }, none = new Set(), late = {}; let ix = IX, timer = 0, alive = true, busy = false, asked = [], hold = 0;
   const room = () => (asked = asked.filter(t => now() - t < 6e4)).length, fin = c => { const v = st.q[c]; return none.has(c) || (late[c] || 0) >= 3 || v && v.end && v.day === clock(now()).day; };
-  const todo = () => { const p = phase(now(), off); return p === 'open' ? codes().filter(c => !none.has(c)).slice(0, MOST) : p === 'done' ? codes().filter(c => !fin(c)).slice(0, MOST) : []; };
+  const todo = () => { const p = phase(now(), off), codes_ = see() ? codes : quiet; return p === 'open' ? codes_().filter(c => !none.has(c)).slice(0, MOST) : p === 'done' ? codes_().filter(c => !fin(c)).slice(0, MOST) : []; };
   const tell = () => { if (alive) say({ ...st, q: { ...st.q } }); };
   const some = async (list, cap) => {
     let ok = 0, err = null; const done = phase(now(), off) === 'done';
@@ -55,15 +65,20 @@ export function start({ key, codes, say, off, get = (...a) => fetch(...a), now =
     if (ok) st.at = now(); if (err) { st.s = err.code === 401 || err.code === 403 ? 'bad' : err.code === 429 ? 'slow' : 'down'; if (st.s === 'slow') hold = now() + 6e4; if (st.s === 'bad') st.q = {}; } else if (ok || !list.length) st.s = 'on';
     tell();
   };
-  const age = c => st.q[c] ? st.q[c].at : 0, plan = () => { const l = todo(); st.n = l.length; st.gap = pace(l.length); return l; };
+  const age = c => st.q[c] ? st.q[c].at : 0, plan = () => { const l = todo(); st.n = l.length; st.gap = Math.max(see() ? 0 : 60, pace(l.length)); return l; };
   const loop = async () => {
     clearTimeout(timer); if (!alive) return; if (busy) { timer = setTimeout(loop, 1000); return; } const list = plan().sort((a, b) => age(a) - age(b)); // 最久沒問的先問，次數不夠時才不會老是漏掉同樣幾檔
-    if (list.length && see() && now() >= hold) { busy = true; await some(list, PER); busy = false; }
+    if (list.length && now() >= hold) { busy = true; await some(list, PER); busy = false; }
     if (alive && st.s !== 'bad') timer = setTimeout(loop, list.length ? st.gap * 1000 : 3e4);
   };
   const wake = () => { if (see()) { const v = st.at; if (now() - v > st.gap * 1000) loop(); } };
   if (globalThis.document) document.addEventListener('visibilitychange', wake); loop();
   return { stop() { alive = false; clearTimeout(timer); if (globalThis.document) document.removeEventListener('visibilitychange', wake); },
+    /** 今天的走勢。這一分鐘的次數用完了是 undefined，等一下再問 */
+    async bars(c) {
+      if (!alive || st.s === 'bad' || now() < hold || room() >= 60) return undefined; asked.push(now());
+      try { const r = await get(`${API}candles/${encodeURIComponent(c === IX ? ix : c)}?timeframe=5`, { headers: { 'X-API-KEY': key }, cache: 'no-store' }); if (r.status === 429) hold = now() + 6e4; if (!r.ok) return r.status === 404 ? null : undefined; return bars(await r.json()); } catch (e) { return undefined; }
+    },
     /** 剛打開或剛捲到的，還沒問過、或上次問是好幾輪以前，就馬上問，不等下一輪 */
     kick(list) {
       if (!alive || st.s === 'bad' || !see() || now() < hold) return; if (busy) { setTimeout(() => this.kick(list), 400); return; }
