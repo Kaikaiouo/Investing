@@ -156,14 +156,14 @@ function useFeed() {
 function Hot() {
   const f = useFeed(); return f && f.big.length > 0 && Date.now() - Date.parse(f.at) < 432e5 ? html`<a class="now1" href="#news" onClick=${() => { kept.see = 'new'; }}><small>正在發生</small>${f.big.map(b => html`<b>${b.n}</b>`)}</a>` : null;
 }
-/** 標題的時間：今天只寫幾點，昨天和更早的加上日期 */
-const clock = t => t.slice(0, 10) === today() ? t.slice(11) : `${md(t)} ${t.slice(11)}`;
+/** 標題的時間一律是台灣時間：今天只寫幾點，昨天和更早的加上日期 */
+const taipei = t => new Date(t + 288e5).toISOString().slice(0, 16).replace('T', ' '), clock = t => t.slice(0, 10) === taipei(Date.now()).slice(0, 10) ? t.slice(11) : `${md(t)} ${t.slice(11)}`;
 const Line = ({ h: [t, s, u, n, more] }) => html`<a class="row hl" href=${u} target="_blank" rel="noopener"><time>${clock(t)}</time><span>${s}<i> </i><small>${n}${more ? `和另外 ${more} 家` : ''}</small></span></a>`;
 function Latest({ f, old }) {
   const [side, setSide] = useKept('side', 'w'), [all, setAll] = useState(false);
   if (f === null) return html`<p class="edge" style="padding-top:18px">正在讀取最新消息…</p>`;
   if (!f) return html`<p>現在讀不到每小時整理的消息，先列出最近三天和大盤有關的標題。</p><div class="edge" style="margin-top:12px">${old.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div>`;
-  const late = (Date.now() - Date.parse(f.at)) / 36e5, at = new Date(f.at), when = clock(`${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`), list = f[side] || [];
+  const late = (Date.now() - Date.parse(f.at)) / 36e5, when = clock(taipei(Date.parse(f.at))), list = f[side] || [];
   return html`<p class="s lead">${late > 4 ? html`<b>${when} 整理的，已經 ${Math.floor(late)} 小時沒有新的。</b>` : `${when} 整理，${f.n} 家媒體。`}半夜和週末也會更新，這一頁開著會自己換上新的。</p>
     ${f.big.map(b => html`<section class="hot1" key=${b.n}><div><h2>${b.n}</h2><small><span>一天內 ${b.c} 則</span> <span>${b.m} 家媒體</span></small></div><div>${b.h.map(h => html`<${Line} key=${h[2]} h=${h} />`)}</div></section>`)}
     <section class="hot2"><div class="line"><h2>最新標題</h2><${Chips} label="看哪裡的標題" on=${side} pick=${k => { setSide(k); setAll(false); }} items=${[['w', '國際和美國'], ['t', '台股']]} /></div>
