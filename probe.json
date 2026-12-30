@@ -1,16 +1,657 @@
 {
-"csv": [
-1.3,
-128319,
-"日期,證券代號,證券名稱,成交股數,成交金額,開盤價,最高價,最低價,收盤價,漲跌價差,成交筆數\r\n\"1151230\",\"00400A\",\"主動國泰動能高息\",\"10343000\",\"109218540\",\"10.65\",\"10.66\",\"10.42\",\"10.66\",\"-0.0500\",\"1328\"\r\n\"1151230\",\"00401A\",\"主動摩根台灣鑫收\",\"3273000\",\"35676600\",\"10.92\",\"11.02\",\"10.85\",\"11.02\",\"0.0500\",\"405\"\r\n\"1151230"
+"cna_fin": [
+200,
+0.1,
+20,
+[
+[
+"Wed, 30 Dec 2026 15:21:28 +0800",
+"日韓股封關日兩樣情　日經東證均收漲、KOSPI跌逾1%"
 ],
-"api": [
-1.8,
-314508,
-"[\n{\"Date\":\"1151229\",\"Code\":\"00400A\",\"Name\":\"主動國泰動能高息\",\"TradeVolume\":\"14876138\",\"TradeValue\":\"157985186\",\"OpeningPrice\":\"10.44\",\"HighestPrice\":\"10.80\",\"LowestPrice\":\"10.40\",\"ClosingPrice\":\"10.71\",\"Change\":\"0.4500\",\"Transaction\":\"3005\"},\n{\"Date\":\"1151229\",\"Code\""
+[
+"Wed, 30 Dec 2026 15:05:13 +0800",
+"三大法人賣超台股85.44億元"
 ],
-"tpexapi": [
-128.0,
-"IncompleteRead(2096745 bytes read, 3281529 more expected)"
+[
+"Wed, 30 Dec 2026 15:03:11 +0800",
+"合庫投顧董事長：海外投資不必然削弱台灣　是門票也是保險"
+],
+[
+"Wed, 30 Dec 2026 14:46:56 +0800",
+"台股收復39000點　台積電撐盤、資安股多檔漲停"
+]
+],
+[
+"Wed, 30 Dec 2026 11:38:00 +0800"
+]
+],
+"cna_world": [
+200,
+0.1,
+20,
+[
+[
+"Wed, 30 Dec 2026 15:09:19 +0800",
+"沙國煉油廠油輪遭飛射物擊中　當局一度發布警報"
+],
+[
+"Wed, 30 Dec 2026 14:21:38 +0800",
+"伊藤洋華堂將出售中國事業　重心放回日本超市"
+],
+[
+"Wed, 30 Dec 2026 13:56:01 +0800",
+"跨年停火前數小時　俄羅斯飛彈再襲烏克蘭"
+],
+[
+"Wed, 30 Dec 2026 13:51:59 +0800",
+"先進晶片出貨受阻恐衝擊AI投資　泰國擬與美方磋商"
+]
+],
+[
+"Wed, 30 Dec 2026 08:31:06 +0800"
+]
+],
+"cna_china": [
+200,
+0.1,
+20,
+[
+[
+"Wed, 30 Dec 2026 13:50:52 +0800",
+"想想論壇「2026中國觀測報告」  首納「國家經濟」單元"
+],
+[
+"Wed, 30 Dec 2026 13:36:35 +0800",
+"想想論壇發表中國觀測報告　蔡英文：台灣比任何人更需理解中國"
+],
+[
+"Wed, 30 Dec 2026 13:35:33 +0800",
+"台灣漁船失火  國台辦指陸漁船救助6名船員安全脫困"
+],
+[
+"Wed, 30 Dec 2026 11:56:15 +0800",
+"武漢飛台南復航  國台辦仍避談兩岸觀光「小兩會」協商"
+]
+],
+[
+"Tue, 29 Dec 2026 13:00:23 +0800"
+]
+],
+"cna_pol": [
+200,
+0.1,
+20,
+[
+[
+"Wed, 30 Dec 2026 13:14:20 +0800",
+"想想論壇觀測中國經濟　延遲危機卻喪失自我修復力"
+],
+[
+"Wed, 30 Dec 2026 12:57:05 +0800",
+"鄭銘謙否認國會說謊　高金枝稱兩人應向國會道歉"
+],
+[
+"Wed, 30 Dec 2026 12:13:32 +0800",
+"統促黨辦統戰活動　民進黨團：警政、檢調應加強掃蕩"
+],
+[
+"Wed, 30 Dec 2026 12:07:30 +0800",
+"MyData爆資安事件　國民黨團要求依法賠償"
+]
+],
+[
+"Tue, 29 Dec 2026 18:36:30 +0800"
+]
+],
+"cna_tech": [
+200,
+0.1,
+20,
+[
+[
+"Wed, 30 Dec 2026 13:00:11 +0800",
+"資訊報：甲骨文向博通借款157億美元　買OpenAI自研晶片"
+],
+[
+"Wed, 30 Dec 2026 12:34:45 +0800",
+"SpaceX布局月球通訊網　605枚衛星支援未來太空任務"
+],
+[
+"Wed, 30 Dec 2026 09:14:20 +0800",
+"黃仁勳風波未平　路透：輝達對AI市場掌控力鬆動"
+],
+[
+"Wed, 30 Dec 2026 07:55:57 +0800",
+"美媒回顧2026憤怒經濟　網友越罵貼文者越賺[影]"
+]
+],
+[
+"Fri, 25 Dec 2026 09:52:30 +0800"
+]
+],
+"yahoo_intl": [
+200,
+0.4,
+50,
+[
+[
+"Wed, 30 Dec 2026 07:25:54 GMT",
+"台灣原創插畫走進首爾　新北文創團隊4天熱銷近250萬韓元"
+],
+[
+"Wed, 30 Dec 2026 07:18:06 GMT",
+"永豐期貨：無懼美股連黑！台股急拉翻紅收漲301點、資安族群集體點火"
+],
+[
+"Wed, 30 Dec 2026 07:12:00 GMT",
+"2027先存糧 別急著追AI！雲端巨頭燒錢、聯準會升息 跟緊3大指標等進場"
+],
+[
+"Wed, 30 Dec 2026 06:55:07 GMT",
+"地緣避險降溫，日經週三震盪收漲304.65點或0.50%，鎧俠勁揚逾4%"
+]
+],
+[
+"Wed, 30 Dec 2026 01:40:06 GMT"
+]
+],
+"yahoo_news": [
+200,
+0.4,
+50,
+[
+[
+"Wed, 30 Dec 2026 07:28:30 GMT",
+"美五金零售迎數位轉型 Do it Best年營收衝50億美元"
+],
+[
+"Wed, 30 Dec 2026 07:24:46 GMT",
+"騰訊測試專用AI代理雲端硬碟 支援DeepSeek與跨應用協作"
+],
+[
+"Wed, 30 Dec 2026 07:23:13 GMT",
+"A股午後回神，滬指收高0.59%、創指跌幅急縮至0.19%"
+],
+[
+"Wed, 30 Dec 2026 07:18:46 GMT",
+"巴基斯坦多家銀行App斷訊 官方急設資安特遣部隊迎戰AI威脅"
+]
+],
+[
+"Wed, 30 Dec 2026 06:46:13 GMT"
+]
+],
+"yahoo_tw": [
+200,
+0.4,
+50,
+[
+[
+"Wed, 30 Dec 2026 07:18:06 GMT",
+"永豐期貨：無懼美股連黑！台股急拉翻紅收漲301點、資安族群集體點火"
+],
+[
+"Wed, 30 Dec 2026 07:17:00 GMT",
+"台股開低翻紅收復3萬9！郭哲榮曝明年大行情：12檔潛力股出列"
+],
+[
+"Wed, 30 Dec 2026 07:05:13 GMT",
+"三大法人賣超台股85.44億元"
+],
+[
+"Wed, 30 Dec 2026 06:55:00 GMT",
+"台股交易人數創今年新低！短短1個月少163萬人　網無奈喊：都套在高點沒錢玩了"
+]
+],
+[
+"Wed, 30 Dec 2026 03:17:38 GMT"
+]
+],
+"yahoo_us": [
+200,
+0.4,
+50,
+[
+[
+"Wed, 30 Dec 2026 07:28:30 GMT",
+"美五金零售迎數位轉型 Do it Best年營收衝50億美元"
+],
+[
+"Wed, 30 Dec 2026 07:24:46 GMT",
+"騰訊測試專用AI代理雲端硬碟 支援DeepSeek與跨應用協作"
+],
+[
+"Wed, 30 Dec 2026 07:23:13 GMT",
+"A股午後回神，滬指收高0.59%、創指跌幅急縮至0.19%"
+],
+[
+"Wed, 30 Dec 2026 07:18:46 GMT",
+"巴基斯坦多家銀行App斷訊 官方急設資安特遣部隊迎戰AI威脅"
+]
+],
+[
+"Wed, 30 Dec 2026 06:46:13 GMT"
+]
+],
+"cnbc_top": [
+200,
+0.1,
+30,
+[
+[
+"Wed, 30 Dec 2026 06:07:04 GMT",
+"Trump says patience with &apos;Cuban dictatorship is not unlimited&apo"
+],
+[
+"Wed, 30 Dec 2026 04:37:33 GMT",
+"Claude Desktop privacy backlash tests Anthropic’s safety pitch"
+],
+[
+"Wed, 30 Dec 2026 06:44:35 GMT",
+"The boldest bitcoin predictions for 2027 are in — from $25,000 to $150"
+],
+[
+"Tue, 29 Dec 2026 21:08:46 GMT",
+"Google says attacker stole code of Gemini AI models in cyber breach"
+]
+],
+[
+"Tue, 29 Dec 2026 12:03:33 GMT"
+]
+],
+"cnbc_mkt": [
+200,
+0.0,
+30,
+[
+[
+"Mon, 28 Dec 2026 03:51:54 GMT",
+"From a Kospi boom to K-pop AI: How the technology reshaped South Korea"
+],
+[
+"Wed, 23 Dec 2026 15:16:06 GMT",
+"Core inflation accelerated to a three-year high, Fed’s preferred measu"
+],
+[
+"Mon, 28 Dec 2026 02:01:54 GMT",
+"Japan’s megabanks are betting billions on India’s credit boom"
+],
+[
+"Tue, 22 Dec 2026 02:48:32 GMT",
+"China&apos;s record-low bond yields are stoking worries of a Japan-sty"
+]
+],
+[
+"Mon, 07 Dec 2026 00:52:54 GMT"
+]
+],
+"cnbc_world": [
+200,
+0.0,
+30,
+[
+[
+"Wed, 30 Dec 2026 06:07:04 GMT",
+"Trump says patience with &apos;Cuban dictatorship is not unlimited&apo"
+],
+[
+"Wed, 30 Dec 2026 04:37:33 GMT",
+"Claude Desktop privacy backlash tests Anthropic’s safety pitch"
+],
+[
+"Wed, 30 Dec 2026 06:44:35 GMT",
+"The boldest bitcoin predictions for 2027 are in — from $25,000 to $150"
+],
+[
+"Tue, 29 Dec 2026 21:08:46 GMT",
+"Google says attacker stole code of Gemini AI models in cyber breach"
+]
+],
+[
+"Fri, 25 Dec 2026 12:00:01 GMT"
+]
+],
+"mw_top": [
+200,
+0.0,
+10,
+[
+[
+"Wed, 30 Dec 2026 01:45:00 GMT",
+"My late brother left 70% of his estate to his favorite charities. How "
+],
+[
+"Wed, 30 Dec 2026 01:33:00 GMT",
+"Dow and S&amp;P 500 see their first &#x2018;death crosses&#x2019; sinc"
+],
+[
+"Wed, 30 Dec 2026 00:00:00 GMT",
+"My brother kindly took in our father &#x2014; but now he&#x2019;s evic"
+],
+[
+"Tue, 29 Dec 2026 23:45:00 GMT",
+"Retirees fear their 401(k)s will run dry. So why do the rest of us tre"
+]
+],
+[
+"Tue, 29 Dec 2026 17:26:00 GMT"
+]
+],
+"bbc_biz": [
+200,
+0.0,
+49,
+[
+[
+"Wed, 30 Dec 2026 03:43:45 GMT",
+"Google says cutting-edge AI code stolen in Christmas hack"
+],
+[
+"Wed, 30 Dec 2026 01:03:49 GMT",
+"The end of the world? Why some experts are worried - and others aren't"
+],
+[
+"Tue, 29 Dec 2026 16:18:28 GMT",
+"Discount retailer Poundstretcher on brink of administration"
+],
+[
+"Wed, 30 Dec 2026 01:40:10 GMT",
+"India's biggest corporate feuds that went public in 2026"
+]
+],
+[
+"Sat, 19 Dec 2026 06:39:30 GMT"
+]
+],
+"bbc_zh": [
+200,
+0.0,
+38,
+[
+[
+"Wed, 30 Dec 2026 03:29:58 GMT",
+"蒙古認定11歲男童為最高藏傳佛教領袖 北京不滿"
+],
+[
+"Wed, 30 Dec 2026 04:14:16 GMT",
+"中俄在聯合國譴責美國空襲古巴，美方為行動辯護"
+],
+[
+"Wed, 30 Dec 2026 01:53:25 GMT",
+"美國轟炸古巴如何影響中國在拉美戰略部署？"
+],
+[
+"Wed, 30 Dec 2026 06:54:00 GMT",
+"教宗良十四世迎來華北鬆獅犬進駐梵蒂岡"
+]
+],
+[
+"Wed, 23 Dec 2026 00:21:36 GMT"
+]
+],
+"npr": [
+200,
+0.0,
+10,
+[
+[
+"Wed, 30 Dec 2026 01:06:05 -0500",
+"Monster storms take aim at California with huge amounts of rain and sn"
+],
+[
+"Tue, 29 Dec 2026 17:11:00 -0500",
+"UN Condemns U.S. Strikes while Miami cheers"
+],
+[
+"Tue, 29 Dec 2026 17:08:49 -0500",
+"Report says New Jersey organ transplant organization&apos;s practices "
+],
+[
+"Tue, 29 Dec 2026 16:46:38 -0500",
+"Texas Landowners push back against the Trump administration&apos;s bor"
+]
+],
+[
+"Tue, 29 Dec 2026 10:52:49 -0500"
+]
+],
+"ltn_biz": [
+200,
+0.0,
+40,
+[
+[
+"Wed, 30 Dec 2026 15:19:19 +0800",
+"台股主動式ETF跌落神壇 全年績效跑輸0050"
+],
+[
+"Wed, 30 Dec 2026 15:19:07 +0800",
+"黃仁勳黃樂婚外情細節曝光！紐時爆跨國交往細節、親密互動全被揭"
+],
+[
+"Wed, 30 Dec 2026 15:15:37 +0800",
+"超高齡社會電梯需求增  北市「老公寓換電梯大樓」 平均要多付705萬元"
+],
+[
+"Wed, 30 Dec 2026 15:05:59 +0800",
+"金管會推動「全民金融」 陳彥良：三大方向  跨業合作打造退休保障"
+]
+],
+[
+"Wed, 30 Dec 2026 10:42:51 +0800"
+]
+],
+"ltn_world": [
+200,
+0.0,
+40,
+[
+[
+"Wed, 30 Dec 2026 15:21:04 +0800",
+"沙國煉油廠油輪遭飛射物擊中　當局一度發布警報"
+],
+[
+"Wed, 30 Dec 2026 15:13:39 +0800",
+"美聯航客機起飛前驚傳充電設備起火 1乘客手臂嚴重燒傷"
+],
+[
+"Wed, 30 Dec 2026 15:12:00 +0800",
+"自由觀點》美閃電空襲古巴 中「照抄」會踢大鐵板"
+],
+[
+"Wed, 30 Dec 2026 15:00:30 +0800",
+"古巴遭美空襲後 傳墨西哥考慮提供庇護"
+]
+],
+[
+"Wed, 30 Dec 2026 09:54:04 +0800"
+]
+],
+"udn_money": [
+200,
+0.3,
+20,
+[
+[
+"Wed, 30 Dec 2026 15:21:40 +0800",
+"沙國煉油廠油輪遭飛射物擊中　當局一度發布警報"
+],
+[
+"Wed, 30 Dec 2026 14:59:17 +0800",
+"紐時揭黃仁勳與黃樂婚外情內幕！橫跨兩大洲5城市 會面後就有晶片交易"
+],
+[
+"Wed, 30 Dec 2026 14:56:58 +0800",
+"日圓盤中急升驚動市場！日本出手干預了？分析師推測年末波動主因"
+],
+[
+"Wed, 30 Dec 2026 14:41:11 +0800",
+"農作物價格2026年漲幅可望創五年最大 2027食品通膨恐加快"
+]
+],
+[
+"Wed, 30 Dec 2026 12:45:23 +0800"
+]
+],
+"udn_intl": [
+200,
+0.1,
+20,
+[
+[
+"Wed, 30 Dec 2026 15:30:41 +0800",
+"日韓股封關日兩樣情　日經東證均收漲、KOSPI跌逾1%"
+],
+[
+"Wed, 30 Dec 2026 15:21:40 +0800",
+"沙國煉油廠油輪遭飛射物擊中　當局一度發布警報"
+],
+[
+"Wed, 30 Dec 2026 14:59:17 +0800",
+"紐時揭黃仁勳與黃樂婚外情內幕！橫跨兩大洲5城市 會面後就有晶片交易"
+],
+[
+"Wed, 30 Dec 2026 14:56:58 +0800",
+"日圓盤中急升驚動市場！日本出手干預了？分析師推測年末波動主因"
+]
+],
+[
+"Wed, 30 Dec 2026 12:45:23 +0800"
+]
+],
+"cnyes": [
+200,
+1.0,
+100,
+[
+[
+"Wed, 30 Dec 2026 15:20:02 +0800",
+"聯合國各國抨擊美國空襲古巴 川普陷入外交孤立"
+],
+[
+"Wed, 30 Dec 2026 15:00:04 +0800",
+"美空軍秘密報告揭伊朗戰爭存重大「缺失」！彈藥消耗超預期2倍  通訊失靈、作戰規劃不足"
+],
+[
+"Wed, 30 Dec 2026 14:36:52 +0800",
+"Meta AI主管驚爆「人類太蠢、AI更會賺錢」！惹議後急道歉：用詞非常愚蠢"
+],
+[
+"Wed, 30 Dec 2026 14:02:40 +0800",
+"三星本季重挫34%、SK海力士創18年最慘！KOSPI跌25%全球墊底 台股居次"
+]
+],
+[
+"Tue, 29 Dec 2026 10:38:40 +0800"
+]
+],
+"anue_api": [
+200,
+46303,
+"{\"items\":{\"total\":666,\"per_page\":5,\"current_page\":1,\"last_page\":134,\"next_page_url\":\"\\/media\\/api\\/v1\\/newslist\\/category\\/wd_stock?page=2\",\"prev_page"
+],
+"rti": [
+200,
+1.2,
+152,
+[
+[
+"Wed, 30 Dec 2026 15:12:39 +0800",
+"[生活] 阿密特睽違11年突襲回歸 10首新歌整點連發"
+],
+[
+"Wed, 30 Dec 2026 14:59:59 +0800",
+"[政治] 立委補選藍白尚未啟動協商 黃國昌：下週討論第二波提名"
+],
+[
+"Wed, 30 Dec 2026 14:57:39 +0800",
+"[政治] 想想論壇推中國觀測報告 蔡英文：台灣需更冷靜、深入理解中國"
+],
+[
+"Wed, 30 Dec 2026 14:50:39 +0800",
+"[生活] 西武獅OB賽名單又有驚喜　陳偉殷有望對決和田一浩"
+]
+],
+[
+"Tue, 29 Dec 2026 15:29:46 +0800"
+]
+],
+"dw_zh": [
+200,
+0.1,
+54,
+[
+[
+"2026-12-30T04:05:00Z",
+"美古大使在安理會激辯 英法罕見不挺華府"
+],
+[
+"2026-12-29T16:19:00Z",
+"普京称俄导弹“误入”芬兰领空且事件系“意外”"
+],
+[
+"2026-12-29T15:25:00Z",
+"少一根充电线丢了冠军 赛方事后补改中文清单"
+],
+[
+"2026-12-29T15:01:00Z",
+"德语媒体：中国对古巴的太阳能与债务援助，如何成为美国在拉美的地缘政治对手"
+]
+],
+[
+""
+]
+],
+"wsj_mkt": [
+200,
+0.0,
+20,
+[
+[
+"Mon, 27 Jan 2025 14:26:00 -0500",
+"Stocks Sink in Broad AI Rout Sparked by China's DeepSeek"
+],
+[
+"Mon, 27 Jan 2025 14:01:00 -0500",
+"Comex Gold, Silver Settle Lower"
+],
+[
+"Mon, 27 Jan 2025 13:12:00 -0500",
+"DeepSeek Won't Sink U.S. AI Titans"
+],
+[
+"Mon, 27 Jan 2025 12:27:00 -0500",
+"Financial Services Roundup: Market Talk"
+]
+],
+[
+"Sat, 25 Jan 2025 05:30:00 -0500"
+]
+],
+"fed": [
+200,
+0.0,
+15,
+[
+[
+"Wed, 9 Dec 2026 19:00:00 GMT",
+"Federal Reserve issues FOMC statement"
+],
+[
+"Wed, 9 Dec 2026 19:00:00 GMT",
+"Federal Reserve Board and Federal Open Market Committee release econom"
+],
+[
+"Tue, 24 Nov 2026 19:00:00 GMT",
+"Minutes of the Board&#39;s discount rate meetings on October 19 and Oc"
+],
+[
+"Wed, 18 Nov 2026 19:00:00 GMT",
+"Minutes of the Federal Open Market Committee, October 27-28, 2026"
+]
+],
+[
+"Thu, 9 Jul 2026 19:00:00 GMT"
+]
 ]
 }
