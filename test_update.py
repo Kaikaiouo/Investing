@@ -295,6 +295,23 @@ class Run(unittest.TestCase):
         u.main()
         self.assertFalse({"p", "st"} & set(self.latest()["tw"]["8272"]))
 
+    def test_attention_survives_one_bad_run(self):
+        """列為注意的股票，斷線一次還是要標出來；隔天還斷線就寫明算到哪一天；再久就不留"""
+        u.main()
+        good = self.latest()["tw"]["2049"]
+        self.assertEqual((good["flag"], self.latest()["seen0"]["上市"]), ("注意", "2026-12-21"))
+        self.down = {"announcement/notice", "notetrans"}
+        u.main()
+        d = self.latest()
+        self.assertEqual((d["tw"]["2049"]["flag"], d["tw"]["2049"]["w"], d["seen"]["上市"], "注意與處置" in d["errors"]), ("注意", good["w"], "2026-12-21", True))
+        f = u.DATA / "latest.json"
+        for was, want in (("2026-12-20", ("注意", "2026-12-20")), ("2026-12-01", (None, None))):
+            u.save(f, {**d, "seen": {}, "seen0": {"上市": was}})
+            u.main()
+            n = self.latest()
+            v = n["tw"]["2049"]
+            self.assertEqual(((v.get("flag"), v.get("w", {}).get("at")), "上市" in n["seen"], n["seen0"]["上市"]), (want, False, was))
+
     def test_credit_lists_fail_one_by_one(self):
         """三份名單分開抓，只有斷線的那一份沿用上次的"""
         fake = lambda url, tries=3, text=False: ([{"股票代號": str(1000 + i)} for i in range(600)] if "MI_MARGN" in url else [{"SecuritiesCompanyCode": str(8000 + i)} for i in range(400)] if "margin_balance" in url

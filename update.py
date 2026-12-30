@@ -829,8 +829,11 @@ def industries():
     return kind, side
 
 
-def mark(tw, series, days, day, today, errors, old={}):
-    """把注意累計 w、處置 p、觸發價 tr 寫進 tw，回傳 {市場: 注意公告到哪一天}，抓不到的市場不會出現。"""
+def mark(tw, series, days, day, today, errors, old={}, was={}):
+    """把注意累計 w、處置 p、觸發價 tr 寫進 tw，回傳 {市場: 注意公告到哪一天}，抓不到的市場不會出現。
+
+    was 是每個市場上次成功讀到哪一天的公告。這次斷線時，差不超過一個交易日就沿用上次的標記，不要因為斷線就少了提醒；
+    上次讀到的已經是最新一天，資料就是一樣的，照常算有抓到。"""
     seen, why = warned(today)
     jail = {}
     for mk in list(seen):
@@ -864,9 +867,17 @@ def mark(tw, series, days, day, today, errors, old={}):
         if w["k"] == 1:
             mine.add(c)
     kind, side = industries()
-    for c, v in old.items():  # 這次抓不到的市場，還沒結束的處置沿用上次的
-        if c in tw and side.get(c) not in seen and v.get("p") and v["p"]["t"] >= today.isoformat():
+    back = days[-2] if len(days) > 1 else day
+    for c, v in old.items():  # 這次抓不到的市場，還沒結束的處置和最近的注意沿用上次的
+        if c not in tw or side.get(c) in seen:
+            continue
+        if v.get("p") and v["p"]["t"] >= today.isoformat():
             tw[c].update(p=v["p"], flag="處置")
+        if was.get(side.get(c), "") >= back:
+            if v.get("w"):
+                tw[c]["w"] = {**v["w"], **({} if was[side[c]] >= day else {"at": was[side[c]]})}  # at：天數只算到那一天
+            if v.get("flag") == "注意":
+                tw[c].setdefault("flag", "注意")
     for c, both in triggers({c: s for c, s in series.items() if tw.get(c, {}).get("date") == day}, kind, side, {c: v["pe"][0] for c, v in tw.items() if v.get("pe")}).items():
         tw[c]["tr"] = both
 
@@ -878,7 +889,7 @@ def mark(tw, series, days, day, today, errors, old={}):
         print(f"再一次就處置：自己算 {len(mine)}，官方 {len(real)}，只有自己 {sorted(mine - real)}，只有官方 {sorted(real - mine)}")
     except Exception as e:
         errors["官方處置預警"] = f"{type(e).__name__}: {e}"[:200]
-    return {m: max(seen[m][0]) for m in seen}
+    return {**{m: d for m, d in was.items() if d >= day}, **{m: max(seen[m][0]) for m in seen}}
 
 
 def main():
@@ -959,7 +970,8 @@ def main():
                 v = [*v[:3], 1]  # 交易所的殖利率把股票股利也算進去，有配股的要標出來
             if v:
                 tw[c][key] = v
-    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors, old_tw), {})  # 要先有本益比
+    was = {**old.get("seen", {}), **old.get("seen0", {})}  # seen0 是上次成功讀到哪一天，抓不到的那幾次也會留著
+    upto = attempt("注意與處置", lambda: mark(tw, series, days, day, today, errors, old_tw, was), {})  # 要先有本益比
     attempt("重大訊息", lambda: news(today), None)
     attempt("0050 收盤", bench, None)
     attempt("期貨", futures, None)
@@ -984,7 +996,7 @@ def main():
     save(DATA / "took.json", SPENT)
     save(DATA / "latest.json", {
         "date": day, "updated": stamp,
-        "errors": errors, "seen": upto, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})
+        "errors": errors, "seen": upto, "seen0": {**was, **upto}, "fx": attempt("美元匯率", fx, old.get("fx")), "tw": tw, "us": usa})
     print(f"{day}：台股 {len(tw)} 檔，美股 {len(usa)} 檔，失敗來源 {list(errors) or '無'}")
 
 

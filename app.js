@@ -512,7 +512,7 @@ function Jail({ q, a }) {
   const head = p ? `${wait ? md(p.f) + ' 起' : '目前'}處置，到 ${md(p.t)} 結束` : w && w.k === 1 ? '再被列一次注意，就可能處置' : w && (w.c || w.on === ok) ? `最快再 ${w.k} 天可能處置` : '目前沒有處置的跡象';
   const bars = w ? [['第 1 款連續', w.a, 3], ['第 1 到 8 款連續', w.b, 5], ['最近 10 天', w.c, 6], ['最近 30 天', w.d, 12]] : [];
   return html`<section class=${p || w && w.k === 1 ? 'wash hot' : 'part0'} style="margin-top:32px"><h2>${ok ? head : '處置資料沒有抓到'}</h2>
-    ${!ok && html`<p>這次沒有讀到${a.mk === '上市' ? '證交所' : a.mk === '上櫃' ? '櫃買中心' : '交易所'}的注意公告，不代表這檔沒事。請到交易所網站確認。</p>`}
+    ${!ok && html`<p>這次沒有讀到${a.mk === '上市' ? '證交所' : a.mk === '上櫃' ? '櫃買中心' : '交易所'}的注意公告，不代表這檔沒事。請到交易所網站確認。${w && w.at ? `上次讀到的是 ${md(w.at)}，下面的天數只算到那天。` : ''}</p>`}
     ${p && html`<ul class="plain"><li>${p.m ? `盤中約每 ${p.m} 分鐘撮合一次` : '改成分盤撮合，間隔請看公告'}，不能現股當沖。</li><li>${p.full ? '每一筆委託都要先繳足款項或股票。' : '單筆 10 張，或當天累計 30 張以上，要先繳足款項或股票。'}</li><li>融資要先收足自備款，融券要先收足保證金。</li>${p.again && html`<li>這是最近 30 個營業日內再次處置。</li>`}</ul>`}
     ${bars.length > 0 && html`<div class="jail">${bars.map(([t, v, m]) => html`<div><span class="line"><span>${t}</span><b>${v} / ${m} 天</b></span><div class="pips">${Array.from({ length: m }, (_, i) => html`<i class=${i < v ? 'on' : ''}></i>`)}</div></div>`)}</div>`}
     ${w && w.why && html`<p class="s" style="margin-top:12px">${md(w.on)} 的公告：${w.why}${w.why.length >= 160 ? '…' : ''}</p>`}
